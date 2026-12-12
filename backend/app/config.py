@@ -32,6 +32,12 @@ class Settings(BaseSettings):
     # `python -m app.auth.cli hash-password`; never put a plaintext here.
     hyrak_admin_user: str = Field(default="")
     hyrak_admin_password_hash: str = Field(default="")
+    # Temporary (added 2026-12-12, for a few days of feature work): a browser
+    # on THIS machine (localhost, not through the tunnel or the LAN) is signed
+    # in as the env founder without the login page. Everything reached through
+    # dev.xenarobotics.com still needs a login. Set AUTH_LOCAL_NO_LOGIN=false
+    # (or flip this default) to turn it off.
+    auth_local_no_login: bool = Field(default=True, alias="AUTH_LOCAL_NO_LOGIN")
     # User tokens live this long, sliding on use.
     auth_token_ttl_days: int = Field(default=30)
     # Public origin of the web app (e.g. https://dev.xenarobotics.com), used

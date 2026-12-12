@@ -984,6 +984,29 @@ async def authenticate(bearer: str | None, legacy: str | None = None) -> AuthUse
     return legacy_user_for(legacy) or legacy_user_for(bearer)
 
 
+async def local_login(label: str = "") -> tuple[str, AuthUser, object]:
+    """Temporary no-login mode (config auth_local_no_login): mint a normal
+    token for the env founder. The route only calls this for a request from
+    this machine's loopback with no proxy headers."""
+    username = (get_settings().hyrak_admin_user or "").strip().lower()
+    try:
+        user = await _find_user(username) if username else None
+        if user is None or user.disabled:
+            # No env founder: the first enabled founder account, preferring
+            # the one literally named "founder".
+            founders = []
+            for u in sorted(await list_users(), key=lambda r: (r.username != "founder", r.username)):
+                if not u.disabled and (await _auth_user_for(u)).is_founder:
+                    founders.append(u)
+                    break
+            user = founders[0] if founders else None
+    except Exception as e:
+        raise AuthUnavailable(f"Sign-in is temporarily unavailable: {e}")
+    if user is None:
+        raise AuthError("No founder account is available on this server")
+    return await _mint(user, label or "This PC (no-login mode)")
+
+
 # ── Startup bootstrap ─────────────────────────────────────────────────────
 
 _DUMMY_HASH = hash_password("dummy-password-for-timing-equalisation")

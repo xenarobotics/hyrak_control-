@@ -263,10 +263,45 @@ export async function fetchMe(): Promise<AuthUser | null> {
     }
 }
 
+// Temporary no-login mode (backend AUTH_LOCAL_NO_LOGIN, 2026-12-12): on this
+// machine's localhost the server signs the browser in as the founder, so
+// the login page is skipped. The public site never qualifies; the server
+// refuses anything that came through the tunnel or the LAN.
+const LOCAL_TRY_KEY = 'hyrak-local-login-tried'
+
+function onLocalhost(): boolean {
+    const h = window.location.hostname
+    return h === 'localhost' || h === '127.0.0.1' || h === '[::1]'
+}
+
+async function tryLocalLogin(): Promise<boolean> {
+    try {
+        // At most one try per 15 s, so a server that keeps rejecting the
+        // token cannot put the page in a reload loop.
+        const last = Number(sessionStorage.getItem(LOCAL_TRY_KEY) || 0)
+        if (Date.now() - last < 15_000) return false
+        sessionStorage.setItem(LOCAL_TRY_KEY, String(Date.now()))
+        const res = await fetch(`${getServerUrl()}/api/auth/local-login`, { method: 'POST' })
+        if (!res.ok) return false
+        const body = await res.json()
+        if (!body?.token || !body?.user) return false
+        storeSession(body.token, body.user)
+        return true
+    } catch { return false }
+}
+
 /** Drop the token and send the browser to the login page, remembering where it was. */
 export function redirectToLogin(): void {
     if (typeof window === 'undefined') return
     store(null, null)
+    if (onLocalhost() && !window.location.pathname.startsWith(LOGIN_PATH)) {
+        void tryLocalLogin().then(ok => { if (ok) window.location.reload(); else goToLogin() })
+        return
+    }
+    goToLogin()
+}
+
+function goToLogin(): void {
     const here = window.location.pathname + window.location.search
     if (here.startsWith(LOGIN_PATH)) return
     const next = here === '/' ? '' : `?next=${encodeURIComponent(here)}`

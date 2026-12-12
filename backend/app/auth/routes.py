@@ -80,6 +80,35 @@ async def login(body: LoginBody, request: Request):
     return {"token": token, "user": user.public(), "expires_at": expires_at.isoformat()}
 
 
+_LOOPBACK = {"127.0.0.1", "::1", "localhost"}
+_LOCAL_ORIGINS = ("http://localhost:", "http://127.0.0.1:", "http://[::1]:")
+
+
+@router.post("/local-login")
+async def local_login(request: Request):
+    """Temporary no-login mode for this machine only (config
+    auth_local_no_login). Refused for anything that came through the
+    Cloudflare tunnel or another proxy (they add CF-Connecting-IP /
+    X-Forwarded-For), from the LAN, or from a page on another origin."""
+    from app.config import get_settings
+    h = request.headers
+    peer = request.client.host if request.client else ""
+    origin = h.get("origin") or ""
+    local = (peer in _LOOPBACK
+             and not any(h.get(k) for k in ("cf-connecting-ip", "x-forwarded-for", "x-real-ip", "forwarded"))
+             and (not origin or origin.startswith(_LOCAL_ORIGINS)))
+    if not get_settings().auth_local_no_login or not local:
+        raise HTTPException(status_code=403, detail="No-login mode is only for this machine")
+    try:
+        token, user, expires_at = await service.local_login((h.get("user-agent") or "")[:80])
+    except AuthUnavailable as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    except AuthError as e:
+        raise HTTPException(status_code=403, detail=str(e))
+    logger.info(f"auth: no-login mode signed in {user.username} on this machine")
+    return {"token": token, "user": user.public(), "expires_at": expires_at.isoformat()}
+
+
 @router.post("/logout")
 async def logout(authorization: str | None = Header(None)):
     await service.logout(bearer_of(authorization))
