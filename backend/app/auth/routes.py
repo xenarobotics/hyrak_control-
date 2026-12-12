@@ -81,7 +81,11 @@ async def login(body: LoginBody, request: Request):
 
 
 _LOOPBACK = {"127.0.0.1", "::1", "localhost"}
-_LOCAL_ORIGINS = ("http://localhost:", "http://127.0.0.1:", "http://[::1]:")
+# Only the app's own dev origin: another page served from localhost (a
+# different dev server) must not be able to mint a founder token.
+_LOCAL_ORIGINS = ("http://localhost:3000", "http://127.0.0.1:3000", "http://[::1]:3000")
+# The mode switches itself off after this date even if nobody remembers to.
+_LOCAL_NO_LOGIN_UNTIL = "2026-12-19"
 
 
 @router.post("/local-login")
@@ -96,8 +100,10 @@ async def local_login(request: Request):
     origin = h.get("origin") or ""
     local = (peer in _LOOPBACK
              and not any(h.get(k) for k in ("cf-connecting-ip", "x-forwarded-for", "x-real-ip", "forwarded"))
-             and (not origin or origin.startswith(_LOCAL_ORIGINS)))
-    if not get_settings().auth_local_no_login or not local:
+             and (not origin or origin in _LOCAL_ORIGINS))
+    from datetime import date
+    expired = date.today().isoformat() > _LOCAL_NO_LOGIN_UNTIL
+    if not get_settings().auth_local_no_login or expired or not local:
         raise HTTPException(status_code=403, detail="No-login mode is only for this machine")
     try:
         token, user, expires_at = await service.local_login((h.get("user-agent") or "")[:80])

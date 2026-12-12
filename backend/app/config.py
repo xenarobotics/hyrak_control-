@@ -36,7 +36,8 @@ class Settings(BaseSettings):
     # on THIS machine (localhost, not through the tunnel or the LAN) is signed
     # in as the env founder without the login page. Everything reached through
     # dev.xenarobotics.com still needs a login. Set AUTH_LOCAL_NO_LOGIN=false
-    # (or flip this default) to turn it off.
+    # (or flip this default) to turn it off. It also expires on its own on
+    # 2026-12-19 (_LOCAL_NO_LOGIN_UNTIL in app/auth/routes.py).
     auth_local_no_login: bool = Field(default=True, alias="AUTH_LOCAL_NO_LOGIN")
     # User tokens live this long, sliding on use.
     auth_token_ttl_days: int = Field(default=30)
