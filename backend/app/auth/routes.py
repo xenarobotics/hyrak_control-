@@ -98,7 +98,8 @@ async def local_login(request: Request):
     h = request.headers
     peer = request.client.host if request.client else ""
     origin = h.get("origin") or ""
-    local = (peer in _LOOPBACK
+    host = (h.get("host") or "").rsplit(":", 1)[0].strip("[]").lower()
+    local = (peer in _LOOPBACK and host in _LOOPBACK
              and not any(h.get(k) for k in ("cf-connecting-ip", "x-forwarded-for", "x-real-ip", "forwarded"))
              and (not origin or origin in _LOCAL_ORIGINS))
     from datetime import date
