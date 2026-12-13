@@ -660,3 +660,14 @@ html[data-fontsize='xlarge'] .text-\[13px\] { font-size: 17px !important; }
   background: hsl(var(--app-surface-2)); }
 .hy-pill-group[data-size='lg'] { height: 2.5rem; }
 .hy-pill-group > * + * { box-shadow: -1px 0 0 hsl(var(--app-border)); }
+
+/* Host scale (handheld embed, lib/embed + lib/uiPrefs). The page is drawn
+   larger by the host's factor, but a map canvas must stay unzoomed: zoomed,
+   taps did not land under the finger on the panel. So: a page with no map
+   zooms at the root; on a page with a map, every element beside the map (at
+   each level above it) is zoomed and the map and its ancestors are not. */
+html.hy-host-scaled:not(:has(.leaflet-container, .cesium-widget, .maplibregl-map)) { zoom: var(--host-scale, 1); }
+html.hy-host-scaled :is(body, body *):has(.leaflet-container, .cesium-widget, .maplibregl-map)
+  > :not(:has(.leaflet-container, .cesium-widget, .maplibregl-map)):not(.leaflet-container, .cesium-widget, .maplibregl-map, script, style) {
+  zoom: var(--host-scale, 1);
+}

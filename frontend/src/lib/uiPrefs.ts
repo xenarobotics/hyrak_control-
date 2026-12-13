@@ -77,9 +77,20 @@ export function applyUiZoom(pct: number) {
     // CSS zoom on the root: standardised in 2024, supported by Chromium,
     // Firefox 126+ and Safari - and unlike a font-size hack it scales the
     // panels WITH the text, which is what "make everything bigger" means.
-    // A host shell can ask for its own factor on top (see lib/embed).
-    const z = (pct / 100) * hostScale()
-    document.documentElement.style.zoom = z === 1 ? '' : String(z)
+    const root = document.documentElement
+    const host = hostScale()
+    if (host > 1) {
+        // A host shell asked for its own factor (see lib/embed). It is NOT
+        // put on the root: on the handheld panel a zoomed map was imprecise
+        // under the finger (owner's test, 2026-12-13). The stylesheet zooms
+        // everything except the map canvases (html.hy-host-scaled).
+        root.classList.add('hy-host-scaled')
+        root.style.setProperty('--host-scale', String((pct / 100) * host))
+        root.style.zoom = ''
+        return
+    }
+    root.classList.remove('hy-host-scaled')
+    root.style.zoom = pct === 100 ? '' : String(pct / 100)
 }
 
 export function getUiTextSize(): UiTextSize {
