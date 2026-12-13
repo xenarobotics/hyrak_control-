@@ -381,3 +381,11 @@ Decisions the same day: arming, take-off and mission start stay available on
 the handheld screen; "sticks off" is offered only in automatic modes or
 disarmed; Auto source order for basic follow is flight controller, this unit,
 cloud.
+
+Update the same day: web pages reach the panel's 90 Hz in the unit's own
+Chromium 114 window (kiosk, GPU compositing on), not in Qt WebEngine (fixed
+at 60). The embed design therefore becomes a Chromium window stacked under
+the native status bar, with events over a local socket rather than a Qt
+bridge. Target Chromium 114 features on the handheld, handle
+devicePixelRatio explicitly, and watch page memory (about 1 GB in the test).
+Still untested: a real map with tiles, touch delay, long-run heat.

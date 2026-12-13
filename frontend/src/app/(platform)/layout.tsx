@@ -287,7 +287,7 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
     // (SimpleCommand) has its own controls.
     const onFly = pathname === '/fly' || pathname.startsWith('/fly/')
     // Fly fills the window edge to edge; the other spaces keep a margin.
-    const fullBleed = pathname === '/command' || pathname.startsWith('/command/')
+    const fullBleed = ['/command', '/mission'].some(p => pathname === p || pathname.startsWith(p + '/'))
 
     if (gate !== 'ok') {
         return (

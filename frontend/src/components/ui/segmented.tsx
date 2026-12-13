@@ -33,7 +33,7 @@ export function Segmented<T extends string>({
             role="group"
             aria-label={ariaLabel}
             className={cn(
-                'inline-flex max-w-full flex-wrap gap-0.5 rounded-md border border-app-border bg-app-surface-2 p-0.5',
+                'inline-flex max-w-full flex-wrap gap-0.5 rounded-[18px] bg-app-surface-2 p-1',
                 className,
             )}
         >
@@ -48,13 +48,13 @@ export function Segmented<T extends string>({
                         title={o.title}
                         onClick={() => { if (!on) onChange(o.value) }}
                         className={cn(
-                            'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[4px] px-3 font-semibold',
+                            'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 font-bold',
                             'transition-[color,background-color,box-shadow] duration-[140ms] ease-[cubic-bezier(.2,.8,.2,1)]',
                             'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--app-accent)]',
                             size === 'sm' ? 'h-7 text-[12px]' : 'h-8 text-[13px]',
                             on
-                                ? 'bg-app-accent-soft text-app-selected-ink shadow-[0_0_0_1px_color-mix(in_srgb,var(--app-accent)_45%,transparent)]'
-                                : 'text-app-text-muted hover:text-app-text hover:bg-app-surface',
+                                ? 'bg-app-text text-[hsl(var(--app-bg))]'
+                                : 'text-app-text-muted hover:text-app-text',
                             o.disabled && 'cursor-not-allowed text-app-text-subtle hover:text-app-text-subtle',
                         )}
                     >

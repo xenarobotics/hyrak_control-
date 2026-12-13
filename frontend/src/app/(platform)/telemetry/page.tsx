@@ -207,8 +207,7 @@ function SectionNav({ current, onSelect, items }: {
                         )}
                         <button role="tab" aria-selected={active} onClick={() => onSelect(t.id)}
                             className={(active ? 'bg-app-accent-soft text-app-selected-ink' : 'text-app-text-muted hover:text-app-text hover:bg-app-surface-2') + ' transition-colors ' + FOCUS_RING}
-                            style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 10, padding: '0 12px', minHeight: 38, borderRadius: 6, border: 'none', cursor: 'pointer', fontSize: 14, fontWeight: active ? 700 : 600, textAlign: 'left', whiteSpace: 'nowrap' }}>
-                            <span aria-hidden style={{ position: 'absolute', left: 0, top: 8, bottom: 8, width: 3, borderRadius: 2, background: 'var(--app-accent)', opacity: active ? 1 : 0, transition: 'opacity var(--dur) var(--ease-out)' }} />
+                            style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 10, padding: '0 14px', minHeight: 40, borderRadius: 999, border: 'none', cursor: 'pointer', fontSize: 14, fontWeight: active ? 700 : 600, textAlign: 'left', whiteSpace: 'nowrap' }}>
                             <Icon size={16} style={{ color: active ? 'var(--app-accent)' : undefined, flexShrink: 0 }} />{t.label}
                         </button>
                     </React.Fragment>
@@ -410,7 +409,7 @@ export default function ConfigPage() {
                             <SectionHead meta={meta} pct={section === 'overview' ? null : domainPcts[section]} />
 
                             {section === 'overview' && (
-                                <section aria-label="Readiness" style={{ borderRadius: 10, border: '1px solid hsl(var(--app-border))', background: 'hsl(var(--app-surface))', overflow: 'hidden' }}>
+                                <section aria-label="Readiness" style={{ borderRadius: 14, background: 'hsl(var(--app-surface))', overflow: 'hidden' }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 16px', borderBottom: '1px solid hsl(var(--app-border))' }}>
                                         <h3 style={{ fontSize: 14, fontWeight: 700, color: 'hsl(var(--app-text))', margin: 0, flex: 1 }}>Readiness</h3>
                                         {!connected && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'hsl(var(--app-text-muted))' }}><WifiOff size={14} aria-hidden /> Connect a drone to check sensors</span>}

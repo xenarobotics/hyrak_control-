@@ -818,7 +818,7 @@ export default function MissionPage() {
   ) : null
 
   return (
-    <div className="relative w-full h-full overflow-hidden rounded-[10px] border border-app-border bg-app-surface">
+    <div className="relative w-full h-full overflow-hidden bg-app-surface">
 
       {/* Hidden file input */}
       <input ref={fileRef} type="file" accept=".plan,.json" className="hidden" onChange={onFileChange} />
@@ -831,7 +831,7 @@ export default function MissionPage() {
       <aside aria-label="Mission plan"
         className={cn(
           'absolute z-[2100] flex flex-col min-h-0 overflow-hidden', GLASS,
-          'md:left-3 md:bottom-3 md:w-[320px] md:rounded-[12px]', panelTop,
+          'md:left-3 md:bottom-3 md:w-[320px] md:rounded-[16px]', panelTop,
           !leftOpen && 'md:hidden',
           'max-md:inset-x-0 max-md:bottom-0 max-md:rounded-t-[14px] max-md:border-x-0 max-md:border-b-0',
           'max-md:shadow-[0_-6px_24px_rgb(10_14_20/0.18)]',
@@ -1113,7 +1113,7 @@ export default function MissionPage() {
         <aside aria-label="Waypoint settings"
           className={cn(
             'absolute z-[2150] flex flex-col min-h-0 overflow-y-auto overscroll-contain', GLASS,
-            'md:right-3 md:w-[320px] md:max-h-[calc(100%-24px)] md:rounded-[12px]', panelTop,
+            'md:right-3 md:w-[320px] md:max-h-[calc(100%-24px)] md:rounded-[16px]', panelTop,
             statusBarVisible && 'md:max-h-[calc(100%-64px)]',
             'max-md:inset-x-0 max-md:bottom-0 max-md:max-h-[60%] max-md:rounded-t-[14px] max-md:border-x-0 max-md:border-b-0',
             'max-md:shadow-[0_-6px_24px_rgb(10_14_20/0.22)]',
@@ -1238,7 +1238,7 @@ export default function MissionPage() {
         <div className={`absolute ${toolbarTop} z-[2000] flex items-start pointer-events-none transition-[left,right] duration-200`}
           style={{ left: leftOff, right: rightOff }}>
           <div role="toolbar" aria-label="Map"
-            className={cn(OVERLAY, 'pointer-events-auto relative flex flex-wrap items-center gap-0.5 p-1 rounded-[10px] shadow-[var(--app-shadow)] max-w-full')}
+            className={cn(OVERLAY, 'pointer-events-auto relative flex flex-wrap items-center gap-0.5 p-1 rounded-full shadow-[var(--app-shadow)] max-w-full')}
             onMouseDown={e => e.stopPropagation()}>
             <button onClick={() => setLeftOpen(o => !o)}
               className={cn(ovBtn(false), 'hidden md:inline-flex w-8 px-0')}

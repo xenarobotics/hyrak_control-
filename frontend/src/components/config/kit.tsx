@@ -42,7 +42,7 @@ export function Panel({ title, hint, right, children, pad = 16, gap = 12, style 
     pad?: number; gap?: number; style?: React.CSSProperties
 }) {
     return (
-        <section style={{ borderRadius: 10, background: T.surface, border: `1px solid ${T.border}`, minWidth: 0, ...style }}>
+        <section style={{ borderRadius: 14, background: T.surface, minWidth: 0, ...style }}>
             {(title || right) && (
                 <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '4px 10px', padding: `14px ${pad}px 0` }}>
                     {title && <h3 style={{ fontSize: 14, fontWeight: 700, margin: 0, color: T.text }}>{title}</h3>}
@@ -81,7 +81,7 @@ export function Chip({ tone, children }: { tone: Tone; children: React.ReactNode
     return (
         <span style={{
             display: 'inline-flex', alignItems: 'center', gap: 5, padding: '2px 8px', borderRadius: 999, flexShrink: 0,
-            background: mix(c, 9), border: `1px solid ${mix(c, 26)}`, fontSize: 12, fontWeight: 700, color: c,
+            background: mix(c, 12), fontSize: 12, fontWeight: 700, color: c,
             whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums',
         }}>
             {tone === 'ok' ? <Check size={12} strokeWidth={3} aria-hidden /> : tone === 'warn' || tone === 'danger' ? <AlertTriangle size={12} aria-hidden /> : null}
@@ -95,8 +95,8 @@ export function Note({ tone = 'off', children, icon }: { tone?: Tone; children: 
     const c = TONE[tone]
     return (
         <div style={{
-            display: 'flex', alignItems: 'flex-start', gap: 8, padding: '10px 12px', borderRadius: 8,
-            background: tone === 'off' ? T.surface2 : mix(c, 8), border: `1px solid ${tone === 'off' ? T.border : mix(c, 30)}`,
+            display: 'flex', alignItems: 'flex-start', gap: 8, padding: '10px 14px', borderRadius: 12,
+            background: tone === 'off' ? T.surface2 : mix(c, 10),
             fontSize: 13, lineHeight: 1.5, color: T.text,
         }}>
             {icon ?? (tone === 'warn' || tone === 'danger' ? <AlertTriangle size={15} style={{ color: c, flexShrink: 0, marginTop: 2 }} /> : <Info size={15} style={{ color: c, flexShrink: 0, marginTop: 2 }} />)}
@@ -117,11 +117,11 @@ export function Btn({ kind = 'quiet', onClick, disabled, children, title, type =
             className={FOCUS_RING + ' transition-colors'}
             style={{
                 display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-                minHeight: big ? 48 : 34, padding: big ? '0 22px' : '0 14px', borderRadius: 8,
+                minHeight: big ? 48 : 36, padding: big ? '0 24px' : '0 16px', borderRadius: 999,
                 fontSize: big ? 16 : 13, fontWeight: 700, cursor: disabled ? 'not-allowed' : 'pointer', whiteSpace: 'nowrap',
-                background: disabled ? T.surface2 : solid ? (kind === 'danger' ? T.danger : 'var(--app-accent)') : kind === 'quiet' ? 'transparent' : mix(c, 8),
+                background: disabled ? T.surface2 : solid ? (kind === 'danger' ? T.danger : 'var(--app-accent)') : kind === 'quiet' ? T.surface2 : mix(c, 12),
                 color: disabled ? T.muted : solid ? (kind === 'danger' ? '#fff' : 'var(--app-accent-ink)') : kind === 'quiet' ? T.text : c,
-                border: `1px solid ${disabled ? T.border : solid ? 'transparent' : kind === 'quiet' ? T.borderStrong : mix(c, 45)}`,
+                border: 0,
                 opacity: disabled ? 0.75 : 1,
                 ...style,
             }}>

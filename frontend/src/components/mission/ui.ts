@@ -65,16 +65,16 @@ export const LABEL = 'text-[13px] font-semibold text-app-text-muted'
 
 /** Small count / fact chip. */
 export const CHIP =
-  'inline-flex items-center gap-1 h-6 px-2 rounded-full text-xs font-bold tabular-nums bg-app-surface-2 text-app-text border border-app-border'
+  'inline-flex items-center gap-1 h-6 px-2.5 rounded-full text-xs font-bold tabular-nums bg-app-surface-2 text-app-text'
 
 const BTN_BASE =
-  'inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-[6px] text-[13px] font-semibold whitespace-nowrap select-none ' +
+  'inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-full text-[13px] font-bold whitespace-nowrap select-none ' +
   'transition-colors duration-[140ms] ease-[var(--ease-out)] ' + FOCUS +
-  ' disabled:cursor-not-allowed disabled:bg-app-surface-2 disabled:text-app-text-subtle disabled:border-app-border'
+  ' disabled:cursor-not-allowed disabled:bg-app-surface-2/60 disabled:text-app-text-subtle disabled:border-transparent'
 
 /** Neutral outline button. */
 export const BTN =
-  BTN_BASE + ' border border-app-border bg-app-surface-2 text-app-text hover:bg-app-raised hover:border-app-border-strong'
+  BTN_BASE + ' border border-transparent bg-app-surface-2 text-app-text hover:bg-app-raised'
 
 /** Primary (one per panel). */
 export const BTN_PRIMARY =
@@ -82,11 +82,11 @@ export const BTN_PRIMARY =
 
 /** Accent outline, for a selected or secondary-important action. */
 export const BTN_ACCENT =
-  BTN_BASE + ' border border-app-accent/50 bg-app-accent-soft text-app-selected-ink hover:bg-app-accent/20'
+  BTN_BASE + ' border border-transparent bg-app-accent-soft text-app-selected-ink hover:bg-app-accent/20'
 
 /** Moves the drone or can hurt someone. */
 export const BTN_WARN =
-  BTN_BASE + ' border border-app-warn/50 bg-app-warn-soft text-app-warn hover:bg-app-warn/20'
+  BTN_BASE + ' border border-transparent bg-app-warn-soft text-app-warn hover:bg-app-warn/20'
 
 /** Filled amber: the confirm step of an action that moves the drone. */
 export const BTN_WARN_SOLID =
@@ -94,19 +94,19 @@ export const BTN_WARN_SOLID =
 
 /** Destructive, outline until confirmed. */
 export const BTN_DANGER =
-  BTN_BASE + ' border border-app-danger/50 bg-transparent text-app-danger hover:bg-app-danger-soft'
+  BTN_BASE + ' border border-transparent bg-app-surface-2 text-app-danger hover:bg-app-danger-soft'
 
 /** Text input / select that follows the theme. */
 export const INPUT =
-  'h-8 rounded-[6px] border border-app-border-strong bg-app-surface-2 px-2 text-[13px] text-app-text tabular-nums ' +
+  'h-9 rounded-[10px] border border-transparent bg-app-surface-2 px-2.5 text-[13px] text-app-text tabular-nums ' +
   'placeholder:text-app-text-subtle ' + FOCUS + ' disabled:text-app-text-subtle disabled:border-app-border'
 
 /** Segmented control container + option. */
-export const SEG = 'inline-flex items-center rounded-[6px] border border-app-border bg-app-surface-2 p-0.5 gap-0.5'
+export const SEG = 'inline-flex items-center rounded-full bg-app-surface-2 p-1 gap-0.5'
 export const segBtn = (active: boolean) =>
-  'inline-flex items-center justify-center gap-1.5 h-7 px-2.5 rounded-[5px] text-[13px] font-semibold whitespace-nowrap ' +
+  'inline-flex items-center justify-center gap-1.5 h-7 px-3 rounded-full text-[13px] font-bold whitespace-nowrap ' +
   'transition-colors duration-[120ms] ' + FOCUS + ' ' +
-  (active ? 'bg-app-accent-soft text-app-selected-ink shadow-sm' : 'text-app-text-muted hover:text-app-text hover:bg-app-raised')
+  (active ? 'bg-app-text text-[hsl(var(--app-bg))]' : 'text-app-text-muted hover:text-app-text')
 
 /** Fonts for canvas labels: the body face (Nunito) resolved at draw time. */
 export function bodyFont(): string {
