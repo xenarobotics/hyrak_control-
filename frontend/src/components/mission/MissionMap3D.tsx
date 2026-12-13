@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useCallback, useState, useMemo } from 'react'
+import { isHandheld } from '@/lib/embed'
 import { useMissionStore } from '@/store/mission'
 import { useDroneStore } from '@/store/drone'
 import { useSwarmStore } from '@/store/swarm'
@@ -427,6 +428,7 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
       }
 
       // ── Viewer ──────────────────────────────────────────────────────────
+      const light = isHandheld()
       const viewer = new Cesium.Viewer(containerRef.current, {
         animation: false,
         baseLayerPicker: false,
@@ -441,14 +443,30 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
         timeline: false,
         navigationHelpButton: false,
         baseLayer,
+        // Handheld: no multisampling (see the light profile below).
+        ...(light ? { msaaSamples: 1 } : {}),
       })
+
+      // LIGHT PROFILE for the handheld (2026-12-13). A full-quality globe
+      // hard-restarted the unit in a bench test; cause not confirmed (GPU
+      // driver, heat or supply). Until it is, draw less: half the frame
+      // rate, CSS-pixel resolution, coarser tiles, no fog or atmosphere.
+      // Terrain stays: mission heights depend on it.
+      if (light) {
+        viewer.targetFrameRate = 30
+        viewer.useBrowserRecommendedResolution = true
+        viewer.resolutionScale = 1
+        viewer.scene.globe.maximumScreenSpaceError = 4
+        viewer.scene.globe.tileCacheSize = 60
+        if (viewer.scene.postProcessStages?.fxaa) viewer.scene.postProcessStages.fxaa.enabled = false
+      }
 
       // Cleaner globe look
       // Daylight in every theme (see the theme effect above): no sun shading.
       viewer.scene.globe.enableLighting = false
-      viewer.scene.fog.enabled = true
-      viewer.scene.globe.showGroundAtmosphere = true
-      if (viewer.scene.skyAtmosphere) viewer.scene.skyAtmosphere.show = true
+      viewer.scene.fog.enabled = !light
+      viewer.scene.globe.showGroundAtmosphere = !light
+      if (viewer.scene.skyAtmosphere) viewer.scene.skyAtmosphere.show = !light
       viewer.scene.backgroundColor = Cesium.Color.fromCssColorString(spaceColour(themeRef.current))
 
       // Opening view: IITH from 3 km up instead of the whole globe, when

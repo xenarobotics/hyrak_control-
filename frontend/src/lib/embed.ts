@@ -52,3 +52,9 @@ const subscribe = () => () => {}
 export function useEmbed(): EmbedInfo {
     return useSyncExternalStore(subscribe, read, () => OFF)
 }
+
+/** The handheld's GPU and thermals are tight: heavy views use lighter
+ *  settings there. Not a hook; safe to call inside effects. */
+export function isHandheld(): boolean {
+    return typeof window !== 'undefined' && read().embed && read().device === 'handheld'
+}
