@@ -78,7 +78,7 @@ Who owns what, per surface (ownership never changes while armed):
 |---|---|---|---|---|
 | Browser | cloud core, through the browser relay | cloud | none | the page's fallback (`localLink.ts`), as today |
 | Desktop | the app's edge core | edge core | edge core (joystick) | edge core |
-| Handheld | the unit's edge core | edge core | stick service, through the core's link port | edge core; the ground agent's failsafe becomes a client of it |
+| Handheld | the ground agent (small, separate service); the edge core attaches as a client | none while avoidance is cloud-only | stick service straight to the radio (wfb_tx), never through the core | the ground agent; works with the edge core dead |
 | Station | station core | station core | none | station core |
 
 The page-level fallback is retired wherever an edge core exists. System ids
@@ -288,6 +288,20 @@ ground-unit session.
 Naming to settle: the pitch calls the handheld "Hyrak Interact" and the
 software "Hyrak Autonomy". Proposed: Interact is the device, Autonomy is the
 software it runs.
+
+Agreed with the ground-unit session on 2026-12-13 (for the owner to confirm):
+
+- Fly on the handheld is fully native, including a small native AI sheet
+  fed by the shared contract. Web is embedded only as full pages (Plan,
+  Vehicle, Review, model library). No web layer over video.
+- Focus: the shell forwards nav, dial, OK and Back; an embedded page owns
+  focus inside itself and reports "at edge" so the shell takes over.
+- Kill on the handheld is the physical switch; no on-screen Kill there.
+- "No avoidance offline" is shown at arm time in Fly, not only at start.
+- The handheld type scale comes from Interact's Theme.qml (16 minimum, 20
+  body, 22, 30, 48 for flight numbers). Night stays as a device theme.
+- Order: link spec, spike (full-page web view with a map, memory with
+  everything running), Fly with AI follow, Plan, Vehicle tools last.
 
 ## 8. Phases
 
