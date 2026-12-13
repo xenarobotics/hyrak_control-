@@ -7,7 +7,9 @@
 // &token=<hex>; without bridge and token this does nothing (desktop, browser).
 //
 // Page to shell:  hello {token} | wantsKeyboard {kind, label, enter} | keyboardDone
+//                 route {path}   (after every page change)
 // Shell to page:  ready | text {text} | key {key: Backspace|Enter|Tab} | hide
+//                 route {path}   (switch page; only the paths in ROUTES)
 //
 // What is typed (passwords included) only crosses this loopback socket and is
 // never logged here.
@@ -19,6 +21,26 @@ type Kind = 'text' | 'password' | 'email' | 'number'
 
 const TEXT_TYPES = new Set(['text', 'search', 'email', 'password', 'number', 'tel', 'url', ''])
 const RECONNECT_MS = 2000
+
+/** Pages the shell may switch to. Fly is native on the handheld. */
+export const ROUTES = ['/mission', '/modules', '/telemetry', '/settings', '/account']
+export const ROUTE_EVENT = 'hyrak-shell-route'
+
+export function allowedRoute(path: unknown): path is string {
+    if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//')) return false
+    const bare = path.split(/[?#]/)[0]
+    return ROUTES.some(r => bare === r || bare.startsWith(r + '/'))
+}
+
+// The live socket's sender, for routeChanged() below.
+let sendFn: ((msg: object) => void) | null = null
+let lastPath: string | null = null
+
+/** Tell the shell which page is showing (it highlights its own nav). */
+export function routeChanged(path: string) {
+    lastPath = path
+    sendFn?.({ t: 'route', path })
+}
 const DONE_DEBOUNCE_MS = 100
 
 function editable(el: Element | null): el is HTMLInputElement | HTMLTextAreaElement | HTMLElement {
@@ -152,12 +174,18 @@ export function startShellBridge(): () => void {
             try { m = JSON.parse(String(ev.data)) } catch { return }
             if (m.t === 'ready') {
                 ready = true
+                if (lastPath) send({ t: 'route', path: lastPath })
                 const el = focused()
                 if (el) announce(el)          // a field was focused before we connected
                 return
             }
             if (!ready) return
             const el = focused()
+            if (m.t === 'route') {
+                const path = (m as { path?: unknown }).path
+                if (allowedRoute(path)) window.dispatchEvent(new CustomEvent(ROUTE_EVENT, { detail: path }))
+                return
+            }
             if (m.t === 'hide') { el?.blur(); return }
             if (!el) return
             if (m.t === 'text' && typeof m.text === 'string') insert(el, m.text)
@@ -197,6 +225,7 @@ export function startShellBridge(): () => void {
     // The shell shortens the window while the keyboard is up: keep the field in view.
     const onResize = () => focused()?.scrollIntoView({ block: 'center' })
 
+    sendFn = send
     document.addEventListener('focusin', onFocusIn)
     document.addEventListener('focusout', onFocusOut)
     window.addEventListener('resize', onResize)
@@ -205,6 +234,7 @@ export function startShellBridge(): () => void {
 
     return () => {
         stopped = true
+        sendFn = null
         if (retry) clearTimeout(retry)
         if (doneTimer) clearTimeout(doneTimer)
         document.removeEventListener('focusin', onFocusIn)

@@ -526,7 +526,10 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
       }
 
       // ── 3D Buildings / Photorealistic tiles ────────────────────────────
-      if (googleKey) {
+      // The handheld's light profile takes OSM Buildings even with a Google
+      // key: Photorealistic tiles are far heavier, and the unit has no
+      // cooling yet (the full globe restarted it once).
+      if (googleKey && !light) {
         // Google Photorealistic 3D Tiles - best quality
         try {
           Cesium.GoogleMaps.defaultApiKey = googleKey
@@ -539,6 +542,7 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
         // Cesium Ion OSM Buildings
         try {
           const buildings = await Cesium.createOsmBuildingsAsync?.()
+          if (buildings && light) buildings.maximumScreenSpaceError = 24   // fewer, coarser tiles
           if (buildings && !destroyed) viewer.scene.primitives.add(buildings)
         } catch (e) {
           console.warn('Cesium Ion OSM buildings failed:', e)
