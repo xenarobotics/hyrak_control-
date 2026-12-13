@@ -108,6 +108,8 @@ def create_app() -> socketio.ASGIApp:
     fastapi_app.include_router(attachments_router)
     from app.api.log_routes import router as log_router   # Config > Logs
     fastapi_app.include_router(log_router)
+    from app.devices.routes import router as devices_router   # docs/redesign/SYNC.md
+    fastapi_app.include_router(devices_router)
 
     # Desktop app installers + electron-updater manifests - plain static
     # files, no auth (same tier as a public download page). Directory is

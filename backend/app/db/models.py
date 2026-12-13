@@ -1495,3 +1495,53 @@ class MapSighting(Base):
             "best_score": self.best_score, "agl_m": self.agl_m,
             "angle_source": self.angle_source, "thumb": self.thumb,
         }
+
+
+class Device(Base):
+    """
+    A linked device: a Hyrak Interact handheld or the desktop app on a PC,
+    running the edge profile with its own database (docs/redesign/SYNC.md).
+
+    Linked once while online by a member who may manage the workspace's
+    drones. The device then authenticates to the cloud with its own key, not
+    a person's: syncing must not depend on who happens to be signed in on
+    the unit, and a lost unit is cut off by revoking one row.
+
+    Only the SHA-256 of the key is stored (as for api_keys); the plaintext
+    exists once, in the link response, and then only on the device.
+    """
+    __tablename__ = "devices"
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid.uuid4())
+    )
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="RESTRICT"), index=True,
+    )
+    name: Mapped[str] = mapped_column(String(120))
+    kind: Mapped[str] = mapped_column(String(16))           # handheld | desktop
+    prefix: Mapped[str] = mapped_column(String(12))
+    key_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    last_seen_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    revoked_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    def to_dict(self) -> dict:
+        def iso(t):
+            return t.isoformat() if t else None
+        return {
+            "id": self.id,
+            "workspace_id": self.workspace_id,
+            "name": self.name,
+            "kind": self.kind,
+            "prefix": self.prefix,
+            "created_by": self.created_by,
+            "created_at": iso(self.created_at),
+            "last_seen_at": iso(self.last_seen_at),
+            "revoked_at": iso(self.revoked_at),
+        }
