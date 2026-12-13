@@ -5,11 +5,14 @@
 import { cpSync, mkdirSync, existsSync } from 'fs'
 import { join, dirname } from 'path'
 import { createRequire } from 'module'
+import { fileURLToPath } from 'url'
 
 const require = createRequire(import.meta.url)
 const cesiumPkg = dirname(require.resolve('cesium/package.json'))
 const cesiumBuild = join(cesiumPkg, 'Build', 'Cesium')
-const dest = join(dirname(import.meta.url.replace('file:///', '')), '..', 'public', 'cesium')
+// fileURLToPath, not a string replace: stripping 'file:///' left a relative
+// path on Linux and macOS, so the assets landed under ./home/... instead.
+const dest = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'cesium')
 
 const folders = ['Workers', 'ThirdParty', 'Assets', 'Widgets']
 
