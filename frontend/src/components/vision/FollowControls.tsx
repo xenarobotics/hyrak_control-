@@ -56,6 +56,7 @@ function seg(active: boolean): React.CSSProperties {
 export function FollowControls({
     kind, selectedLabel, lockState, lockMessage,
     altitudeMode, targetRatio, actualFillPct, elevate, onRelease, multi,
+    nudgeSpeed = 0.8, nudgeNeedsFollow = false, distMin = DIST_MIN, distMax = DIST_MAX, emptyHint,
 }: {
     kind: FollowKind
     /** What is selected, already formatted (e.g. "VH-000042  719257C"). */
@@ -83,7 +84,18 @@ export function FollowControls({
     targetRatio?: number
     actualFillPct?: number | null
     elevate?: { elevating: boolean; blocked_by: string | null; reason: string } | null
-    onRelease: () => void
+    /** Drop the selection. Absent where the mode has its own way to clear
+     *  its target (Find a person). */
+    onRelease?: () => void
+    /** Shown when nothing is selected, in place of the default line. */
+    emptyHint?: string
+    /** Climb or descend speed while a nudge button is held, m/s. Each mode
+     *  keeps the value it was flown with (People and Find a person: 0.4). */
+    nudgeSpeed?: number
+    /** Nudge only while following (People and Find a person). */
+    nudgeNeedsFollow?: boolean
+    distMin?: number
+    distMax?: number
 }) {
     // WHETHER THE DRONE IS FLYING AT THE TARGET comes from the analyzer's own
     // payload, not from a socket ack the panel happened to subscribe to.
@@ -139,6 +151,10 @@ export function FollowControls({
     }, [])
 
     const [dist, setDist] = useState(targetRatio ?? 0.22)
+    // Modes whose payload does not report the altitude mode yet: remember the
+    // last choice made here so the switch still shows it.
+    const [altLocal, setAltLocal] = useState<'fixed' | 'auto'>('fixed')
+    const altMode = altitudeMode ?? altLocal
     // Follow the backend's value when it reports a new one (during render,
     // so the slider never paints the stale value for a frame).
     const [syncedRatio, setSyncedRatio] = useState(targetRatio)
@@ -154,7 +170,7 @@ export function FollowControls({
     const arm = (active: boolean) => getSocket().emit(armEvent, { active })
 
     const applyDist = (v: number) => {
-        const clamped = Math.max(DIST_MIN, Math.min(DIST_MAX, v))
+        const clamped = Math.max(distMin, Math.min(distMax, v))
         const rounded = Math.round(clamped * 100) / 100
         setDist(rounded)
         getSocket().emit('set_tracking_params', { target_distance_ratio: rounded })
@@ -163,7 +179,7 @@ export function FollowControls({
     if (selectedLabel === null) {
         return (
             <div style={{ ...SECONDARY, textAlign: 'center', padding: '6px 0' }}>
-                Tap a {kind === 'vehicle' ? 'vehicle' : 'person'} on the video to select it
+                {emptyHint ?? `Tap a ${kind === 'vehicle' ? 'vehicle' : 'person'} on the video to select it`}
             </div>
         )
     }
@@ -222,7 +238,7 @@ export function FollowControls({
                     {tracking ? <><Square size={13} aria-hidden /> Stop following</>
                               : <><Crosshair size={13} aria-hidden /> Follow</>}
                 </button>
-                <button
+{onRelease && <button
                     className={FOCUS}
                     onClick={onRelease}
                     title="Drop the selection"
@@ -233,7 +249,7 @@ export function FollowControls({
                     }}
                 >
                     Release
-                </button>
+                </button>}
             </div>
 
             {/* ── Multi-follow ─────────────────────────────────────────── */}
@@ -329,7 +345,7 @@ export function FollowControls({
                         aria-label="Hold further back" style={stepBtn}>−</button>
                     <input
                         className={FOCUS}
-                        type="range" min={DIST_MIN * 100} max={DIST_MAX * 100} step={1}
+                        type="range" min={distMin * 100} max={distMax * 100} step={1}
                         value={targetPct}
                         onChange={e => applyDist(Number(e.target.value) / 100)}
                         aria-label="Follow distance"
@@ -356,31 +372,32 @@ export function FollowControls({
                         <button
                             key={m}
                             className={FOCUS}
-                            aria-pressed={altitudeMode === m}
-                            onClick={() => getSocket().emit('set_altitude_mode', { mode: m })}
-                            style={seg(altitudeMode === m)}
+                            aria-pressed={altMode === m}
+                            onClick={() => { setAltLocal(m); getSocket().emit('set_altitude_mode', { mode: m }) }}
+                            style={seg(altMode === m)}
                         >
                             {m}
                         </button>
                     ))}
                 </div>
             </div>
-            {altitudeMode !== 'auto' && (
+            {altMode !== 'auto' && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <span style={SECONDARY}>Nudge</span>
-                    {([['▲', -0.8], ['▼', 0.8]] as const).map(([glyph, v]) => (
+                    {([['▲', -nudgeSpeed], ['▼', nudgeSpeed]] as const).map(([glyph, v]) => (
                         <button
                             key={glyph}
                             className={FOCUS}
                             aria-label={v < 0 ? 'Climb (hold)' : 'Descend (hold)'}
-                            title="Hold to move"
-                            onPointerDown={() => getSocket().emit('set_altitude_nudge', { velocity: v })}
+                            title={nudgeNeedsFollow && !tracking ? 'Start following first' : 'Hold to move'}
+                            disabled={nudgeNeedsFollow && !tracking}
+                            onPointerDown={() => { if (!(nudgeNeedsFollow && !tracking)) getSocket().emit('set_altitude_nudge', { velocity: v }) }}
                             onPointerUp={() => getSocket().emit('set_altitude_nudge', { velocity: 0 })}
                             onPointerLeave={() => getSocket().emit('set_altitude_nudge', { velocity: 0 })}
-                            style={{ ...stepBtn, width: 36, color: WARN.fg, borderColor: WARN.border, background: WARN.bg }}
+                            style={{ ...stepBtn, width: 36, color: WARN.fg, borderColor: WARN.border, background: WARN.bg, ...(nudgeNeedsFollow && !tracking ? { opacity: 0.45, cursor: 'not-allowed' } : {}) }}
                         >{glyph}</button>
                     ))}
-                    <span style={SECONDARY}>hold to move</span>
+                    <span style={SECONDARY}>{nudgeNeedsFollow && !tracking ? 'follow first' : 'hold to move'}</span>
                 </div>
             )}
 

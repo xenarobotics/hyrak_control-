@@ -5,15 +5,16 @@ import { useDroneStore } from '@/store/drone'
 import { useStableById } from '@/lib/panelSmoothing'
 import { getSocket } from '@/lib/socket'
 import {
-    Crosshair, Square, Info, User,
-    ChevronDown, ChevronUp, Mountain, MoveVertical,
+    Crosshair, Info, User,
+    ChevronDown, ChevronUp,
 } from 'lucide-react'
 import {
     TONE, LABEL, READOUT, UNIT, SECONDARY, NUM, TILE, TEXT, MUTED, SUBTLE,
-    BORDER, BORDER_STRONG, SURFACE, SURFACE_2, chip, btn, DISABLED, FOCUS,
+    BORDER, SURFACE, SURFACE_2, chip, btn, DISABLED, FOCUS,
 } from './panelStyle'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { fetchFollowTuning } from '@/lib/calibration'
+import { FollowControls } from './FollowControls'
 
 // Default PD values - kept in sync with backend defaults (human_tracker.py
 // _make_state: yaw_pd kp=30/kd=4/max_output=55). These are yaw-axis units
@@ -56,15 +57,6 @@ const PD_PARAMS = [
         tooltip: 'Minimum error (as a fraction of frame width) before a correction is sent. Higher = less twitchy hovering but less centred tracking. Increase if the drone never fully settles.',
     },
 ]
-
-// Maps distance ratio to a human-readable label
-function distanceLabel(ratio: number): string {
-    if (ratio >= 0.50) return 'Very close'
-    if (ratio >= 0.38) return 'Close'
-    if (ratio >= 0.26) return 'Medium'
-    if (ratio >= 0.18) return 'Far'
-    return 'Very far'
-}
 
 function InfoTip({ children, width = 240 }: { children: React.ReactNode; width?: number }) {
     return (
@@ -120,48 +112,6 @@ function ParamSlider({
 }
 
 // ── Segmented toggle button ───────────────────────────────────────────────────
-function PillToggle({ active, onClick, children }: {
-    active: boolean; onClick: () => void; children: React.ReactNode
-}) {
-    return (
-        <button
-            className={FOCUS}
-            onClick={onClick}
-            aria-pressed={active}
-            style={{
-                minHeight: 28, padding: '0 10px', borderRadius: 6, fontSize: 13,
-                fontWeight: 600, cursor: 'pointer',
-                border: `1px solid ${active ? TONE.accent.fg : BORDER_STRONG}`,
-                background: active ? TONE.accent.bg : SURFACE_2,
-                color: active ? TONE.accent.fg : MUTED,
-                transition: 'color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out)',
-            }}
-        >
-            {children}
-        </button>
-    )
-}
-
-const stepBtn: React.CSSProperties = {
-    width: 32, height: 32, borderRadius: 6, flexShrink: 0,
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-    border: `1px solid ${BORDER_STRONG}`,
-    background: SURFACE_2,
-    cursor: 'pointer', fontSize: 18, fontWeight: 700, lineHeight: 1,
-    color: TEXT,
-}
-
-function nudgeBtn(on: boolean): React.CSSProperties {
-    return on
-        ? {
-            flex: 1, minHeight: 32, borderRadius: 6, fontSize: 13, fontWeight: 700,
-            cursor: 'pointer', userSelect: 'none',
-            border: `1px solid ${TONE.warn.border}`, background: TONE.warn.bg, color: TONE.warn.fg,
-        }
-        : { flex: 1, minHeight: 32, borderRadius: 6, fontSize: 13, fontWeight: 600, userSelect: 'none', ...DISABLED }
-}
-
-const DISTANCE_STEP = 0.06
 const DISTANCE_MIN  = 0.10
 const DISTANCE_MAX  = 0.60
 
@@ -181,10 +131,6 @@ export function HumanTrackingPanel() {
     // session had actually started from the operator's saved numbers would
     // silently revert them the moment any one slider moved.
     const [savedPd, setSavedPd] = useState(PD_DEFAULTS)
-
-    // Flight control state
-    const [altitudeMode, setAltitudeModeState] = useState<'fixed' | 'auto'>('fixed')
-    const [distanceRatio, setDistanceRatioState] = useState(0.25)
 
     // Held briefly past their last sighting so the selectable list does not
     // reflow under the operator's cursor every time the detector blinks.
@@ -216,30 +162,6 @@ export function HumanTrackingPanel() {
         getSocket().emit('select_person', { person_id: id })
     }
 
-    const handleStartTracking = () => {
-        if (selectedId === null) return
-        getSocket().emit('set_tracking', { active: true })
-    }
-
-    const handleStopTracking = () => {
-        getSocket().emit('set_tracking', { active: false })
-    }
-
-    const handleAltitudeMode = (mode: 'fixed' | 'auto') => {
-        setAltitudeModeState(mode)
-        getSocket().emit('set_altitude_mode', { mode })
-    }
-
-    const handleDistanceChange = (ratio: number) => {
-        const clamped = Math.max(DISTANCE_MIN, Math.min(DISTANCE_MAX, ratio))
-        const rounded = parseFloat(clamped.toFixed(2))
-        setDistanceRatioState(rounded)
-        getSocket().emit('set_tracking_params', { target_distance_ratio: rounded })
-    }
-
-    const handleCloser = () => handleDistanceChange(distanceRatio + DISTANCE_STEP)
-    const handleFurther = () => handleDistanceChange(distanceRatio - DISTANCE_STEP)
-
     const cmd = cvResults?.drone_command
 
     return (
@@ -258,124 +180,23 @@ export function HumanTrackingPanel() {
                 )}
             </div>
 
-            {/* Track / Stop: amber, it moves the drone */}
-            <div style={{ display: 'flex', gap: 8 }}>
-                {!isTracking ? (
-                    <button
-                        type="button"
-                        className={FOCUS}
-                        disabled={selectedId === null}
-                        onClick={handleStartTracking}
-                        title={selectedId === null ? 'Pick a person below or on the video first' : 'Fly after this person'}
-                        style={{
-                            ...btn('warn'), flex: 1, fontWeight: 700,
-                            ...(selectedId === null ? DISABLED : {}),
-                        }}
-                    >
-                        <Crosshair size={14} aria-hidden />
-                        {selectedId !== null ? `Follow person #${selectedId}` : 'Select a person first'}
-                    </button>
-                ) : (
-                    <button
-                        type="button"
-                        className={FOCUS}
-                        onClick={handleStopTracking}
-                        style={{ ...btn('danger'), flex: 1, fontWeight: 700, background: TONE.danger.bg }}
-                    >
-                        <Square size={14} aria-hidden />
-                        Stop following
-                    </button>
-                )}
-            </div>
-
-            {/* ── Flight Controls ───────────────────────────────────────────── */}
-            <div style={{ borderRadius: 10, border: `1px solid ${BORDER}`, overflow: 'hidden' }}>
-                <div style={{
-                    padding: '8px 12px', background: SURFACE_2,
-                    borderBottom: `1px solid ${BORDER}`, ...LABEL,
-                }}>
-                    Flight controls
-                </div>
-
-                <div style={{ padding: '12px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-
-                    {/* ── Distance ── */}
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <MoveVertical size={13} style={{ color: MUTED, transform: 'rotate(90deg)' }} aria-hidden />
-                            <span style={{ fontSize: 13, color: MUTED }}>Distance</span>
-                            <InfoTip>
-                                The drone moves in or back so the person fills {Math.round(distanceRatio * 100)}% of the frame height. Each + is 6% closer.
-                            </InfoTip>
-                            <span style={{ marginLeft: 'auto', fontSize: 13, fontWeight: 700, color: TEXT, ...NUM }}>
-                                {distanceLabel(distanceRatio)} ({Math.round(distanceRatio * 100)}%)
-                            </span>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <button className={FOCUS} onClick={handleFurther} title="Step further" aria-label="Step further" style={stepBtn}>−</button>
-                            <input
-                                className={FOCUS}
-                                type="range"
-                                min={DISTANCE_MIN * 100} max={DISTANCE_MAX * 100} step={1}
-                                value={Math.round(distanceRatio * 100)}
-                                onChange={e => handleDistanceChange(parseFloat(e.target.value) / 100)}
-                                aria-label="Follow distance"
-                                style={{ flex: 1, minHeight: 24, accentColor: 'var(--app-accent)', cursor: 'pointer' }}
-                            />
-                            <button className={FOCUS} onClick={handleCloser} title="Step closer" aria-label="Step closer" style={stepBtn}>+</button>
-                        </div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0 40px', fontSize: 12, color: MUTED }}>
-                            <span>Far</span>
-                            <span>Close</span>
-                        </div>
-                    </div>
-
-                    <div style={{ height: 1, background: BORDER, margin: '0 -12px' }} />
-
-                    {/* ── Altitude ── */}
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                <Mountain size={13} style={{ color: MUTED }} aria-hidden />
-                                <span style={{ fontSize: 13, color: MUTED }}>Altitude</span>
-                                <InfoTip width={220}>
-                                    Fixed: holds the current height; hold Up or Down to nudge. Auto: follows the person up and down (experimental).
-                                </InfoTip>
-                            </div>
-                            <div style={{ display: 'flex', gap: 4 }}>
-                                <PillToggle active={altitudeMode === 'fixed'} onClick={() => handleAltitudeMode('fixed')}>Fixed</PillToggle>
-                                <PillToggle active={altitudeMode === 'auto'} onClick={() => handleAltitudeMode('auto')}>Auto</PillToggle>
-                            </div>
-                        </div>
-                        {altitudeMode === 'fixed' && (
-                            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                                <button
-                                    className={FOCUS}
-                                    onPointerDown={() => { if (isTracking) getSocket().emit('set_altitude_nudge', { velocity: -0.4 }) }}
-                                    onPointerUp={() => getSocket().emit('set_altitude_nudge', { velocity: 0 })}
-                                    onPointerLeave={() => getSocket().emit('set_altitude_nudge', { velocity: 0 })}
-                                    disabled={!isTracking}
-                                    title={isTracking ? 'Hold to climb' : 'Start following first'}
-                                    style={nudgeBtn(isTracking)}
-                                >▲ Up</button>
-                                <span style={{ flex: '1 1 0', fontSize: 13, color: MUTED, textAlign: 'center' }}>
-                                    {isTracking ? 'Hold to move' : 'Follow first'}
-                                </span>
-                                <button
-                                    className={FOCUS}
-                                    onPointerDown={() => { if (isTracking) getSocket().emit('set_altitude_nudge', { velocity: 0.4 }) }}
-                                    onPointerUp={() => getSocket().emit('set_altitude_nudge', { velocity: 0 })}
-                                    onPointerLeave={() => getSocket().emit('set_altitude_nudge', { velocity: 0 })}
-                                    disabled={!isTracking}
-                                    title={isTracking ? 'Hold to descend' : 'Start following first'}
-                                    style={nudgeBtn(isTracking)}
-                                >▼ Down</button>
-                            </div>
-                        )}
-                    </div>
-
-                </div>
-            </div>
+            {/* The shared follow control, with this mode's own nudge speed
+                and distance range. */}
+            <FollowControls
+                kind="person"
+                selectedLabel={selectedId !== null ? `Person #${selectedId}` : null}
+                lockState={cvResults?.lock_state}
+                lockMessage={cvResults?.lock_message}
+                altitudeMode={cvResults?.altitude_mode}
+                targetRatio={cvResults?.target_distance_ratio ?? 0.25}
+                elevate={cvResults?.elevate}
+                nudgeSpeed={0.4} nudgeNeedsFollow
+                distMin={DISTANCE_MIN} distMax={DISTANCE_MAX}
+                onRelease={() => {
+                    getSocket().emit('set_tracking', { active: false })
+                    getSocket().emit('select_person', { person_id: null })
+                }}
+            />
 
             {/* Live command readout */}
             {isTracking && cmd && (

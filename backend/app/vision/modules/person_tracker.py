@@ -1409,6 +1409,9 @@ class PersonTracker(BaseAnalyzer):
             "persons":        [{"id": p["id"], "box": p["box"], "conf": p["conf"]} for p in persons],
             "person_count":   len(persons),
             "target_id":      target_id,
+            # Read back by the shared follow control, like the other modes.
+            "altitude_mode": state.get("altitude_mode", "fixed"),
+            "target_distance_ratio": round(state.get("target_distance_ratio", _DEFAULT_DISTANCE_RATIO), 3),
             "tracking":       tracking,
             "searching":      searching,
             "face_confirmed": face_confirmed,
