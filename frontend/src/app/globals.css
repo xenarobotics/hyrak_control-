@@ -90,7 +90,7 @@
   --app-magenta: #9B1FA8;
   --app-magenta-soft: color-mix(in srgb, #9B1FA8 12%, transparent);
   --app-shadow: 0 1px 2px rgb(22 32 44 / 0.06), 0 6px 16px rgb(22 32 44 / 0.06);
-  --overlay-scrim: rgba(248, 250, 252, 0.86);
+  --overlay-scrim: rgba(248, 250, 252, 0.95);
   --overlay-text: #16202C;
   --overlay-muted: #45525F;
   --overlay-border: rgba(22, 32, 44, 0.14);
@@ -172,7 +172,7 @@
   --app-magenta: #E08AF5;
   --app-magenta-soft: color-mix(in srgb, #E08AF5 12%, transparent);
   --app-shadow: 0 1px 2px rgb(0 0 0 / 0.35), 0 8px 24px rgb(0 0 0 / 0.22);
-  --overlay-scrim: rgba(18, 23, 30, 0.78);
+  --overlay-scrim: rgba(18, 23, 30, 0.93);
   --overlay-text: #EAF0F6;
   --overlay-muted: #B4BFCC;
   --overlay-border: rgba(234, 240, 246, 0.16);
@@ -299,7 +299,7 @@
   --app-magenta: #E08AF5;
   --app-magenta-soft: color-mix(in srgb, #E08AF5 12%, transparent);
   --app-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.28);
-  --overlay-scrim: rgba(15, 15, 17, 0.8);
+  --overlay-scrim: rgba(15, 15, 17, 0.94);
   --overlay-text: #F5F5F7;
   --overlay-muted: #C7C9CC;
   --overlay-border: rgba(245, 245, 247, 0.16);

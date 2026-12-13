@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
+import { useEmbed } from '@/lib/embed'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -287,6 +288,8 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
     // (SimpleCommand) has its own controls.
     const onFly = pathname === '/fly' || pathname.startsWith('/fly/')
     // Fly fills the window edge to edge; the other spaces keep a margin.
+    // A host shell (the handheld) draws the navigation and status bar itself.
+    const { embed } = useEmbed()
     const fullBleed = ['/command', '/mission'].some(p => pathname === p || pathname.startsWith(p + '/'))
 
     if (gate !== 'ok') {
@@ -308,12 +311,12 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
                     className="flex h-full flex-col overflow-hidden md:flex-row"
                     style={{ background: 'hsl(var(--app-bg))', color: 'hsl(var(--app-text))' }}
                 >
-                    <PlatformNav />
+                    {!embed && <PlatformNav />}
                     {/* Column to the right of the sidebar - status bar stays out of
                         the sidebar/logo area and persists across tab navigation
                         since this layout mounts once for the whole route group. */}
                     <div className="flex min-h-0 min-w-0 flex-col flex-1 overflow-hidden">
-                        {mounted && <StatusBar details={statusBarOn} />}
+                        {mounted && !embed && <StatusBar details={statusBarOn} />}
                         <ZoneBanner />
                         <CommandRefusalBanner />
                         <TakeoverBanner />
