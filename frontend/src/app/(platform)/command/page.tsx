@@ -31,6 +31,9 @@
 // The map is read-only here (edit missions on the Mission tab).
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { SwarmSwitch } from '@/components/swarm/SwarmSwitch'
+import { useAccess } from '@/hooks/useAccess'
+import { FleetAside } from '@/components/swarm/FleetAside'
 import dynamic from 'next/dynamic'
 import { Scaling, PanelRightClose, PanelRightOpen, X, ShieldCheck, Bot, Activity, SlidersHorizontal, ScrollText, Video, Map as MapIcon, AudioLines, ScanEye } from 'lucide-react'
 import { getSocket } from '@/lib/socket'
@@ -79,6 +82,8 @@ const mapLoading = () => (
 )
 const MissionMap = dynamic(() => import('@/components/mission/MissionMap'), { ssr: false, loading: mapLoading })
 const MissionMap3D = dynamic(() => import('@/components/mission/MissionMap3D'), { ssr: false, loading: mapLoading })
+// Swarm: the map shows the whole fleet (staff only).
+const FleetMap = dynamic(() => import('@/components/swarm/FleetMap'), { ssr: false, loading: mapLoading })
 
 type View = 'video' | 'map' | 'ai'
 type Corner = 'bl' | 'br' | 'tl' | 'tr'
@@ -230,6 +235,8 @@ function DevCommand() {
     const [drawerOpen, setDrawerOpen] = useState(false)
     const ai = useAiModule()
     const swarmEnabled = useSwarmStore(s => s.enabled)
+    // Swarm and the fleet are staff-only (docs/ACCESS_MODEL.md section 8a).
+    const { isCustomer } = useAccess()
     // Workspace viewers (docs/ACCESS_MODEL.md section 8a) watch only: the
     // command surfaces below are fenced and the AI drawer is not offered.
     const { viewOnly } = useLiveScope()
@@ -433,9 +440,11 @@ function DevCommand() {
                         {layout.big !== 'video' && pipChrome('video', 'Raw video')}
                     </div>
                     <div style={boxFor('map')} className={cn(!mapBig && 'max-md:hidden')}>
-                        {mounted && (layout.map3d
-                            ? <MissionMap3D readOnly showNav={mapBig} />
-                            : <MissionMap readOnly follow compact={!mapBig} />)}
+                        {mounted && (swarmEnabled && !isCustomer
+                            ? <FleetMap />
+                            : layout.map3d
+                                ? <MissionMap3D readOnly showNav={mapBig} />
+                                : <MissionMap readOnly follow compact={!mapBig} />)}
                         {!mapBig && pipChrome('map', layout.map3d ? 'Map 3D' : 'Map')}
                     </div>
                     {mounted && views.includes('ai') && (
@@ -553,9 +562,11 @@ function DevCommand() {
                                 {activeTab === 'setup' && (
                                     <>
                                         {!noAvoid && <ViewOnlyFence note={false}><IndoorNavCard avoid={avoid} /></ViewOnlyFence>}
-                                        {mounted && swarmEnabled
-                                            ? <p className="text-[13px] text-app-text-muted">
-                                                Swarm is on. Manage the fleet in Fleet.</p>
+                                        {/* Swarm (staff): the fleet list takes the place of
+                                            the device pickers, in this same tab. */}
+                                        {mounted && !isCustomer && <SwarmSwitch mounted={mounted} />}
+                                        {mounted && swarmEnabled && !isCustomer
+                                            ? <FleetAside embedded />
                                             : <DeviceSelector />}
                                         <div className="border-t border-app-border pt-4 flex flex-col gap-2">
                                             <ViewOnlyFence><DroneControls /></ViewOnlyFence>

@@ -17,7 +17,7 @@ import { useDroneStore } from '@/store/drone'
 import { getSocket } from '@/lib/socket'
 import { cn } from '@/lib/utils'
 import Image from 'next/image'
-import { Navigation, Map, Sparkles, Wrench, Boxes, Settings, AlertTriangle, Building2 } from 'lucide-react'
+import { Navigation, Map, Sparkles, Wrench, Settings, AlertTriangle, Building2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useSwarmStore } from '@/store/swarm'
 import { FleetAside } from '@/components/swarm/FleetAside'
@@ -41,14 +41,12 @@ const NAV = [
     { href: '/modules',   label: 'AI',      icon: Sparkles },
     { href: '/telemetry', label: 'Vehicle', icon: Wrench },
 ]
-// Staff only. Fleet is the swarm view (the old Fly page) until the fleet
-// switcher moves into Fly.
-// Deliveries is hidden for now (owner, 2026-12-13): it becomes a custom
-// build for specific customers and returns after the redesign. The page and
-// its route stay in the code.
-const NAV_STAFF = [
-    { href: '/fly',        label: 'Fleet',   icon: Boxes },
-]
+// Staff-only rail items. None for now:
+// - Fleet moved into Fly (2026-12-13): the swarm switch and fleet list sit in
+//   Fly's Setup tab and the map shows the fleet. The old page stays at /fly.
+// - Deliveries is hidden (owner, 2026-12-13): it becomes a custom build for
+//   specific customers and returns after the redesign. Its route stays.
+const NAV_STAFF: { href: string; label: string; icon: typeof Navigation }[] = []
 
 // Pages a customer-only account never opens (docs/ACCESS_MODEL.md section
 // 8a): HYRAK's deliveries. The Mission tab is every customer's since phase
@@ -287,7 +285,7 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
     // RTL, Land and Kill, is never hidden by it. Normal mode keeps its own
     // plain shell: the bar shows on Fly there, and Normal mode's Command
     // (SimpleCommand) has its own controls.
-    const onFly = pathname === '/fly' || pathname.startsWith('/fly/')
+    const onFly = ['/fly', '/command'].some(p => pathname === p || pathname.startsWith(p + '/'))
     // Fly fills the window edge to edge; the other spaces keep a margin.
     // A host shell (the handheld) draws the navigation and status bar itself.
     const { embed } = useEmbed()
