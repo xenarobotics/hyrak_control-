@@ -361,3 +361,23 @@ Still open:
 2. Themes: Hyrak dark plus Light only, or also a Night theme.
 3. Renaming the folder and the GitHub repo (user-visible names change to
    Hyrak Autonomy as pages are rebuilt).
+
+## Handheld embed: first measurements (2026-12-13, from the ground-unit bench)
+
+Orange Pi 5, Qt WebEngine 6.4.2 full page inside the Qt Quick shell, local
+test page. Promising, not proven.
+
+- Web content is fixed at 60 fps (16.7 ms, worst frame 50 ms); the native
+  layer keeps the panel's 90 Hz. Design embedded pages for 60 fps.
+- The page sees devicePixelRatio 1 at 2560x1600, so embedded pages need a
+  zoom of 2 (or their own scale) to match the 1280x800 dp canvas.
+- About 500 MB more memory, two processes at 30 to 40 percent of a core.
+- One of three runs completed; the cause of the two failures is not found.
+- Not tested: touch delay, a real map with tiles, video in a web view (video
+  stays native).
+- Keep compositor-heavy effects (blur, large shadows) out of embedded pages.
+
+Decisions the same day: arming, take-off and mission start stay available on
+the handheld screen; "sticks off" is offered only in automatic modes or
+disarmed; Auto source order for basic follow is flight controller, this unit,
+cloud.
