@@ -278,22 +278,22 @@
    never reads as the orange accent. */
 .hyrak {
   --app-bg: 240 6% 6.3%;
-  --app-surface: 240 4% 9%;
-  --app-surface-2: 240 5% 12%;
-  --app-raised: 240 5% 14.5%;
-  --app-border: 240 5% 19%;
+  --app-surface: 240 5% 10%;
+  --app-surface-2: 240 5% 15%;
+  --app-raised: 240 5% 19%;
+  --app-border: 240 5% 16%;
   --app-border-strong: 220 4% 51%;
   --app-text: 240 11% 96.5%;
-  --app-text-muted: 216 5% 79%;
-  --app-text-subtle: 240 3% 64%;
+  --app-text-muted: 230 5% 68%;
+  --app-text-subtle: 235 4% 54%;
   --app-sidebar: 240 8% 5%;
   --app-accent: #FF5A1F;
   --app-accent-ink: #0A0A0B;
   --app-accent-soft: rgba(255, 90, 31, 0.14);
   --app-ok: #5BD38B;
   --app-ok-soft: color-mix(in srgb, #5BD38B 12%, transparent);
-  --app-warn: #F5C542;
-  --app-warn-soft: color-mix(in srgb, #F5C542 14%, transparent);
+  --app-warn: #E8B84A;
+  --app-warn-soft: color-mix(in srgb, #E8B84A 14%, transparent);
   --app-danger: #FF6B81;
   --app-danger-soft: color-mix(in srgb, #FF6B81 12%, transparent);
   --app-magenta: #E08AF5;
@@ -301,11 +301,11 @@
   --app-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.28);
   --overlay-scrim: rgba(15, 15, 17, 0.94);
   --overlay-text: #F5F5F7;
-  --overlay-muted: #C7C9CC;
+  --overlay-muted: #A9ABB2;
   --overlay-border: rgba(245, 245, 247, 0.16);
   --overlay-accent: #FF7A45;
   --overlay-ok: #5BD38B;
-  --overlay-warn: #F5C542;
+  --overlay-warn: #E8B84A;
   --overlay-danger: #FF6B81;
   --input: 220 4% 51%;
   --background: var(--app-bg);
@@ -642,8 +642,10 @@ html[data-fontsize='xlarge'] .text-\[13px\] { font-size: 17px !important; }
 .hy-pill:disabled { color: hsl(var(--app-text-subtle)); cursor: not-allowed;
   background: color-mix(in srgb, hsl(var(--app-surface-2)) 55%, transparent); }
 .hy-pill[data-size='lg'] { height: 2.5rem; padding: 0 1.1rem; font-size: 14px; }
-.hy-pill[data-tone='go']:not(:disabled) { color: var(--app-ok); }
-.hy-pill[data-tone='warn']:not(:disabled) { color: var(--app-warn); }
+/* Colour sits on the icon only; the label stays neutral so a bar of
+   actions does not read as a row of warnings. */
+.hy-pill[data-tone='go']:not(:disabled) svg { color: var(--app-ok); }
+.hy-pill[data-tone='warn']:not(:disabled) svg { color: var(--app-warn); }
 .hy-pill[data-tone='danger']:not(:disabled) { color: var(--app-danger); }
 .hy-pill[data-tone='go']:hover:not(:disabled) { background: var(--app-ok-soft); }
 .hy-pill[data-tone='warn']:hover:not(:disabled) { background: var(--app-warn-soft); }
