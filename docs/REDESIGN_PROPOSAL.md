@@ -1,6 +1,7 @@
 # Hyrak Autonomy redesign: proposal
 
-Status: DRAFT for the owner's approval, 2026-12-13. Nothing here is built.
+Status: DRAFT 2 for the owner's approval, 2026-12-13, revised after an
+independent critic review. Nothing here is built.
 Checkpoint of the app before this work: tag `checkpoint/pre-redesign-2026-12-13`.
 Branch for the work: `redesign/autonomy` (worktree `~/hyrak-autonomy`).
 
@@ -71,6 +72,45 @@ Rules:
 5. The UI talks to one typed contract (socket events and REST with generated
    TypeScript types), the same for every profile.
 
+Who owns what, per surface (ownership never changes while armed):
+
+| Surface | MAVLink owner, heartbeat | Offboard setpoints | Manual control (sticks) | Local Hold/Return/Land |
+|---|---|---|---|---|
+| Browser | cloud core, through the browser relay | cloud | none | the page's fallback (`localLink.ts`), as today |
+| Desktop | the app's edge core | edge core | edge core (joystick) | edge core |
+| Handheld | the unit's edge core | edge core | stick service, through the core's link port | edge core; the ground agent's failsafe becomes a client of it |
+| Station | station core | station core | none | station core |
+
+The page-level fallback is retired wherever an edge core exists. System ids
+and the exact port plan for the handheld are a joint spec with the
+ground-unit session before phase 6.
+
+Intents (cloud or Station to an edge core), to be written as a one-page spec
+before any code:
+
+- Kinds: hold, reroute (waypoints), velocity or follow setpoint.
+- Each carries a time to live (setpoints well under a second, reroutes a few
+  seconds). When they lapse the core does the vehicle's own safe action:
+  hold for a multicopter, loiter for fixed wing and VTOL in forward flight.
+- The core hands Offboard back to PX4 with the fix for the known hand-back
+  brake bug, tested in SITL by the owner.
+- If internet returns mid-flight, the cloud attaches for results only. It
+  sends no intents until the pilot turns AI control on again.
+
+Offline data and login:
+
+- Login: the device caches the last signed-in account for a set time (30
+  days proposed). A device that has never been online gets a local-only
+  pilot account. No cloud features until it signs in.
+- Records: missions and plans keep both copies on conflict and ask; flights
+  and logs are append-only and upload later; parameters are read from the
+  vehicle, never synced over it.
+- Permits and zones: cached copies are enforced offline; a mission that
+  needs a new permit can be planned offline but shows "permit needed" and
+  the owner decides whether offline flight without one is allowed (decision 6).
+- Offline video: decoded and shown on the device (as the desktop bridges do
+  today), with no server in the path.
+
 Open point for the owner: rule 3 moves the last hop of avoidance from the
 cloud to the device's core. The cloud still decides; the device executes and
 fails safe. This keeps "the cloud is the companion" but changes who streams
@@ -80,51 +120,94 @@ Rejected: rewriting the MAVLink core in TypeScript inside the desktop app
 (two implementations of flight-critical code forever); cloud-only with
 caching (does not meet the offline goal).
 
-## 4. Navigation: five spaces, one of everything
+## 4. Navigation: four spaces, one of everything
 
 | Space | Holds | Replaces |
 |---|---|---|
-| Fly | video or map stage, flight actions, key telemetry, mission progress, AI layer (start a mode, see results), fleet switcher | `/fly`, `/command`, the live half of `/modules` |
-| Plan | missions, survey, library, airspace permits, avoidance for the route | `/mission` |
-| AI | model library, add a model, rules, past results and reports | `/modules` library, Settings > AI |
-| Vehicle | setup, calibration, safety, tuning, parameters, firmware, logs, OSD | `/telemetry` (Config), drone parts of Settings |
-| Review | flights, replays, logs, AI session reports | Settings > Flights, Config > Logs, history tabs |
+| Fly | one stage (video, AI view or map), one action row, key telemetry, mission progress, fleet switcher, and an AI sheet: start a mode, see results, pick a model | `/fly`, `/command`, the live half of `/modules` |
+| Plan | missions, survey, library, airspace permits, route avoidance | `/mission` |
+| Vehicle | four groups: Setup, Safety, Tuning, Tools | `/telemetry` (Config), drone parts of Settings |
+| Review | flights, replays, logs, AI reports, 3D scans | Settings > Flights, Config > Logs, history tabs |
 
-Plus a gear (app settings, account, device) and, for staff and organisation
-admins only, a separate Console (deliveries, zones, permits review, staff,
-audit). The pilot never sees it in the rail.
+AI is a layer in Fly, not a place to visit: pilots start a mode and watch
+results where they fly. The model library (browse, add, rules) opens from
+the AI sheet as a full page. If the owner wants the "learns new jobs"
+promise visible in the navigation, AI becomes a fifth space holding only
+that library (decision 2).
+
+Fly has a cap: one stage, one action row, one side sheet open at a time.
+
+A gear holds app settings, account and device. Staff and organisation admins
+also get a separate Console (deliveries, zones, permit review, workspaces,
+staff, audit); the pilot never sees it.
 
 One of everything:
 
 - One link chip in the status bar is the only place to connect a drone or
   pick a camera. Empty pages show one line and point to it.
-- One flight page. Swarm is a fleet switcher inside Fly, not a second page.
-- One mode. "Normal" and "Dev" go away; each page is simple by default with
-  an Advanced disclosure. A staff-only diagnostics switch keeps the dev tools.
+- One flight page. Swarm is a fleet switcher inside Fly.
+- One mode. "Normal" and "Dev" go away. Each page shows the common controls;
+  the rest sit under a single "More" row per section. A staff diagnostics
+  switch in the gear keeps the developer tools.
 - One dialog, one sheet, one confirm component. No native confirm or prompt.
-- Safety actions (Hold, Return, Land, Kill) are in the same place on every
-  space and every surface, and reachable from physical controls on the handheld.
+
+Safety contract:
+
+- Hold, Return, Land and Kill, plus command-refused and takeover alerts,
+  belong to the frame, not to a page. The frame shows them at the same screen
+  position in every space (top right of the status bar on web and desktop).
+- Hold is one press. Kill is press and hold, on web and on the device.
+- On the handheld the native frame owns them and binds them to physical
+  controls; they never depend on touch or on web focus. Embedded pages never
+  draw their own.
 
 The first ten minutes the design must make obvious (from the pitch): connect
 a PX4 drone, see video, see the AI detect something, follow a target.
 
+Where every existing feature goes:
+
+| Today | New home |
+|---|---|
+| Fly, Command (both pages), OSD bar, FC messages, recording | Fly |
+| AI page live view, mode results, follow controls, copilot voice | Fly > AI sheet |
+| Model library, add a model, rules, Settings > AI modules, crowd thresholds, follow tuning | Model library (from the AI sheet) |
+| Mission, survey, plans, fleet mission, permits request | Plan |
+| Config: Airframe, Sensors, Radio, Actuators, Power, GPS and RTK, Camera and gimbal, Payload, Attachments, Firmware | Vehicle > Setup |
+| Config: Safety, Flight behaviour, Traffic and Remote ID, avoidance settings | Vehicle > Safety |
+| Config: Tuning, VTOL | Vehicle > Tuning |
+| Config: Parameters, PX4 console, MAVLink inspector, Analyze, OSD setup | Vehicle > Tools |
+| Config: Logs, geotagging; Settings > Flights; crowd and plate history; 3D scan results | Review |
+| Config: Joystick | Gear > Controls (on the handheld this is the unit's stick setup) |
+| Settings: Comm links, Auto-connect, Video source and transport | the link chip's sheet (advanced video under More) |
+| Settings: General, Theme, Units, Map, Alerts, Shortcuts, camera calibration | Gear |
+| Settings: Account, Workspace, Members, Invites; `/account` | Gear > Account |
+| Cloud SITL | the link chip (a "Simulator" link type, when the capability exists) |
+| Deliveries, Console tabs, client keys | Console (staff and org admins) |
+
 ## 5. One layout system for every screen
 
-Three size classes, one component set:
+Two independent settings, both taken from the session's device type and
+overridable in the gear:
 
-| Class | Width (dp) | Navigation | Density |
-|---|---|---|---|
-| compact | under 700 | bottom bar, 5 items | touch |
-| medium | 700 to 1400 (handheld, tablet, small laptop) | slim rail | touch |
-| wide | over 1400 (desktop, Station) | rail plus persistent side panels | pointer, with a touch option |
+| Width class | Width (dp) | Navigation |
+|---|---|---|
+| compact | under 700 | bottom bar, 4 items |
+| medium | 700 to 1500 | slim rail |
+| wide | over 1500 | rail plus at most two side panels; content capped at 1600 dp, the stage takes the rest |
 
-Input: every control works by pointer, touch (48 dp targets, no hover-only
-information) and pad (nav stick moves focus, dial adjusts, push selects, Back).
-The pad model is a focus manager in the app; the handheld shell only forwards
-events. Keyboard users get the same focus model.
+| Input class | Used on | Targets and type |
+|---|---|---|
+| pointer | browser and desktop with a mouse | 36 dp controls, standard type scale |
+| touch | tablets, Surface, touch laptops | 48 dp controls, standard type scale |
+| pad | the handheld | 56 dp controls, large type scale, visible focus, every action reachable by nav stick, dial, OK and Back |
+
+The pad model is a focus manager inside the app; a device shell only
+forwards nav, dial, OK and Back events. Back closes the open sheet, then
+goes up one level, then (at a space root) returns to Fly.
 
 Embed mode: the app can run without its own rail and status bar
-(`hyrakNative.embed` or `?embed=1`), so a device shell can host any space.
+(`hyrakNative.embed`), so a device shell can host any space. In embed mode
+the shell supplies login, theme and text size, and owns the safety actions.
 
 ## 6. Look and feel
 
@@ -132,8 +215,13 @@ Embed mode: the app can run without its own rail and status bar
   status colours only for status. Two themes: Hyrak (dark) and Light (for
   sunlight). Midnight and the old Dark are retired, or kept as one "Night"
   option if the owner wants it. The Normal-mode blue palette goes.
-- Type: Nunito, weights 400, 600, 700. Five sizes only (13, 15, 17, 22, 28 dp),
-  floor 13 on pointer and 16 on the handheld. No small labels above headings.
+- Type: Nunito, weights 400, 600, 700. Two scales of five sizes: standard
+  (13, 15, 17, 22, 28 dp) and large for the handheld (17, 20, 24, 32, and 44
+  for flight numbers). No small labels above headings.
+- Contrast: text at least 4.5:1, flight-critical readouts at least 7:1, in
+  both themes. Orange is for fills and icons; on the Light theme text and
+  thin lines use a darker orange that passes 4.5:1. Sunlight legibility of
+  both themes is measured on the unit before the handheld phase.
 - Shape: three radii (6, 12, full). Fewer boxes: panels separate by spacing
   and one hairline, not nested cards. No blur over video or maps.
 - Motion: 120 ms for presses, 200 ms for sheets and space changes, one easing.
@@ -170,14 +258,26 @@ Options:
 
 | | A. Native everything | B. One web app | C. Native shell, embedded Autonomy (recommended) |
 |---|---|---|---|
-| What | Interact rebuilds Plan, Vehicle, AI natively on the shared core | Autonomy full screen replaces Interact | Interact owns the frame, Fly, sticks and device settings; Plan, Vehicle, AI, Review are Autonomy spaces in embed mode inside it |
+| What | Interact rebuilds Plan, Vehicle, AI natively on the shared core | Autonomy full screen replaces Interact | Interact owns the frame, the Fly stage, safety, sticks and device settings; everything else is Autonomy in embed mode inside it |
 | Feel | best | unknown until measured | native where it matters; one look through shared tokens |
-| Cost | every feature built twice, forever | pad model and device API in the web app; a performance spike first | embed mode, shared tokens, pad events, one login; no duplicate features |
+| Cost | every feature built twice, forever | pad model and device API in the web app; a performance spike first | embed mode, shared tokens, pad events, one login; only the Fly stage exists twice |
 | Risk | drift between two UIs | video and 90 Hz in Chromium on RK3588S | two runtimes on the device; web views must hit the speed budget |
 
 Recommendation: C now, with a measured Chromium spike on the unit. If the
 spike shows smooth video and maps, B becomes possible later without redoing
 the design, because the spaces, tokens and core are already shared.
+
+What "Fly" means under C: the native side draws only the stage (video,
+flight numbers, safety actions, sticks). The AI sheet, fleet switcher and
+mission progress are the same web components as on desktop, shown as an
+overlay sheet over the native video. So the detect-and-follow flow is built
+once. If the spike shows web overlays cannot keep 90 Hz over video, those
+three pieces are the only ones that would need a native twin.
+
+What keeps it feeling like one system: one sign-in (the shell passes the
+session to the web views), one theme and text size (pushed by the shell),
+one focus ring that moves across the native and web parts, one Back rule,
+and a space change inside 100 ms because the web views stay loaded.
 
 Under any option: the edge core on the unit owns the MAVLink link and
 exposes the vehicle API; the ground agent's local failsafe and the stick
@@ -194,31 +294,41 @@ software it runs.
 Each phase ends with something the owner can try, on the branch, with the
 live app untouched until he approves a merge.
 
-1. Design system and shell: tokens, type, components (button, sheet, dialog,
-   empty state), the five-space navigation, status bar with the one link
-   chip, three size classes. Clickable preview with the existing pages inside.
-2. Fly: merge the two flight pages; AI layer and fleet switcher inside it.
-3. Words and settings: the text diet; Config becomes Vehicle; Settings
-   shrinks to app and account; Review collects history; Console splits off.
-4. Core, step 1: the server starts without AI libraries (edge profile);
-   sessions carry device type and capabilities; typed contract. No behaviour
-   change for the live cloud.
-5. Offline desktop: the desktop app bundles the UI and runs the edge core;
-   local data; offline map tiles; attach to cloud AI when online.
-6. Handheld: embed mode inside Interact, pad focus, the unit's edge core,
-   the Chromium spike.
+0. Proof of direction (small, first):
+   - Chromium spike on the handheld with the ground-unit session: video,
+     map, a sheet over video; frame rate and input delay measured. This
+     settles option B versus C.
+   - Backend import audit: the full list of files that pull in AI and media
+     libraries at import time, so phase 3 is sized honestly.
+   - One slice: the new frame (rail, status bar, link chip, safety actions)
+     around a first cut of the merged Fly, in a browser, a desktop window
+     and embed mode. This is what the owner approves the look on.
+1. Foundations: tokens, type scales, components, size and input classes,
+   the pad focus manager; components read only the telemetry fields they use.
+2. Contract: typed events and routes, sessions with device type and
+   capabilities. No behaviour change for the live cloud.
+3. Core profiles: the server starts without AI libraries (edge profile).
+4. The spaces, built once on the new foundations and contract: Fly, then
+   Plan, Vehicle, Review, gear, Console. Words are written short as each
+   page is rebuilt, not trimmed twice.
+5. Offline desktop: the app bundles the UI and runs the edge core; local
+   login and data; offline map tiles; attach to cloud AI when online.
+6. Handheld: embed inside Interact, the unit's edge core, physical safety
+   bindings, joint link spec.
 7. Station profile.
 
-Phases 1 to 3 are frontend only. Phase 4 touches the backend and is done
-only when no drone is airborne.
+Phases 2, 3 and 5 touch the backend and are done only when no drone is
+airborne. Phases 0, 1 and 4 are frontend only.
 
 ## 9. Decisions needed from the owner
 
 1. Handheld shell: A, B or C (recommended: C).
-2. The five spaces and their names (Fly, Plan, AI, Vehicle, Review).
+2. Four spaces (Fly, Plan, Vehicle, Review) with AI as a layer in Fly, or
+   five with AI as its own space.
 3. Avoidance execution moving to the device's core when one exists (section 3).
 4. Themes: Hyrak dark plus Light only, or also keep a Night theme.
 5. Drop Normal and Dev modes for one simple-by-default UI.
-6. Renaming: user-visible names change to Hyrak Autonomy in phase 1. Renaming
+6. Offline flight where a zone needs a permit: allow, warn, or block.
+7. Renaming: user-visible names change to Hyrak Autonomy in phase 1. Renaming
    the folder `~/hyrak_control` and the GitHub repo breaks other sessions'
    paths, so it is proposed as a last step or not at all.
