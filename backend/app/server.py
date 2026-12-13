@@ -178,8 +178,12 @@ def create_app() -> socketio.ASGIApp:
         await route_profiles.ensure_builtins()
         from app.tasks import dispatcher
         dispatcher.start(session_manager)
-        from app.fleet import service as fleet_service
-        fleet_service.start_background()
+        if not edge:
+            # The swarm fleet watchdog scans udp 14541-14549 for SITL drones
+            # on its own. Not on a device: there the ground agent owns the
+            # drone link, and the ports are not ours to bind.
+            from app.fleet import service as fleet_service
+            fleet_service.start_background()
         from app import loop_stall
         loop_stall.start()
         if edge:
