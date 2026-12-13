@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Handheld map test</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="leaflet.css">
+<style>
+  html, body { margin: 0; height: 100%; background: #101013; color: #f5f5f7; font: 600 14px system-ui, sans-serif; }
+  #map { position: absolute; inset: 0; }
+  #bar { position: absolute; left: 12px; top: 12px; z-index: 1000; display: flex; gap: 8px; flex-wrap: wrap; max-width: 70%; }
+  button { height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: #26262b; color: #f5f5f7; font: inherit; }
+  button[aria-pressed="true"] { background: #f5f5f7; color: #101013; }
+  #info { position: absolute; left: 12px; bottom: 12px; z-index: 1000; padding: 10px 14px; border-radius: 14px; background: #19191c; line-height: 1.5; max-width: 60%; }
+  .tap { border: 3px solid #ff5a1f; border-radius: 50%; box-sizing: border-box; }
+  .tap::after { content: ''; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; background: #ff5a1f; border-radius: 50%; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="bar">
+  <button data-mode="a">A: whole page x2</button>
+  <button data-mode="b">B: map sharp, controls x2</button>
+  <button id="clear">Clear marks</button>
+</div>
+<div id="info"></div>
+<script src="leaflet.js"></script>
+<script>
+// Two questions for the panel (2560 x 1504 at devicePixelRatio 1):
+//  1. Does a mark land under the finger?
+//  2. Is the imagery sharp?
+// Mode A puts CSS zoom 2 on the whole page (what the app does today).
+// Mode B leaves the map unzoomed, loads tiles at double density, and zooms
+// only the controls.
+const mode = new URLSearchParams(location.search).get('mode') === 'b' ? 'b' : 'a'
+const SCALE = 2
+document.querySelectorAll('button[data-mode]').forEach(b => {
+  b.setAttribute('aria-pressed', String(b.dataset.mode === mode))
+  b.onclick = () => { location.search = '?mode=' + b.dataset.mode }
+})
+if (mode === 'a') document.documentElement.style.zoom = SCALE
+else { document.getElementById('bar').style.zoom = SCALE; document.getElementById('info').style.zoom = SCALE }
+
+const map = L.map('map', { zoomControl: false, attributionControl: false }).setView([17.5947, 78.1230], 16)
+// Plain 256 px tiles in both modes. In B they map 1:1 to panel pixels (the
+// sharp case); in A the page zoom draws them at twice the size.
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 }).addTo(map)
+
+const marks = L.layerGroup().addTo(map)
+const info = document.getElementById('info')
+let n = 0
+function say(extra) {
+  info.innerHTML = 'Mode ' + mode.toUpperCase() + ' &middot; window ' + innerWidth + ' x ' + innerHeight +
+    ' &middot; devicePixelRatio ' + devicePixelRatio + ' &middot; marks ' + n + (extra ? '<br>' + extra : '') +
+    '<br>Tap the map: the orange ring should sit exactly under the finger.'
+}
+map.on('click', e => {
+  n++
+  L.marker(e.latlng, { icon: L.divIcon({ className: 'tap', iconSize: [28, 28], iconAnchor: [14, 14] }), interactive: false }).addTo(marks)
+  const o = e.originalEvent
+  say('last tap: client ' + Math.round(o.clientX) + ', ' + Math.round(o.clientY) + ' &middot; map point ' + Math.round(e.containerPoint.x) + ', ' + Math.round(e.containerPoint.y))
+})
+document.getElementById('clear').onclick = () => { marks.clearLayers(); n = 0; say() }
+addEventListener('resize', () => { map.invalidateSize(); say() })
+say()
+</script>
+</body>
+</html>
