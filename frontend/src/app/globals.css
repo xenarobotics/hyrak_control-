@@ -671,3 +671,11 @@ html.hy-host-scaled :is(body, body *):has(.leaflet-container, .cesium-widget, .m
   > :not(:has(.leaflet-container, .cesium-widget, .maplibregl-map)):not(.leaflet-container, .cesium-widget, .maplibregl-map, script, style) {
   zoom: var(--host-scale, 1);
 }
+/* Marks drawn inside an unzoomed map (waypoints, handles, the drone) are
+   enlarged from their own centre, so they stay where the map put them and
+   are large enough for a finger. Leaflet's own zoom transforms are on the
+   marker element; this scales its content only. */
+html.hy-host-scaled .leaflet-marker-icon > * {
+  transform: scale(var(--host-scale, 1));
+  transform-origin: center;
+}
