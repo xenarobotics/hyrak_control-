@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { Geist, Geist_Mono, Ubuntu, Inter, Nunito, Atkinson_Hyperlegible_Next } from 'next/font/google'
 import { ThemeProvider } from '@/lib/theme'
 import './globals.css'
+import { EmbedScale } from '@/components/layout/EmbedScale'
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
@@ -72,6 +73,7 @@ export default function RootLayout({
       </head>
       <body className={`${geistSans.variable} ${geistMono.variable} ${ubuntu.variable} ${inter.variable} ${nunito.variable} ${atkinson.variable} antialiased`} suppressHydrationWarning>
         <ThemeProvider>
+          <EmbedScale />
           {children}
         </ThemeProvider>
       </body>

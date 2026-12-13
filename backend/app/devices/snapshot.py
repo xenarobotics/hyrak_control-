@@ -42,6 +42,22 @@ def row_dict(row) -> dict:
     return out
 
 
+# Parent workspaces are needed only for the tree (foreign keys, paths); a
+# device must not learn a parent's features, operating area or creator.
+_ANCESTOR_FIELDS = ("id", "kind", "name", "parent_id", "path", "disabled", "created_at")
+
+# Zones owned by OTHER workspaces are sent because every flight is checked
+# against them, but only with what that check uses. Their name, who made
+# them and when stay in the cloud.
+_FOREIGN_ZONE_FIELDS = ("id", "zone_class", "geometry", "floor_m", "ceiling_m", "active",
+                        "layer", "workspace_id", "permission_required", "created_at")
+FOREIGN_ZONE_NAME = "Restricted area"
+
+
+def _only(d: dict, fields) -> dict:
+    return {k: d[k] for k in fields if k in d}
+
+
 def _ancestors(ws: Workspace) -> list[str]:
     """Workspace ids from the root down to `ws`, from its materialised path."""
     parts = [p for p in (ws.path or "").split("/") if p]
@@ -57,6 +73,14 @@ async def build(workspace_id: str) -> dict:
         chain = _ancestors(ws)
         workspaces = await rows(select(Workspace).where(Workspace.id.in_(chain)))
         workspaces.sort(key=lambda w: chain.index(w["id"]) if w["id"] in chain else 0)
+        workspaces = [w if w["id"] == workspace_id else _only(w, _ANCESTOR_FIELDS)
+                      for w in workspaces]
+
+        zones = []
+        for z in await rows(select(Zone).where(Zone.active == True)):  # noqa: E712
+            if z.get("workspace_id") != workspace_id:
+                z = {**_only(z, _FOREIGN_ZONE_FIELDS), "name": FOREIGN_ZONE_NAME}
+            zones.append(z)
 
         memberships = await rows(select(Membership).where(Membership.workspace_id == workspace_id))
         user_ids = sorted({m["user_id"] for m in memberships})
@@ -82,7 +106,7 @@ async def build(workspace_id: str) -> dict:
                 "route_profiles": await rows(select(RouteProfile).where(
                     or_(RouteProfile.workspace_id == workspace_id,
                         RouteProfile.workspace_id == PLATFORM_WORKSPACE_ID))),
-                "zones": await rows(select(Zone).where(Zone.active == True)),  # noqa: E712
+                "zones": zones,
                 "map_features": await rows(select(MapFeature).where(MapFeature.active == True)),  # noqa: E712
                 "permits": await rows(select(Permit).where(Permit.workspace_id == workspace_id)),
             },

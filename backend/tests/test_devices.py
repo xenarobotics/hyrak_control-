@@ -175,7 +175,8 @@ async def main():
         users = sorted((u.id, u.username, u.password_hash) for u in (await db.execute(select(User))).scalars().all())
         drones = (await db.execute(select(Drone.name))).scalars().all()
     await e.dispose()
-    print(json.dumps({"z1": z1, "z2": z2, "users": users, "drones": drones,
+    zs = {z["id"]: z for z in s1["tables"]["zones"]}
+    print(json.dumps({"z1": z1, "own_zone_names": sorted(z["name"] for z in zs.values()), "z2": z2, "users": users, "drones": drones,
                       "skipped": r1["skipped"], "has_hash": any("password_hash" in u for u in s1["tables"]["users"])}))
 asyncio.run(main())
 """
@@ -191,9 +192,22 @@ def test_pull_copies_cloud_rows_and_follows_deletes():
     assert out.returncode == 0, out.stderr[-3000:]
     r = json.loads(out.stdout.strip().splitlines()[-1])
     assert r["has_hash"] is False                 # never sent
+    assert r["own_zone_names"] == ["Drop", "Keep"]   # own zones keep their names
     assert r["z1"] == ["z-drop", "z-keep"]
     assert r["z2"] == ["z-keep"]                  # deleted in the cloud, gone here
     assert r["drones"] == ["D1"]
     # The local "pilot" keeps its password; the cloud's clashing user is skipped.
     assert r["users"] == [["u-local", "pilot", "scrypt$a$b"]]
     assert r["skipped"] >= 1
+
+
+def test_foreign_zone_and_ancestor_fields_are_trimmed():
+    from app.devices import snapshot as snap
+    z = {"id": "z", "name": "Client site", "zone_class": "red", "geometry": {}, "created_by": "u",
+         "updated_by": "u", "workspace_id": "other"}
+    out = {**snap._only(z, snap._FOREIGN_ZONE_FIELDS), "name": snap.FOREIGN_ZONE_NAME}
+    assert out["name"] == "Restricted area" and "created_by" not in out and "updated_by" not in out
+    w = {"id": "p", "kind": "platform", "name": "Hyrak", "features": {"cloud_sim": True},
+         "operating_area": {}, "created_by": "u", "path": "/p/"}
+    trimmed = snap._only(w, snap._ANCESTOR_FIELDS)
+    assert set(trimmed) == {"id", "kind", "name", "path"}

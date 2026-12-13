@@ -52,7 +52,7 @@ class Settings(BaseSettings):
     host: str = Field(default="0.0.0.0")
     port: int = Field(default=8001)
     log_level: str = Field(default="info")
-    allowed_origins: list[str] = Field(default=["http://localhost:3000"])
+    allowed_origins: list[str] = Field(default=["http://localhost:3000", "http://127.0.0.1:3000"])
     # Extra local origins for a second frontend on this machine (the
     # redesign preview on :3013). Added to ALLOWED_ORIGINS, never replacing it.
     preview_origins: list[str] = Field(default=["http://localhost:3013"], alias="PREVIEW_ORIGINS")
