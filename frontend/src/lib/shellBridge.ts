@@ -1,0 +1,187 @@
+'use client'
+
+// The page's side of the handheld shell's loopback socket (Hyrak Interact).
+// First use: Interact's own on-screen keyboard on these pages.
+//
+// The shell opens the tab with ?embed=1&device=handheld&scale=2&bridge=<port>
+// &token=<hex>; without bridge and token this does nothing (desktop, browser).
+//
+// Page to shell:  hello {token} | wantsKeyboard {kind, label, enter} | keyboardDone
+// Shell to page:  ready | text {text} | key {key: Backspace|Enter|Tab} | hide
+//
+// What is typed (passwords included) only crosses this loopback socket and is
+// never logged here.
+
+import { shellBridge } from '@/lib/embed'
+
+type Enter = 'next' | 'go' | 'done'
+type Kind = 'text' | 'password' | 'email' | 'number'
+
+const TEXT_TYPES = new Set(['text', 'search', 'email', 'password', 'number', 'tel', 'url', ''])
+const RECONNECT_MS = 2000
+const DONE_DEBOUNCE_MS = 100
+
+function editable(el: Element | null): el is HTMLInputElement | HTMLTextAreaElement | HTMLElement {
+    if (!el) return false
+    if (el instanceof HTMLTextAreaElement) return !el.disabled && !el.readOnly
+    if (el instanceof HTMLInputElement) return TEXT_TYPES.has(el.type) && !el.disabled && !el.readOnly
+    return el instanceof HTMLElement && el.isContentEditable
+}
+
+function kindOf(el: Element): Kind {
+    if (el instanceof HTMLInputElement) {
+        if (el.type === 'password') return 'password'
+        if (el.type === 'email') return 'email'
+        if (el.type === 'number' || el.inputMode === 'numeric' || el.inputMode === 'decimal') return 'number'
+    }
+    return 'text'
+}
+
+function labelOf(el: Element): string {
+    const aria = el.getAttribute('aria-label')
+    if (aria) return aria
+    const by = el.getAttribute('aria-labelledby')
+    if (by) {
+        const t = by.split(/\s+/).map(id => document.getElementById(id)?.textContent ?? '').join(' ').trim()
+        if (t) return t
+    }
+    if ((el as HTMLInputElement).labels?.[0]?.textContent) return (el as HTMLInputElement).labels![0].textContent!.trim()
+    return el.getAttribute('placeholder') || el.getAttribute('name') || ''
+}
+
+/** Editable fields after `el` in its form, in document order. */
+function nextField(el: Element): HTMLElement | null {
+    const scope = (el as HTMLInputElement).form ?? el.closest('form') ?? document.body
+    const all = Array.from(scope.querySelectorAll('input, textarea, [contenteditable="true"]'))
+        .filter(e => editable(e) && (e as HTMLElement).offsetParent !== null) as HTMLElement[]
+    const i = all.indexOf(el as HTMLElement)
+    return i >= 0 && i + 1 < all.length ? all[i + 1] : null
+}
+
+function enterOf(el: Element): Enter {
+    if (el instanceof HTMLTextAreaElement) return 'done'
+    const form = (el as HTMLInputElement).form
+    if (!form) return 'done'
+    return nextField(el) ? 'next' : 'go'
+}
+
+/** Insert text at the caret so React's controlled inputs see a real input event. */
+function insert(el: HTMLElement, text: string) {
+    if (document.execCommand('insertText', false, text)) return
+    // Fallback (number inputs have no selection API): set through the native
+    // setter, then tell React.
+    if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+        const proto = el instanceof HTMLInputElement ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype
+        Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(el, el.value + text)
+        el.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+}
+
+function backspace(el: HTMLElement) {
+    if (document.execCommand('delete', false)) return
+    if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+        const proto = el instanceof HTMLInputElement ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype
+        Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(el, el.value.slice(0, -1))
+        el.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+}
+
+function enter(el: HTMLElement) {
+    if (el instanceof HTMLTextAreaElement) { insert(el, '\n'); return }
+    const how = enterOf(el)
+    if (how === 'next') { nextField(el)?.focus(); return }
+    if (how === 'go') {
+        const form = (el as HTMLInputElement).form
+        if (form) { form.requestSubmit(); return }
+    }
+    el.blur()
+}
+
+/** Start the bridge once per tab. Returns a stop function (for tests and HMR). */
+export function startShellBridge(): () => void {
+    const cfg = shellBridge()
+    if (!cfg) return () => {}
+
+    let ws: WebSocket | null = null
+    let ready = false
+    let stopped = false
+    let retry: ReturnType<typeof setTimeout> | null = null
+    let doneTimer: ReturnType<typeof setTimeout> | null = null
+
+    const send = (msg: object) => {
+        if (ws && ready && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg))
+    }
+    const focused = (): HTMLElement | null => {
+        const a = document.activeElement
+        return editable(a) ? (a as HTMLElement) : null
+    }
+    const announce = (el: Element) =>
+        send({ t: 'wantsKeyboard', kind: kindOf(el), label: labelOf(el).slice(0, 80), enter: enterOf(el) })
+
+    const connect = () => {
+        if (stopped) return
+        ready = false
+        try {
+            ws = new WebSocket(`ws://127.0.0.1:${cfg.port}/`)
+        } catch {
+            retry = setTimeout(connect, RECONNECT_MS)
+            return
+        }
+        ws.onopen = () => ws?.send(JSON.stringify({ t: 'hello', token: cfg.token }))
+        ws.onmessage = ev => {
+            let m: { t?: string; text?: string; key?: string }
+            try { m = JSON.parse(String(ev.data)) } catch { return }
+            if (m.t === 'ready') {
+                ready = true
+                const el = focused()
+                if (el) announce(el)          // a field was focused before we connected
+                return
+            }
+            if (!ready) return
+            const el = focused()
+            if (m.t === 'hide') { el?.blur(); return }
+            if (!el) return
+            if (m.t === 'text' && typeof m.text === 'string') insert(el, m.text)
+            else if (m.t === 'key' && m.key === 'Backspace') backspace(el)
+            else if (m.t === 'key' && m.key === 'Enter') enter(el)
+            else if (m.t === 'key' && m.key === 'Tab') nextField(el)?.focus()
+        }
+        ws.onclose = () => {
+            ready = false
+            ws = null
+            if (!stopped) retry = setTimeout(connect, RECONNECT_MS)
+        }
+        ws.onerror = () => ws?.close()
+    }
+
+    const onFocusIn = (e: FocusEvent) => {
+        const el = e.target as Element
+        if (!editable(el)) return
+        if (doneTimer) { clearTimeout(doneTimer); doneTimer = null }
+        announce(el)
+    }
+    const onFocusOut = () => {
+        if (doneTimer) clearTimeout(doneTimer)
+        doneTimer = setTimeout(() => {
+            doneTimer = null
+            if (!focused()) send({ t: 'keyboardDone' })
+        }, DONE_DEBOUNCE_MS)
+    }
+    // The shell shortens the window while the keyboard is up: keep the field in view.
+    const onResize = () => focused()?.scrollIntoView({ block: 'center' })
+
+    document.addEventListener('focusin', onFocusIn)
+    document.addEventListener('focusout', onFocusOut)
+    window.addEventListener('resize', onResize)
+    connect()
+
+    return () => {
+        stopped = true
+        if (retry) clearTimeout(retry)
+        if (doneTimer) clearTimeout(doneTimer)
+        document.removeEventListener('focusin', onFocusIn)
+        document.removeEventListener('focusout', onFocusOut)
+        window.removeEventListener('resize', onResize)
+        ws?.close()
+    }
+}
