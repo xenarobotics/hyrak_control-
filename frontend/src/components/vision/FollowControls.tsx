@@ -53,6 +53,62 @@ function seg(active: boolean): React.CSSProperties {
     }
 }
 
+// Minimum rates for a steady follow (owner, 2026-12-13). First guesses, to be
+// replaced by measured values; they only colour the readout for now.
+const FRAMES_WARN = 15, FRAMES_LOW = 10
+const TELEM_WARN = 10, TELEM_LOW = 5
+
+/** Updates a second, as they reach this screen: vehicle state and AI results. */
+function useMeasuredRates(): { telemetryHz: number | null; resultsHz: number | null } {
+    const [rates, setRates] = useState<{ telemetryHz: number | null; resultsHz: number | null }>({ telemetryHz: null, resultsHz: null })
+    useEffect(() => {
+        let t = 0, r = 0
+        const unsub = useDroneStore.subscribe((now, prev) => {
+            if (now.telemetry !== prev.telemetry) t++
+            if (now.cvResults !== prev.cvResults) r++
+        })
+        const id = window.setInterval(() => {
+            // Two-second window: steadier than one, still quick to show a drop.
+            setRates({ telemetryHz: t / 2, resultsHz: r / 2 })
+            t = 0; r = 0
+        }, 2000)
+        return () => { unsub(); window.clearInterval(id) }
+    }, [])
+    return rates
+}
+
+/** Where the follow runs and how fast its inputs arrive. */
+function FollowRates() {
+    const frames = useDroneStore(s => s.cvResults?.delivered_fps)
+    const { telemetryHz, resultsHz } = useMeasuredRates()
+    const tone = (v: number | null | undefined, warn: number, low: number) =>
+        v == null ? MUTED : v < low ? BAD.fg : v < warn ? WARN.fg : TEXT
+    const cell = (label: string, v: number | null | undefined, unit: string, color: string, hint: string) => (
+        <span title={hint} style={{ display: 'inline-flex', alignItems: 'baseline', gap: 4 }}>
+            <span style={{ color: MUTED }}>{label}</span>
+            <span style={{ fontWeight: 700, color, ...NUM }}>{v == null ? '-' : v.toFixed(0)}</span>
+            <span style={{ color: MUTED }}>{unit}</span>
+        </span>
+    )
+    const low = (frames != null && frames < FRAMES_LOW) || (telemetryHz != null && telemetryHz > 0 && telemetryHz < TELEM_LOW)
+    return (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 12px', alignItems: 'baseline' }}>
+                <span title="Follow runs in the cloud here. The handheld can also run a basic follow on the unit itself."
+                    style={{ fontWeight: 700, color: TEXT }}>Cloud</span>
+                {cell('Video', frames, 'fps', tone(frames, FRAMES_WARN, FRAMES_LOW), 'Frames a second the AI is given')}
+                {cell('Telemetry', telemetryHz, 'Hz', tone(telemetryHz, TELEM_WARN, TELEM_LOW), 'Vehicle state updates a second reaching this screen')}
+                {cell('Results', resultsHz, 'Hz', TEXT, 'AI results a second reaching this screen')}
+            </div>
+            {low && (
+                <div style={{ color: BAD.fg, fontWeight: 600, lineHeight: '18px' }}>
+                    Rates are low. The follow will feel slow.
+                </div>
+            )}
+        </div>
+    )
+}
+
 export function FollowControls({
     kind, selectedLabel, lockState, lockMessage,
     altitudeMode, targetRatio, actualFillPct, elevate, onRelease, multi,
@@ -207,6 +263,7 @@ export function FollowControls({
                     {lockMessage}
                 </div>
             )}
+            <FollowRates />
             {armError && (
                 <div style={{
                     display: 'flex', gap: 6, alignItems: 'flex-start',
