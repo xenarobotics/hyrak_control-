@@ -203,12 +203,12 @@ function SectionNav({ current, onSelect, items }: {
                 return (
                     <React.Fragment key={t.id}>
                         {i > 0 && t.group !== items[i - 1].group && (
-                            <div aria-hidden style={{ margin: i === 1 ? '10px 12px 4px' : '14px 12px 4px', fontSize: 12, fontWeight: 700, color: 'hsl(var(--app-text-subtle))', letterSpacing: '0.02em' }}>{t.group}</div>
+                            <div aria-hidden style={{ margin: i === 1 ? '10px 12px 4px' : '14px 12px 4px', fontSize: 13, fontWeight: 700, color: 'hsl(var(--app-text-muted))', letterSpacing: '0.01em' }}>{t.group}</div>
                         )}
                         <button role="tab" aria-selected={active} onClick={() => onSelect(t.id)}
-                            className={(active ? 'bg-app-accent-soft text-app-selected-ink' : 'text-app-text-muted hover:text-app-text hover:bg-app-surface-2') + ' transition-colors ' + FOCUS_RING}
-                            style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 10, padding: '0 14px', minHeight: 40, borderRadius: 999, border: 'none', cursor: 'pointer', fontSize: 14, fontWeight: active ? 700 : 600, textAlign: 'left', whiteSpace: 'nowrap' }}>
-                            <Icon size={16} style={{ color: active ? 'var(--app-accent)' : undefined, flexShrink: 0 }} />{t.label}
+                            className={(active ? 'bg-app-accent-soft text-app-selected-ink' : 'text-app-text hover:bg-app-surface-2') + ' transition-colors ' + FOCUS_RING}
+                            style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 10, padding: '0 14px', minHeight: 40, borderRadius: 999, border: 'none', cursor: 'pointer', fontSize: 15, fontWeight: active ? 700 : 600, textAlign: 'left', whiteSpace: 'nowrap' }}>
+                            <Icon size={17} style={{ color: active ? 'var(--app-accent)' : 'hsl(var(--app-text-muted))', flexShrink: 0 }} />{t.label}
                         </button>
                     </React.Fragment>
                 )

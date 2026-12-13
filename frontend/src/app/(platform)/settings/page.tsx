@@ -1996,13 +1996,13 @@ function SettingsNav({ categories, active, onSelect }: {
                         onClick={() => onSelect(id)}
                         aria-current={on ? 'page' : undefined}
                         className={cn(
-                            'relative flex min-h-10 cursor-pointer items-center gap-2.5 whitespace-nowrap rounded-full px-3.5 text-left text-[14px] transition-colors',
+                            'relative flex min-h-10 cursor-pointer items-center gap-2.5 whitespace-nowrap rounded-full px-3.5 text-left text-[15px] transition-colors',
                             on
                                 ? 'bg-app-accent-soft font-bold text-app-selected-ink'
-                                : 'font-semibold text-app-text-muted hover:bg-app-surface-2 hover:text-app-text',
+                                : 'font-semibold text-app-text hover:bg-app-surface-2',
                         )}
                     >
-                        <Icon size={16} className={cn('shrink-0', on && 'text-app-accent')} />
+                        <Icon size={17} className={cn('shrink-0', on ? 'text-app-accent' : 'text-app-text-muted')} />
                         {label}
                     </button>
                 )
