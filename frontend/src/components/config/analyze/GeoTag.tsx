@@ -118,7 +118,7 @@ export function GeoTag() {
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <Note>Adds the drone&apos;s position to each survey photo. Pick the flight log and the photos from that flight. Photo number one is paired with the first shot the log recorded, and so on, so the two lists must start together. Your files stay on this computer; the originals are not changed.</Note>
+            <Note>Adds the drone&apos;s position to each survey photo. Pick the flight log and its photos. They are paired in order, so both lists must start together. Files stay on this computer and originals are not changed.</Note>
             <Grid min={320}>
                 <Panel title="1. Flight log" hint="the .ulg from Config > Logs">
                     <FilePick label={trig ? 'Pick another log' : 'Pick the log'} accept=".ulg" onFiles={f => loadLog(f[0])} name={logName} busy={!!busy} />

@@ -146,7 +146,7 @@ export function FirmwareSetup() {
                         <li>Press <b>Start</b>, then plug the board in with a USB cable straight to this computer (no hub if you can avoid it).</li>
                         <li>HYRAK finds the board and shows which firmware fits. Nothing is erased until you confirm.</li>
                     </ol>
-                    <Note tone="warn">Only flash on the ground, never with a battery-powered vehicle armed. Parameters usually survive an update, but note anything important first.</Note>
+                    <Note tone="warn">Flash on the ground only, never armed. Parameters usually survive; note anything important first.</Note>
                     {linked && <Note>The vehicle link will be closed when you press Start.</Note>}
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                         <Btn kind="primary" big onClick={start} disabled={pending}><Plug size={18} aria-hidden /> {st.state === 'idle' ? 'Start' : 'Start again'}</Btn>

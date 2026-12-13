@@ -97,7 +97,7 @@ export function AirframePanel() {
             </div>
 
             <Dialog open={open} onClose={() => !busy && setOpen(false)} title="Change airframe">
-                <Note tone="warn">Changing to airframe {target}{targetName ? ` (${targetName})` : ''} resets the airframe&apos;s parameters to its defaults on the next boot: geometry, outputs and tuning. Calibrations are kept. Export your parameters on the Advanced page first if you may want them back.</Note>
+                <Note tone="warn">Changing to airframe {target}{targetName ? ` (${targetName})` : ''} resets geometry, outputs and tuning on the next boot. Calibrations are kept. Export your parameters first if you may want them back.</Note>
                 <p style={{ margin: 0, fontSize: 13, color: T.muted, lineHeight: 1.5 }}>The flight controller reboots now and the link drops for a few seconds.</p>
                 {err && <Note tone="danger">{err}</Note>}
                 <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>

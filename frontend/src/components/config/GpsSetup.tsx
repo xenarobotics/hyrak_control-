@@ -337,7 +337,7 @@ function NtripPanel() {
                     </p>
                 </Panel>
             </Grid>
-            <Note>A base station plugged into this computer (QGroundControl&apos;s survey-in) is not supported from the browser. Feed your own base to a caster (RTK2go or your own NTRIP caster) and use it here.</Note>
+            <Note>A base station plugged into this computer is not supported. Send your base to an NTRIP caster and use it here.</Note>
         </div>
     )
 }

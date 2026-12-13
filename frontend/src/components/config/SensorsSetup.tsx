@@ -469,7 +469,7 @@ function CompassPanel() {
             {!vp.ready ? (
                 <p style={{ margin: 0, fontSize: 14, color: T.muted }}>{vp.connected ? 'Reading parameters...' : 'Connect a drone to list its compasses.'}</p>
             ) : used.length === 0 ? (
-                <Note tone="warn">No compass has been calibrated on this drone yet. Run the compass calibration on the Calibrate tab; detected compasses appear here afterwards.</Note>
+                <Note tone="warn">No compass calibrated yet. Run it on the Calibrate tab; compasses appear here afterwards.</Note>
             ) : (
                 <div style={{ overflowX: 'auto' }}>
                     <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 13, fontVariantNumeric: 'tabular-nums' }}>
