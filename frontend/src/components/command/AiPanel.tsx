@@ -24,7 +24,7 @@ export function AiPanel({ onStop }: { onStop: () => void }) {
     const m = useLibraryEntry(mode)
     if (!m) {
         return <p className="text-[13px] text-app-text-muted">
-            Start a module from the AI drawer (the AI tab on the left edge of the view).</p>
+            Pick one from AI models, top left of the view.</p>
     }
     const Icon = m.icon
     return (

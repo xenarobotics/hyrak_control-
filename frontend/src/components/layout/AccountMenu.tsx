@@ -57,7 +57,7 @@ export function AccountMenu({ normal }: { normal: boolean }) {
                 aria-label={`Account: ${label}. Open the account menu`}
                 className={cn(
                     'flex min-w-0 flex-1 flex-col items-center justify-center rounded-[10px] transition-colors duration-[140ms] md:flex-none',
-                    normal ? 'gap-1 py-1.5 md:w-20 md:gap-1.5 md:py-2' : 'w-auto min-h-14 gap-1 py-1.5 md:w-16 text-app-text-muted hover:text-app-text hover:bg-app-surface-2',
+                    normal ? 'gap-1 py-1.5 md:w-20 md:gap-1.5 md:py-2' : 'w-auto gap-1 py-1.5 md:w-full text-app-text-muted hover:text-app-text',
                 )}
                 style={normal ? { color: 'var(--s-ink)' } : undefined}
             >

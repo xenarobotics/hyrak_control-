@@ -4,7 +4,6 @@ import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { useTheme } from '@/lib/theme'
 import { ZoneBanner } from '@/components/controls/ZoneBanner'
 import { UpdatePrompt } from '@/components/updater/UpdatePrompt'
 import { LocalLinkPanel } from '@/components/controls/LocalLinkPanel'
@@ -16,9 +15,8 @@ import { useDroneStore } from '@/store/drone'
 import { getSocket } from '@/lib/socket'
 import { cn } from '@/lib/utils'
 import Image from 'next/image'
-import { Radio, Map, Bot, Package, SlidersHorizontal, Settings, AlertTriangle, LayoutDashboard, Building2, Sun, Moon } from 'lucide-react'
+import { Navigation, Map, Sparkles, Wrench, Boxes, Package, Settings, AlertTriangle, Building2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { useUiMode } from '@/hooks/useUiMode'
 import { useSwarmStore } from '@/store/swarm'
 import { FleetAside } from '@/components/swarm/FleetAside'
 import { StatusBar } from '@/components/layout/StatusBar'
@@ -32,20 +30,26 @@ import { RuleToasts } from '@/components/notifications/RuleToasts'
 import { useAccess } from '@/hooks/useAccess'
 import { onWorkspaceSwitch } from '@/lib/workspaceSwitch'
 
+// Redesign 2026-12 (docs/REDESIGN_PROPOSAL.md): the spaces a pilot works in,
+// then staff tools, then the foot (console, settings, account). One
+// interface for everyone; there is no Normal / Dev split any more.
 const NAV = [
-    { href: '/fly',       label: 'Fly',     icon: Radio },
-    { href: '/command',   label: 'Command', icon: LayoutDashboard },
-    { href: '/mission',   label: 'Mission',  icon: Map },
-    { href: '/modules',   label: 'AI',       icon: Bot },
+    { href: '/command',   label: 'Fly',     icon: Navigation },
+    { href: '/mission',   label: 'Plan',    icon: Map },
+    { href: '/modules',   label: 'AI',      icon: Sparkles },
+    { href: '/telemetry', label: 'Vehicle', icon: Wrench },
+]
+// Staff only. Fleet is the swarm view (the old Fly page) until the fleet
+// switcher moves into Fly.
+const NAV_STAFF = [
+    { href: '/fly',        label: 'Fleet',   icon: Boxes },
     { href: '/deliveries', label: 'Deliver', icon: Package },
-    { href: '/telemetry', label: 'Config',   icon: SlidersHorizontal },
-    { href: '/settings',  label: 'Settings', icon: Settings },
 ]
 
 // Pages a customer-only account never opens (docs/ACCESS_MODEL.md section
 // 8a): HYRAK's deliveries. The Mission tab is every customer's since phase
 // 2b (their own workspace's plans and permits, section 8b).
-const STAFF_ONLY_PATHS = ['/deliveries']
+const STAFF_ONLY_PATHS = ['/deliveries', '/fly']
 const isStaffOnlyPath = (path: string) => STAFF_ONLY_PATHS.some(p => path === p || path.startsWith(p + '/'))
 
 // Mount socket ONCE at layout level - persists across all tab navigation
@@ -89,78 +93,31 @@ function StaffOnlyPathGuard() {
     return null
 }
 
-// Lives inside WebRTCProvider so it can access streaming state
-// Normal mode: three places with plain names. Dev mode: every tool.
-const NAV_NORMAL = [
-    { href: '/command',  label: 'Fly',      icon: Radio },
-    { href: '/mission',  label: 'Plan',     icon: Map },
-    { href: '/settings', label: 'Settings', icon: Settings },
-]
-
-// Customer-only accounts (docs/ACCESS_MODEL.md sections 8a, 8b): Fly, Plan,
-// AI, Config and Settings in both modes, never Deliver.
-const NAV_NORMAL_CUSTOMER = [
-    { href: '/command',   label: 'Fly',      icon: Radio },
-    { href: '/mission',   label: 'Plan',     icon: Map },
-    { href: '/modules',   label: 'AI',       icon: Bot },
-    { href: '/telemetry', label: 'Config',   icon: SlidersHorizontal },
-    { href: '/settings',  label: 'Settings', icon: Settings },
-]
-const NAV_CUSTOMER = NAV.filter(n => !isStaffOnlyPath(n.href))
-
-function navFor(normal: boolean, customer: boolean) {
-    if (customer) return normal ? NAV_NORMAL_CUSTOMER : NAV_CUSTOMER
-    return normal ? NAV_NORMAL : NAV
-}
-
 // The console entry point, for whoever can open /admin: staff (the HYRAK
 // console) and customer owners and admins (the organization console). Its
 // own tab, as the console page asks: a founder's console marks its socket
 // session as admin, which must never be this flying tab's session.
-function ConsoleLink({ normal }: { normal: boolean }) {
+function ConsoleLink() {
     const { user, workspaces } = useAccess()
     if (!user || !hasConsoleAccess(user, workspaces)) return null
     return (
-        <a href="/admin" target="_blank" rel="noopener" title="Console (opens in a new tab)"
-            className={cn(
-                'flex flex-col items-center rounded-[10px] transition-colors duration-[140ms]',
-                normal ? 'gap-1.5 w-20 py-3' : RAIL_ITEM + ' ' + RAIL_IDLE,
-            )}
-            style={normal ? { color: 'var(--s-ink)' } : undefined}>
-            <Building2 size={normal ? 22 : 20} />
-            <span className={normal ? 'text-[14px] font-bold' : 'text-[12px] font-semibold'}>Console</span>
+        <a href="/admin" target="_blank" rel="noopener" title="Console (opens in a new tab)" className={RAIL_ITEM}>
+            <span className={cn(RAIL_ICON, RAIL_ICON_IDLE)}><Building2 size={20} /></span>
+            <span className={RAIL_LABEL}>Console</span>
         </a>
     )
 }
 
-// Rail items (Dev mode). Muted text is the token that passes 4.5:1 on the
-// sidebar in every theme; the active item is accent text on the accent wash.
-const RAIL_ITEM = 'flex flex-col items-center justify-center gap-1 w-16 min-h-14 py-1.5'
-const RAIL_IDLE = 'text-app-text-muted hover:text-app-text hover:bg-app-surface-2'
-const RAIL_ACTIVE = 'bg-app-accent-soft text-app-selected-ink font-bold'
-
-// The rail's quick theme switch. It flips between Light and the dark theme
-// last picked in Settings (Hyrak, Dark or Midnight).
-function RailThemeButton() {
-    const { theme, toggleLight } = useTheme()
-    const mounted = useHydrated()
-    if (!mounted) return <div className="w-16 h-14" />
-    const light = theme === 'light'
-    return (
-        <button type="button" onClick={toggleLight}
-            title={light ? 'Switch to the dark theme' : 'Switch to the light theme'}
-            className={cn('rounded-[10px] transition-colors duration-[140ms]', RAIL_ITEM, RAIL_IDLE)}>
-            {light ? <Moon size={20} /> : <Sun size={20} />}
-            <span className="text-[12px] font-semibold">{light ? 'Dark' : 'Light'}</span>
-        </button>
-    )
-}
+// Rail items: the icon sits in a pill that fills with the accent wash when
+// the space is open; the word under it stays quiet.
+const RAIL_ITEM = 'group flex min-w-0 flex-1 flex-col items-center justify-center gap-1 py-1.5 outline-none md:w-full md:flex-none'
+const RAIL_ICON = 'flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-[140ms] group-focus-visible:ring-2 group-focus-visible:ring-app-accent'
+const RAIL_ICON_IDLE = 'text-app-text-muted group-hover:bg-app-surface-2 group-hover:text-app-text'
+const RAIL_ICON_ACTIVE = 'bg-app-accent-soft text-app-selected-ink'
+const RAIL_LABEL = 'whitespace-nowrap text-[12px] font-semibold leading-none text-app-text-muted group-hover:text-app-text'
 
 function PlatformNav() {
-    const [uiMode] = useUiMode()
-    const normal = uiMode === 'normal'
     const { isCustomer } = useAccess()
-    const nav = navFor(normal, isCustomer)
     const pathname = usePathname()
     const router = useRouter()
     const { isStreaming, stopStream } = useWebRTCContext()
@@ -189,62 +146,57 @@ function PlatformNav() {
         setPendingHref(null)
     }
 
+    const item = ({ href, label, icon: Icon }: typeof NAV[number], extra?: string) => {
+        const active = pathname === href || pathname.startsWith(href + '/')
+        return (
+            <Link key={href} href={href} title={label} onClick={e => handleNavClick(href, e)}
+                aria-current={active ? 'page' : undefined} className={cn(RAIL_ITEM, extra)}>
+                <span className={cn(RAIL_ICON, active ? RAIL_ICON_ACTIVE : RAIL_ICON_IDLE)}>
+                    <Icon size={20} strokeWidth={active ? 2.4 : 2} />
+                </span>
+                <span className={cn(RAIL_LABEL, active && '!text-app-text font-bold')}>{label}</span>
+            </Link>
+        )
+    }
+    const settingsActive = pathname === '/settings' || pathname.startsWith('/settings/')
+
     return (
         <>
             {/* A side rail from 768px up; below that a bottom tab bar, so the
-                rail never eats a phone's width (design system 10). */}
+                rail never eats a phone's width. */}
             <aside
                 aria-label="Main"
                 className={cn(
-                    'order-last flex shrink-0 flex-row items-stretch justify-around gap-0.5 border-t px-1 py-1',
-                    'md:order-none md:flex-col md:items-center md:justify-start md:border-t-0 md:border-r md:px-0 md:py-4',
-                    normal ? 'hy-simple md:w-24 md:gap-2' : 'md:w-[72px] md:gap-1',
+                    'order-last flex shrink-0 flex-row items-stretch justify-around gap-0.5 border-t border-app-border px-1 py-1',
+                    'md:order-none md:w-[76px] md:flex-col md:items-center md:justify-start md:gap-1.5 md:border-t-0 md:border-r md:px-0 md:py-3',
                 )}
-                style={normal ? { borderColor: 'var(--s-line)', background: 'var(--s-panel)' }
-                    : { background: 'hsl(var(--app-sidebar))', borderColor: 'hsl(var(--app-border))' }}
+                style={{ background: 'hsl(var(--app-sidebar))' }}
             >
-                <div className="mb-4 hidden p-2 md:block" title="HYRAK">
-                    {normal ? (
-                        <Image src="/brand/icon-dark.png" alt="HYRAK" width={30} height={30} />
-                    ) : (
-                        <>
-                            <Image src="/brand/icon-dark.png" alt="HYRAK" width={26} height={26}
-                                className="dark:hidden" />
-                            <Image src="/brand/icon.png" alt="HYRAK" width={26} height={26}
-                                className="hidden dark:block" />
-                        </>
-                    )}
+                <div className="mb-3 hidden p-2 md:block" title="Hyrak Autonomy">
+                    <Image src="/brand/icon-dark.png" alt="Hyrak" width={26} height={26} className="dark:hidden" />
+                    <Image src="/brand/icon.png" alt="Hyrak" width={26} height={26} className="hidden dark:block" />
                 </div>
 
-                {nav.map(({ href, label, icon: Icon }) => {
-                    const active = pathname === href || pathname.startsWith(href + '/')
-                    return (
-                        <Link
-                            key={href}
-                            href={href}
-                            title={label}
-                            onClick={(e) => handleNavClick(href, e)}
-                            aria-current={active ? 'page' : undefined}
-                            className={cn(
-                                'flex min-w-0 flex-1 flex-col items-center rounded-[10px] transition-colors duration-[140ms] md:flex-none',
-                                normal ? 'gap-1 py-1.5 md:w-20 md:gap-1.5 md:py-3' : cn(RAIL_ITEM, 'w-auto md:w-16', active ? RAIL_ACTIVE : RAIL_IDLE),
-                            )}
-                            style={normal ? (active ? { background: 'var(--s-blue)', color: '#fff' } : { color: 'var(--s-ink)' }) : undefined}
-                        >
-                            <Icon size={normal ? 26 : 20} className="shrink-0" />
-                            <span className={cn('whitespace-nowrap leading-tight', normal ? 'text-[14px] font-bold md:text-[16px]' : 'text-[12px] font-semibold')}>{label}</span>
-                        </Link>
-                    )
-                })}
+                {NAV.map(n => item(n))}
 
-                {/* Foot of the rail: console, theme, then the account menu
-                    (who is signed in, workspace, sign out). On a phone only
-                    the account menu shows, as the last tab. */}
-                <div className="hidden flex-col items-center gap-1 md:mt-auto md:flex">
-                    <ConsoleLink normal={normal} />
-                    {!normal && <RailThemeButton />}
+                {!isCustomer && (
+                    <>
+                        <span aria-hidden className="my-1.5 hidden h-px w-8 bg-app-border md:block" />
+                        {NAV_STAFF.map(n => item(n, 'max-md:hidden'))}
+                    </>
+                )}
+
+                {/* Foot of the rail: console, settings, then the account menu
+                    (who is signed in, workspace, sign out). */}
+                <div className="hidden w-full flex-col items-center gap-1.5 md:mt-auto md:flex">
+                    <ConsoleLink />
                 </div>
-                <AccountMenu normal={normal} />
+                <Link href="/settings" title="Settings" onClick={e => handleNavClick('/settings', e)}
+                    aria-current={settingsActive ? 'page' : undefined} className={RAIL_ITEM}>
+                    <span className={cn(RAIL_ICON, settingsActive ? RAIL_ICON_ACTIVE : RAIL_ICON_IDLE)}><Settings size={20} /></span>
+                    <span className={cn(RAIL_LABEL, settingsActive && '!text-app-text font-bold')}>Settings</span>
+                </Link>
+                <AccountMenu normal={false} />
             </aside>
 
             {/* Navigation guard popup */}
@@ -332,10 +284,8 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
     // plain shell: the bar shows on Fly there, and Normal mode's Command
     // (SimpleCommand) has its own controls.
     const onFly = pathname === '/fly' || pathname.startsWith('/fly/')
-    const flightPage = ['/fly', '/command'].some(p => pathname === p || pathname.startsWith(p + '/'))
-    const [uiMode] = useUiMode()
-    const normalCommand = uiMode === 'normal' && (pathname === '/command' || pathname.startsWith('/command/'))
-    const showStatusBar = mounted && !normalCommand && (flightPage || uiMode !== 'normal')
+    // Fly fills the window edge to edge; the other spaces keep a margin.
+    const fullBleed = pathname === '/command' || pathname.startsWith('/command/')
 
     if (gate !== 'ok') {
         return (
@@ -361,13 +311,12 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
                         the sidebar/logo area and persists across tab navigation
                         since this layout mounts once for the whole route group. */}
                     <div className="flex min-h-0 min-w-0 flex-col flex-1 overflow-hidden">
-                        {showStatusBar && <StatusBar details={statusBarOn} />}
+                        {mounted && <StatusBar details={statusBarOn} />}
                         <ZoneBanner />
                         <CommandRefusalBanner />
                         <TakeoverBanner />
                         <RuleToasts />
-                        <main className="min-h-0 flex-1 overflow-hidden p-3 md:p-4"
-                            style={uiMode === 'normal' ? { background: '#F4F7FB' } : undefined}>
+                        <main className={cn('min-h-0 flex-1 overflow-hidden', !fullBleed && 'p-3 md:p-4')}>
                             {/* A staff-only page never renders for a customer,
                                 not even for the frame before the redirect. */}
                             {isCustomer && isStaffOnlyPath(pathname) ? null : children}

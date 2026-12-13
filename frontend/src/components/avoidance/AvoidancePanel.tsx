@@ -162,12 +162,9 @@ export function AvoidancePanel() {
                     <Shield size={18} />
                 </span>
                 <p className="text-[14px] font-semibold text-app-text">Avoidance needs a drone</p>
-                <p className="max-w-[260px] text-[13px] text-app-text-muted">
-                    Link a drone to turn on detection and let it steer around obstacles.
-                </p>
                 <button type="button" onClick={() => window.dispatchEvent(new CustomEvent(FOCUS_LINK_EVENT))}
                     className={cn('mt-1 inline-flex items-center gap-1.5 h-9 px-3 rounded-md border border-app-border-strong text-[13px] font-bold text-app-text hover:bg-app-surface-2', FOCUS)}>
-                    <Plug size={15} /> Connect a drone
+                    <Plug size={15} /> Connect
                 </button>
             </div>
         )

@@ -553,7 +553,7 @@ function OrdersTab() {
 
         // A session drone flies through the browser holding its radio.
         if (telemetryStatus !== 'connected') {
-            setError('No telemetry link in this session - connect the drone on the Fly tab first')
+            setError('No telemetry link in this session - connect a drone first')
             return
         }
         setStarting({ taskId: task.id, leg, phase: 'uploading' })
@@ -934,7 +934,7 @@ function OrderRow({
                                         {task.status === 'planned' && (
                                             onlineDrones.length === 0 ? (
                                                 <span className="text-[13px] text-app-text-muted">
-                                                    No drones online. Connect one on the Fly tab to assign.
+                                                    No drones online. Connect one to assign.
                                                 </span>
                                             ) : (
                                                 <span className="flex flex-wrap items-center gap-1.5">
@@ -978,7 +978,7 @@ function OrderRow({
                                                     disabled={busy || (!isFleet && !telemetryConnected)}
                                                     title={isFleet || telemetryConnected
                                                         ? 'Upload this leg, arm, and start the flight'
-                                                        : 'Connect the drone on the Fly tab first'}
+                                                        : 'Connect a drone first'}
                                                     onClick={() => onStart(task, startLeg, false)}>
                                                     <Play size={14} aria-hidden />
                                                     {startLeg === 'pickup' ? 'Start pickup flight' : 'Start delivery flight'}
@@ -1177,7 +1177,7 @@ function DronesPanel() {
                 releaseSocket('drones-panel')
                 setRet(null)
                 setError(r.needs_ack
-                    ? 'Return route crosses an orange zone - fly it from the Mission tab with an explicit ack'
+                    ? 'Return route crosses an orange zone - fly it from Plan with an explicit ack'
                     : (r.msg || 'Return mission upload failed'))
             }
         }
@@ -1337,7 +1337,7 @@ function DronesPanel() {
                                             disabled={!fleetIds.has(d.id) && telemetryStatus !== 'connected'}
                                             title={fleetIds.has(d.id) || telemetryStatus === 'connected'
                                                 ? 'Plan and fly this drone home to the nearest station'
-                                                : 'Connect the drone on the Fly tab first'}
+                                                : 'Connect a drone first'}
                                             onClick={() => returnToStation(d.id)}>
                                             <Home size={14} aria-hidden /> Return to station
                                         </button>

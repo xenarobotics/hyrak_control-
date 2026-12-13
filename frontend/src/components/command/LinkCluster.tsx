@@ -24,9 +24,10 @@ import { useAccess } from '@/hooks/useAccess'
 import { isDesktopApp } from '@/lib/nativeBridge'
 import { setParams, type AvoidanceStatus } from '@/lib/avoidance'
 import { PersonCalibration } from './PersonCalibration'
+import { useAvoidanceLive } from './useAvoidanceLive'
 import { useLiveScope } from '@/hooks/useLiveScope'
 import { VIEW_ONLY_TEXT } from '@/components/layout/ViewOnly'
-import { FOCUS_LINK_EVENT } from '@/components/layout/StatusBar'
+import { FOCUS_LINK_EVENT } from '@/lib/focusLink'
 import { cn } from '@/lib/utils'
 import { FOCUS } from '@/components/controls/flightStyles'
 import { WhyDisabled } from '@/components/controls/WhyDisabled'
@@ -40,15 +41,13 @@ function Pill({ on, busy, label, detail, onClick, disabled, title, icon, menuOpe
     const tone = on ? 'border-app-ok bg-app-ok-soft text-app-ok' : 'border-app-accent bg-app-accent-soft text-app-selected-ink'
     const off = disabled || busy
     return (
-        <div className={cn('h-10 flex rounded-md border transition-colors duration-[140ms]', tone, off && !busy && 'border-app-border bg-app-surface-2 text-app-text-subtle')}>
+        <div className={cn('h-9 flex rounded-md border transition-colors duration-[140ms]', tone, off && !busy && 'border-app-border bg-app-surface-2 text-app-text-subtle')}>
             <WhyDisabled reason={off && !busy ? title : null} className="h-full">
                 <button onClick={onClick} disabled={off} title={off ? undefined : title}
                     className={cn('h-full pl-3 pr-3 flex items-center gap-2 text-[13px] rounded-l-md transition-colors duration-[140ms] hover:bg-[color-mix(in_srgb,currentColor_8%,transparent)]', FOCUS)}>
                     {busy ? <Loader2 size={14} className="animate-spin" /> : icon}
-                    <span className="flex flex-col items-start leading-[1.15]">
-                        <span className="font-bold">{label}</span>
-                        <span className="text-[12px] font-semibold text-app-text-muted max-w-[130px] truncate">{detail}</span>
-                    </span>
+                    <span className="font-bold whitespace-nowrap">{label}</span>
+                    <span className="hidden xl:inline text-[12px] font-semibold text-app-text-muted max-w-[120px] truncate">{detail}</span>
                 </button>
             </WhyDisabled>
             <button onClick={onMenu} aria-label="Choose source" aria-expanded={menuOpen} title="Choose source"
@@ -61,6 +60,8 @@ function Pill({ on, busy, label, detail, onClick, disabled, title, icon, menuOpe
 }
 
 function Menu({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
+    // In the status bar the menu drops down; the old action-bar placement
+    // (opening upward) is gone with the redesign.
     const ref = useRef<HTMLDivElement>(null)
     useEffect(() => {
         const down = (e: MouseEvent) => { if (ref.current && !ref.current.parentElement?.contains(e.target as Node)) onClose() }
@@ -70,7 +71,7 @@ function Menu({ children, onClose }: { children: React.ReactNode; onClose: () =>
         return () => { window.removeEventListener('mousedown', down); window.removeEventListener('keydown', key) }
     }, [onClose])
     return (
-        <div ref={ref} className="absolute left-0 top-[calc(100%+6px)] md:top-auto md:bottom-[calc(100%+6px)] z-[3000] w-[280px] animate-in fade-in-0 slide-in-from-bottom-1 duration-[180ms] max-h-[70vh] overflow-y-auto rounded-[10px] border border-app-border bg-app-raised p-1.5 text-[13px] text-app-text shadow-[var(--app-shadow)]">
+        <div ref={ref} className="absolute left-0 top-[calc(100%+8px)] z-[3000] w-[300px] animate-in fade-in-0 slide-in-from-top-1 duration-[180ms] max-h-[70vh] overflow-y-auto rounded-[10px] border border-app-border bg-app-raised p-1.5 text-[13px] text-app-text shadow-[var(--app-shadow)]">
             {children}
         </div>
     )
@@ -121,7 +122,7 @@ export function LinkCluster({ avoid }: { avoid: AvoidanceStatus | null }) {
     const [menu, setMenu] = useState<'telem' | 'video' | null>(null)
     const [src, setSrc] = useState<VideoSource>(() => getVideoSource())
     const [sensorBusy, setSensorBusy] = useState(false)
-    // The status bar's "Connect" (no drone) opens the telemetry menu here.
+    // An empty page's "Connect" opens the telemetry menu here.
     useEffect(() => {
         const open = () => setMenu('telem')
         window.addEventListener(FOCUS_LINK_EVENT, open)
@@ -241,4 +242,11 @@ export function LinkCluster({ avoid }: { avoid: AvoidanceStatus | null }) {
             </div>
         </div>
     )
+}
+
+/** The link chip as the status bar shows it, on every page: the one place
+ *  to connect a drone and pick the video. */
+export function BarLinks() {
+    const avoid = useAvoidanceLive()
+    return <LinkCluster avoid={avoid} />
 }

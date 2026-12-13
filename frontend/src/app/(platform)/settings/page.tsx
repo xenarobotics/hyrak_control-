@@ -121,24 +121,10 @@ function DisplayGroup() {
     const [font, setFont] = useState<UiFont>(() => getUiFont())
     const [zoom, setZoom] = useState<number>(() => getUiZoom())
     const [textSize, setTextSize] = useState<UiTextSize>(() => getUiTextSize())
-    const [uiMode, setMode] = useUiMode()
+    const [uiMode] = useUiMode()
 
     return (
         <>
-            <PrefRow
-                label="Interface"
-                sub="Normal: big buttons, plain words. Dev: every tab and readout."
-                right={
-                    <SegmentControl
-                        value={uiMode ?? 'dev'}
-                        onChange={v => setMode(v as 'normal' | 'dev')}
-                        options={[
-                            { value: 'normal', label: 'Normal', icon: <Sun size={14} /> },
-                            { value: 'dev',    label: 'Dev',    icon: <SlidersHorizontal size={14} /> },
-                        ]}
-                    />
-                }
-            />
             <PrefRow
                 label="Theme"
                 sub="Hyrak matches the website. Midnight is a higher-contrast dark."
@@ -277,7 +263,7 @@ function MapGroup() {
         <>
             <PrefRow
                 label="Default map style"
-                sub="Used in the Mission tab. Can be changed per-session there too."
+                sub="Used in Plan. Changeable there too."
                 right={
                     <ChipGroup value={style} onChange={v => { setStyle(v); lsSet('hyrak-map-style', v) }} options={[
                         { value: 'satellite', label: 'Satellite' },
@@ -1952,7 +1938,7 @@ const CATEGORIES: Category[] = [
     },
     {
         id: 'map', label: 'Map', icon: Map,
-        blurb: 'Default basemap and tile caching for the Mission tab',
+        blurb: 'Default basemap and tile caching for Plan',
         sections: [{ label: 'Map', Body: MapGroup }],
     },
     {

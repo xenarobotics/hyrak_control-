@@ -60,7 +60,7 @@ function LoginForm() {
     }
 
     return (
-        <AuthFrame title="Sign in to HYRAK" sub="Use your email or username" onSubmit={e => void onSubmit(e)}>
+        <AuthFrame title="Sign in to Hyrak Autonomy" sub="Use your email or username" onSubmit={e => void onSubmit(e)}>
             <AuthField
                 id="login-username" name="username" label="Email or username" type="text" autoComplete="username"
                 autoFocus autoCapitalize="none" spellCheck={false}

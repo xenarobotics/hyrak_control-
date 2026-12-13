@@ -16,7 +16,6 @@
 import { useMemo } from 'react'
 import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'
-import { useUiMode } from '@/hooks/useUiMode'
 import { useDroneStore } from '@/store/drone'
 import { useMissionStore } from '@/store/mission'
 import type { AvoidanceStatus } from '@/lib/avoidance'
@@ -46,7 +45,6 @@ export function MissionBar({ avoid }: { avoid: AvoidanceStatus | null }) {
     const plan = useMissionStore(s => s.waypoints)
     const floor = actingFloorM(avoid)
     // Normal mode names the Mission tab "Plan".
-    const normal = useUiMode()[0] === 'normal'
 
     const geo = useMemo(() => {
         const cum = [0]
@@ -91,7 +89,7 @@ export function MissionBar({ avoid }: { avoid: AvoidanceStatus | null }) {
             <div className="h-full flex items-center gap-2 min-w-0 text-[13px] text-app-text-muted">
                 <span className="whitespace-nowrap">No mission loaded</span>
                 <Link href="/mission" className="inline-flex items-center gap-1 h-8 px-2.5 rounded-md whitespace-nowrap text-app-accent font-semibold hover:bg-app-accent-soft transition-colors duration-[140ms] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-accent focus-visible:ring-offset-2 focus-visible:ring-offset-app-bg">
-                    Plan on {normal ? 'Plan' : 'Mission'} <ChevronRight size={14} /></Link>
+                    Plan one <ChevronRight size={14} /></Link>
             </div>
         )
     }
@@ -155,7 +153,7 @@ export function MissionBar({ avoid }: { avoid: AvoidanceStatus | null }) {
                     <div className="h-full flex items-center gap-3 text-[13px] text-app-text-muted">
                         <span>No mission loaded.</span>
                         <Link href="/mission" className="inline-flex items-center gap-1 h-8 px-2.5 rounded-md text-app-accent font-semibold hover:bg-app-accent-soft transition-colors duration-[140ms] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-accent focus-visible:ring-offset-2 focus-visible:ring-offset-app-bg">
-                            Plan on {normal ? 'Plan' : 'Mission'} <ChevronRight size={14} /></Link>
+                            Plan one <ChevronRight size={14} /></Link>
                     </div>
                 )}
             </div>

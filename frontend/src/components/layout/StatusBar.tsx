@@ -28,21 +28,19 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import { usePathname, useRouter } from 'next/navigation'
+import { usePathname } from 'next/navigation'
 import { useDroneStore, type ActionResult } from '@/store/drone'
 import { useDrone } from '@/hooks/useDrone'
 import { useWebRTCContext } from '@/contexts/WebRTCContext'
 import {
     Wifi, WifiOff, Shield, ShieldAlert, Satellite, Battery, Timer, CloudOff,
     Navigation, PlaneLanding, TriangleAlert, MoveVertical, SignalMedium,
-    Loader2, CirclePause, Home, OctagonX, ChevronDown, X, Plug,
+    Loader2, CirclePause, Home, OctagonX, ChevronDown, X,
 } from 'lucide-react'
 import { gpsFixLabel, gpsFixColor, batteryTextColor, connectionQuality, connectionQualityColor, formatDuration } from '@/lib/osd'
 import { FLIGHT_MODES, modeOptionFor, modeLabel } from '@/lib/flightModes'
 import { FcMessageLog } from '@/components/layout/FcMessageLog'
-import { StatusBarLinks } from '@/components/layout/StatusBarLinks'
-import { getStatusBarLinksEnabled, STATUSBAR_LINKS_CHANGE_EVENT } from '@/lib/statusBarSettings'
-import { useClientValueOn } from '@/hooks/useClientValue'
+import { BarLinks } from '@/components/command/LinkCluster'
 import { useFlightTimer } from '@/hooks/useFlightTimer'
 import { useLiveScope } from '@/hooks/useLiveScope'
 import { VIEW_ONLY_TEXT } from '@/components/layout/ViewOnly'
@@ -52,7 +50,7 @@ import { getRtlOverride } from '@/lib/rtlOverride'
 
 /** Fired by the bar's "Connect" action on Fly and Command: those pages open
  *  and focus their own link controls (elsewhere the action goes to Fly). */
-export const FOCUS_LINK_EVENT = 'hyrak-focus-link'
+export { FOCUS_LINK_EVENT } from '@/lib/focusLink'
 
 // ── Page slot ────────────────────────────────────────────────────────────
 // A page renders <StatusBarSlot>{chips}</StatusBarSlot>; the bar owns where
@@ -182,12 +180,6 @@ export function StatusBar({ details = true }: { details?: boolean }) {
     // on the bar is disabled for them, the status stays.
     const { viewOnly } = useLiveScope()
     const pathname = usePathname()
-    const router = useRouter()
-
-    // Opt-in, and read on mount rather than during render - localStorage does
-    // not exist while the server renders this. The event keeps a bar that is
-    // already mounted in step with the Settings toggle.
-    const linksOn = useClientValueOn(STATUSBAR_LINKS_CHANGE_EVENT, getStatusBarLinksEnabled, false)
 
     const [sheetOpen, setSheetOpen] = useState(false)
     const [altInput, setAltInput] = useState('')
@@ -328,33 +320,14 @@ export function StatusBar({ details = true }: { details?: boolean }) {
         }
         : droneLinked ? { tone: 'ok', word: 'Linked', icon: <Wifi size={15} />, title: 'Cloud to drone telemetry link' }
         : telemetryStatus === 'connecting' ? { tone: 'warn', word: 'Connecting', icon: <Wifi size={15} />, title: 'Connecting to the drone' }
-        : { tone: 'muted', word: 'No drone', icon: <WifiOff size={15} />, title: 'No drone connected. Connect one on Fly or Command.' }
+        : { tone: 'muted', word: 'No drone', icon: <WifiOff size={15} />, title: 'No drone connected' }
 
-    // "Connect": Fly and Command open their own link controls; any other
-    // page goes to Fly, where the link and devices strip is open.
-    const onFlightPage = ['/fly', '/command'].some(p => pathname === p || pathname.startsWith(p + '/'))
-    const connect = () => {
-        setSheetOpen(false)
-        if (onFlightPage) window.dispatchEvent(new CustomEvent(FOCUS_LINK_EVENT))
-        else router.push('/fly')
-    }
-    const noDrone = link.tone === 'muted'
-
-    const linkStat = noDrone ? (
-        // One chip and one action instead of five grey readings.
-        <span title={link.title}
-            className="inline-flex shrink-0 items-center gap-2 h-8 pl-2.5 pr-1 rounded-md border border-app-border bg-app-surface-2 text-[13px] font-semibold text-app-text-muted whitespace-nowrap">
-            <span className="w-2 h-2 rounded-full shrink-0 bg-app-text-subtle" />
-            No drone
-            <button type="button" onClick={connect}
-                className="inline-flex items-center gap-1 h-6 px-2 rounded-[4px] text-[13px] font-bold text-app-selected-ink hover:bg-app-accent-soft outline-none focus-visible:ring-2 focus-visible:ring-app-accent">
-                <Plug size={13} /> Connect
-            </button>
-        </span>
-    ) : (
+    // The link chip (BarLinks) already says "Connect" or "Telemetry": the
+    // word is shown only when it adds something (connecting, lost, offline).
+    const linkStat = link.tone === 'muted' || link.tone === 'ok' ? null : (
         <BarStat tone={link.tone} strong={link.tone === 'danger'} title={link.title}
             icon={<span className={cn('w-2 h-2 rounded-full shrink-0',
-                link.tone === 'ok' ? 'bg-app-ok' : link.tone === 'warn' ? 'bg-app-warn' : link.tone === 'danger' ? 'bg-app-danger' : 'bg-app-text-subtle')} />}>
+                link.tone === 'warn' ? 'bg-app-warn' : 'bg-app-danger')} />}>
             {link.word}
         </BarStat>
     )
@@ -546,12 +519,12 @@ export function StatusBar({ details = true }: { details?: boolean }) {
     return (
         <div ref={barRef} role="region" aria-label="Drone status and quick controls" data-status-bar
             className="relative z-[2000] flex h-12 shrink-0 items-center gap-2 px-2 sm:px-3 min-w-0 border-b border-app-border bg-app-surface">
+            {wide && <BarLinks />}
             {wide ? (
                 <div className="flex flex-1 min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] h-full">
                     {statusItems}
                     <span className="flex-1 min-w-2" />
                     {altTool && <>{altTool}<Divider /></>}
-                    {linksOn && <><StatusBarLinks /><Divider /></>}
                     {modeSelect}
                 </div>
             ) : (
@@ -580,7 +553,7 @@ export function StatusBar({ details = true }: { details?: boolean }) {
                         <FcMessageLog />
                     </div>
                     {altTool && <div className="flex flex-wrap items-center gap-2">{altTool}</div>}
-                    {linksOn && <div className="flex flex-wrap items-center gap-2"><StatusBarLinks /></div>}
+                    <div className="flex flex-wrap items-center gap-2"><BarLinks /></div>
                 </div>
             )}
         </div>

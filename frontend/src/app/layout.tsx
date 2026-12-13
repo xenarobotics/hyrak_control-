@@ -46,7 +46,7 @@ const atkinson = Atkinson_Hyperlegible_Next({
 })
 
 export const metadata: Metadata = {
-  title: 'HYRAK',
+  title: 'Hyrak Autonomy',
   description: 'Cloud-native drone intelligence',
 }
 

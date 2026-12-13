@@ -49,7 +49,6 @@ import { DroneControls } from '@/components/controls/DroneControls'
 import { AvoidancePanel } from '@/components/avoidance/AvoidancePanel'
 import { TelemetryPanel } from '@/components/telemetry/TelemetryPanel'
 import { AvoidChips } from '@/components/command/AvoidChips'
-import { LinkCluster } from '@/components/command/LinkCluster'
 import { ActionBar } from '@/components/command/ActionBar'
 import { MissionBar } from '@/components/command/MissionBar'
 import { ObstacleRadar, DepthStrip } from '@/components/command/ObstacleRadar'
@@ -110,7 +109,6 @@ const TABS: { id: DockTab; label: string; hint: string; icon: typeof Bot }[] = [
     { id: 'log', label: 'Log', hint: 'Messages from the aircraft', icon: ScrollText },
 ]
 // The dock and the action bar follow the theme.
-const PANEL = "bg-app-surface border-app-border"
 
 function loadLayout(): Layout {
     try {
@@ -418,13 +416,13 @@ function DevCommand() {
     const avoidDroneId = useResolvedDroneId()
 
     return (
-        <div className="flex flex-col h-full min-h-0 gap-3 text-app-text overflow-y-auto md:overflow-hidden">
+        <div className="flex flex-col h-full min-h-0 text-app-text overflow-y-auto md:overflow-hidden">
             {/* Command's own status (avoidance, home) goes into the global bar. */}
             <AvoidChips avoid={avoid} />
 
-            <div className="flex flex-col md:flex-row md:flex-1 md:min-h-0 gap-3">
+            <div className="flex flex-col md:flex-row md:flex-1 md:min-h-0">
                 {/* ── Stage ───────────────────────────────────────────────── */}
-                <div ref={stageRef} className="relative shrink-0 aspect-video min-h-[200px] md:aspect-auto md:min-h-0 md:shrink md:flex-1 min-w-0 rounded-[10px] border border-app-border overflow-hidden bg-app-surface-2">
+                <div ref={stageRef} className="relative shrink-0 aspect-video min-h-[200px] md:aspect-auto md:min-h-0 md:shrink md:flex-1 min-w-0 overflow-hidden bg-app-surface-2">
                     <div style={boxFor('video')} className={cn('flex', layout.big !== 'video' && 'max-md:hidden')}>
                         <div className="absolute inset-0 flex">
                             {wallOn ? <CameraWall onClose={() => setWallOn(false)} /> : <VideoStream bare cleanFeed />}
@@ -507,16 +505,15 @@ function DevCommand() {
 
                 {/* Links: on a phone they sit under the stage (the action bar
                     at the bottom carries only the flight actions there). */}
-                {mounted && <div className="md:hidden flex flex-wrap gap-2"><LinkCluster avoid={avoid} /></div>}
 
                 {/* ── Dock: icon tabs, resizable, hideable ────────────────── */}
                 {!dockHidden && (
                     <>
-                        <div onMouseDown={onDockDrag} className="hidden md:flex w-1.5 -mx-1.5 shrink-0 cursor-col-resize items-center justify-center group"
+                        <div onMouseDown={onDockDrag} className="hidden md:flex w-1.5 -mx-[3px] z-10 shrink-0 cursor-col-resize items-center justify-center group"
                             title="Drag to resize">
                             <div className="w-0.5 h-10 rounded bg-app-accent opacity-0 transition-opacity duration-[140ms] group-hover:opacity-100" />
                         </div>
-                        <aside className={cn('w-full md:w-[var(--dock-w)] shrink-0 flex flex-col md:min-h-0 rounded-[10px] border overflow-hidden', PANEL)}
+                        <aside className={cn('w-full md:w-[var(--dock-w)] shrink-0 flex flex-col md:min-h-0 border-l border-app-border overflow-hidden bg-app-surface')}
                             style={{ '--dock-w': `${layout.dockW}px` } as React.CSSProperties}>
                             {/* Tabs: icon and a short word, the full name in the
                                 tooltip; the underline slides to the open one. */}
@@ -560,7 +557,7 @@ function DevCommand() {
                                         {!noAvoid && <ViewOnlyFence note={false}><IndoorNavCard avoid={avoid} /></ViewOnlyFence>}
                                         {mounted && swarmEnabled
                                             ? <p className="text-[13px] text-app-text-muted">
-                                                Swarm mode: manage the fleet on the Fly tab.</p>
+                                                Swarm is on. Manage the fleet in Fleet.</p>
                                             : <DeviceSelector />}
                                         <div className="border-t border-app-border pt-4 flex flex-col gap-2">
                                             <ViewOnlyFence><DroneControls /></ViewOnlyFence>
@@ -577,15 +574,13 @@ function DevCommand() {
             {mounted && !viewOnly && <CopilotHost />}
 
             {/* ── Action bar: links, arm, take off, mission ───────────────── */}
-            <div className={cn('shrink-0 rounded-[10px] border px-3 py-2.5 flex items-center gap-3 min-w-0',
-                'max-md:sticky max-md:bottom-0 max-md:z-20 max-md:mt-auto max-md:shadow-[var(--app-shadow)]', PANEL)}>
+            <div className={cn('shrink-0 border-t border-app-border bg-app-surface px-3 py-2.5 flex items-center gap-3 min-w-0',
+                'max-md:sticky max-md:bottom-0 max-md:z-20 max-md:mt-auto max-md:shadow-[var(--app-shadow)]')}>
                 {/* Phone: hold to talk under the thumb, just above this bar,
                     while the Copilot tab is open. */}
                 {mounted && !viewOnly && !dockHidden && activeTab === 'copilot' && copilotOn && (
                     <div className="md:hidden absolute right-2 bottom-[calc(100%+12px)]"><PushToTalkFab disabled={false} /></div>
                 )}
-                {mounted && <div className="hidden md:flex items-center shrink-0"><LinkCluster avoid={avoid} /></div>}
-                <span aria-hidden className="hidden md:block w-px h-6 bg-app-border shrink-0" />
                 <ViewOnlyFence compact>
                     <ActionBar avoid={avoid} />
                 </ViewOnlyFence>
