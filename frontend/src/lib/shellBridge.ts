@@ -65,25 +65,44 @@ function enterOf(el: Element): Enter {
     return nextField(el) ? 'next' : 'go'
 }
 
+// Tapping Interact's keyboard moves window focus to the shell, so these run
+// while this page has no window focus. The field is still
+// document.activeElement; execCommand may refuse without focus, so the
+// fallbacks edit the value directly and fire the input event React needs.
+
+type Field = HTMLInputElement | HTMLTextAreaElement
+
+function isField(el: HTMLElement): el is Field {
+    return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement
+}
+
+/** Edit [start, end) to `text` and leave the caret after it. Number inputs
+ *  have no selection API, so their edit goes at the end. */
+function splice(el: Field, text: string, back = 0) {
+    let start: number | null = null
+    let end: number | null = null
+    try { start = el.selectionStart; end = el.selectionEnd } catch { /* number input */ }
+    const v = el.value
+    if (start == null || end == null) { start = v.length; end = v.length }
+    if (back && start === end) start = Math.max(0, start - back)
+    const next = v.slice(0, start) + text + v.slice(end)
+    // The native setter, not el.value =, so React's value tracker sees a change.
+    const proto = el instanceof HTMLInputElement ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype
+    Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(el, next)
+    const caret = start + text.length
+    try { el.setSelectionRange(caret, caret) } catch { /* number input */ }
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
 /** Insert text at the caret so React's controlled inputs see a real input event. */
 function insert(el: HTMLElement, text: string) {
-    if (document.execCommand('insertText', false, text)) return
-    // Fallback (number inputs have no selection API): set through the native
-    // setter, then tell React.
-    if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
-        const proto = el instanceof HTMLInputElement ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype
-        Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(el, el.value + text)
-        el.dispatchEvent(new Event('input', { bubbles: true }))
-    }
+    if (document.hasFocus() && document.execCommand('insertText', false, text)) return
+    if (isField(el)) splice(el, text)
 }
 
 function backspace(el: HTMLElement) {
-    if (document.execCommand('delete', false)) return
-    if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
-        const proto = el instanceof HTMLInputElement ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype
-        Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(el, el.value.slice(0, -1))
-        el.dispatchEvent(new Event('input', { bubbles: true }))
-    }
+    if (document.hasFocus() && document.execCommand('delete', false)) return
+    if (isField(el)) splice(el, '', 1)
 }
 
 function enter(el: HTMLElement) {
@@ -164,8 +183,16 @@ export function startShellBridge(): () => void {
         if (doneTimer) clearTimeout(doneTimer)
         doneTimer = setTimeout(() => {
             doneTimer = null
+            // The window lost focus to the shell's keyboard: the field is still
+            // the active element and the keyboard stays up.
+            if (!document.hasFocus()) return
             if (!focused()) send({ t: 'keyboardDone' })
         }, DONE_DEBOUNCE_MS)
+    }
+    // Focus back from the shell: say again which field is being typed in.
+    const onWindowFocus = () => {
+        const el = focused()
+        if (el) announce(el)
     }
     // The shell shortens the window while the keyboard is up: keep the field in view.
     const onResize = () => focused()?.scrollIntoView({ block: 'center' })
@@ -173,6 +200,7 @@ export function startShellBridge(): () => void {
     document.addEventListener('focusin', onFocusIn)
     document.addEventListener('focusout', onFocusOut)
     window.addEventListener('resize', onResize)
+    window.addEventListener('focus', onWindowFocus)
     connect()
 
     return () => {
@@ -182,6 +210,7 @@ export function startShellBridge(): () => void {
         document.removeEventListener('focusin', onFocusIn)
         document.removeEventListener('focusout', onFocusOut)
         window.removeEventListener('resize', onResize)
+        window.removeEventListener('focus', onWindowFocus)
         ws?.close()
     }
 }
