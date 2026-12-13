@@ -194,7 +194,7 @@ export function LinkCluster({ avoid }: { avoid: AvoidanceStatus | null }) {
             <div className="relative">
                 <Pill on={isStreaming} busy={isLoading}
                     icon={isStreaming ? <Video size={14} /> : <VideoOff size={14} />}
-                    label={isStreaming ? 'Video on' : 'Start video'}
+                    label={isStreaming ? 'Video on' : 'Video'}
                     detail={camLabel ?? srcLabel}
                     disabled={camMissing}
                     title={camMissing ? 'Pick a camera in the menu first' : isStreaming ? 'Stop the video' : 'Start the video'}
