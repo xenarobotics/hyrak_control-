@@ -869,6 +869,8 @@ export function CvOverlayCanvas({ fit = 'fill' }: { fit?: VideoFit } = {}) {
     // Source frame size, shared between the render loop and the pointer
     // handlers so a click is mapped with the same dimensions it was drawn at.
     const sourceSize = useRef({ W: 1280, H: 720 })
+    // What the last frame drew, smoothed and faded: the tap and hover target.
+    const drawn = useRef<CVResult | null>(null)
 
     // Frame-synced results waiting for their frame to come on screen, oldest
     // first (lib/frameSync.ts). Empty whenever the picture is not synced.
@@ -912,6 +914,7 @@ export function CvOverlayCanvas({ fit = 'fill' }: { fit?: VideoFit } = {}) {
         // claim in person-ID. See MODE_HOLD_MS.
         smoothers.current.setMode(mode)
         latest.current = null
+        drawn.current = null
         // storeMode too: two custom models draw as one mode, but their
         // tracks must not carry across a switch between them.
     }, [mode, storeMode])
@@ -983,7 +986,7 @@ export function CvOverlayCanvas({ fit = 'fill' }: { fit?: VideoFit } = {}) {
             // jump rather than a silent no-op.
             ctx.setTransform(ss, 0, 0, ss, 0, 0)
             ctx.clearRect(0, 0, W, H)
-            if (!r) return
+            if (!r) { drawn.current = null; return }
 
             // Replace each raw list with its interpolated, faded one. Every
             // other field passes through untouched, so status badges and
@@ -996,6 +999,8 @@ export function CvOverlayCanvas({ fit = 'fill' }: { fit?: VideoFit } = {}) {
                     r,
                   )
                 : r
+
+            drawn.current = view
 
             // Opt-in probe for measuring overlay alignment (frameSync tests).
             if (debugOverlay) (window as unknown as { __hyrakOverlay?: unknown }).__hyrakOverlay = { shown, at: performance.now(), boxes: (view.detections ?? []).map(d => d.box) }
@@ -1087,9 +1092,15 @@ export function CvOverlayCanvas({ fit = 'fill' }: { fit?: VideoFit } = {}) {
     const targetsNow = (): { id: number; box: [number, number, number, number] }[] => {
         const r = latest.current
         if (!r) return []
+        // The boxes LAST DRAWN, not a fresh sample. With the synced overlay
+        // the smoother runs on the video's frame clock, so sampling it here
+        // at performance.now() put every box hours "before" it was first
+        // seen: each one read as not yet faded in, the tap hit nothing, and
+        // the stray sample also jolted the box animation. Hit-testing what is
+        // on screen is also simply what the operator is pointing at.
         const smoothed = (field: string) =>
-            smoothers.current.sample(field) as unknown as
-                { id?: number; track_id?: number; box: [number, number, number, number]; _a?: number }[]
+            ((drawn.current?.[field as keyof CVResult] ?? []) as unknown as
+                { id?: number; track_id?: number; box: [number, number, number, number]; _a?: number }[])
         // A box mid-fade is a memory of a detection, not a target. Clicking one
         // would lock a track the analyser has already lost.
         type Clickable = {

@@ -78,9 +78,9 @@
   --app-text-muted: 240 4% 38%;
   --app-text-subtle: 240 3% 46%;
   --app-sidebar: 240 12% 97.5%;
-  --app-accent: #C8410B;
+  --app-accent: #E8561A;
   --app-accent-ink: #FFFFFF;
-  --app-accent-soft: rgba(200, 65, 11, 0.10);
+  --app-accent-soft: rgba(232, 86, 26, 0.10);
   --app-ok: #1D7444;
   --app-ok-soft: color-mix(in srgb, #1D7444 12%, transparent);
   --app-warn: #8F5500;
@@ -94,13 +94,13 @@
   --overlay-text: #16202C;
   --overlay-muted: #45525F;
   --overlay-border: rgba(22, 32, 44, 0.14);
-  --overlay-accent: #C8410B;
+  --overlay-accent: #E8561A;
   --overlay-ok: #1D7444;
   --overlay-warn: #8F5500;
   --overlay-danger: #B42323;
   /* Selected text on accent-soft: a deeper orange for contrast on the light tint
      (the accent itself is 4.3:1 there). */
-  --overlay-selected-ink: #A13408;
+  --overlay-selected-ink: #B9440F;
   --input: 214 12% 53.7%;
   --background: 0 0% 100%;
   --foreground: 240 10% 3.9%;
@@ -146,7 +146,7 @@
   --popover-foreground: var(--app-text);
   --border: var(--app-border);
   --muted-foreground: var(--app-text-muted);
-  --app-selected-ink: #A13408;
+  --app-selected-ink: #B9440F;
 }
 
 .dark {
