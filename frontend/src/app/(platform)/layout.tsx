@@ -316,7 +316,9 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
                         the sidebar/logo area and persists across tab navigation
                         since this layout mounts once for the whole route group. */}
                     <div className="flex min-h-0 min-w-0 flex-col flex-1 overflow-hidden">
-                        {mounted && !embed && <StatusBar details={statusBarOn} />}
+                        {/* Fly always keeps its bar: the safety actions never leave the
+                            flying screen, whatever a host shell asks for. */}
+                        {mounted && (!embed || pathname === '/command' || pathname.startsWith('/command/')) && <StatusBar details={statusBarOn} />}
                         <ZoneBanner />
                         <CommandRefusalBanner />
                         <TakeoverBanner />

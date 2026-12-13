@@ -18,9 +18,20 @@ export type EmbedInfo = { embed: boolean; device: string | null }
 const OFF: EmbedInfo = { embed: false, device: null }
 let cached: EmbedInfo | null = null
 
+// Embed mode removes the bar that holds Hold, Return, Land and Kill, so a
+// link must not be able to switch it on for an operator on the public site.
+// It is honoured only when the page is served from this same machine, which
+// is how the handheld's shell loads it (from the unit's own core). The
+// socket handshake with the shell replaces this check when it exists.
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
+
 function read(): EmbedInfo {
     if (cached) return cached
     try {
+        if (!LOCAL_HOSTS.has(window.location.hostname)) {
+            sessionStorage.removeItem(KEY)
+            return (cached = OFF)
+        }
         const q = new URLSearchParams(window.location.search)
         if (q.get('embed') === '1') {
             cached = { embed: true, device: q.get('device') }
