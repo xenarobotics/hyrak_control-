@@ -293,3 +293,8 @@ export const useDroneStore = create<DroneStore>((set) => ({
         isEmergencyConfirm: false,
     }),
 }))
+
+// Development only: design screenshots load mock telemetry through this.
+if (process.env.NODE_ENV !== 'production' && typeof window !== 'undefined') {
+    (window as unknown as { __hyrakDroneStore?: typeof useDroneStore }).__hyrakDroneStore = useDroneStore
+}

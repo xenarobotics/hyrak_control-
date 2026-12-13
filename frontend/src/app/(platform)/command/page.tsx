@@ -182,9 +182,7 @@ function MessageLog() {
 function Toggle({ on, label, hint, onClick }: { on: boolean; label: string; hint: string; onClick: () => void }) {
     return (
         <button onClick={onClick} title={hint} aria-pressed={on}
-            className={cn('flex-1 h-9 rounded-md border text-[13px] font-semibold transition-colors duration-[140ms] active:scale-[.98]', FOCUS,
-                on ? 'bg-app-accent-soft border-app-accent text-app-selected-ink'
-                    : 'border-app-border-strong text-app-text-muted hover:text-app-text hover:bg-app-surface-2')}>
+            data-on={on || undefined} className="hy-pill flex-1">
             {label} <span className="font-normal">{on ? 'on' : 'off'}</span>
         </button>
     )
@@ -196,11 +194,11 @@ function StageSeg<T extends string>({ value, options, onChange, label }: {
 }) {
     return (
         <div role="group" aria-label={label}
-            className="flex gap-0.5 p-0.5 rounded-md border border-overlay-border bg-overlay-scrim backdrop-blur-[6px] shadow-[var(--app-shadow)]">
+            className="flex gap-0.5 p-1 rounded-full bg-overlay-scrim shadow-[var(--app-shadow)]">
             {options.map(o => (
                 <button key={o.id} onClick={() => onChange(o.id)} aria-pressed={value === o.id} title={o.hint}
-                    className={cn('flex items-center gap-1.5 h-8 px-2.5 sm:px-3 rounded text-[13px] font-bold transition-colors duration-[140ms]', FOCUS_OVERLAY,
-                        value === o.id ? 'bg-[color-mix(in_srgb,var(--overlay-accent)_18%,transparent)] text-overlay-selected-ink'
+                    className={cn('flex items-center gap-1.5 h-8 px-3 sm:px-3.5 rounded-full text-[13px] font-bold transition-colors duration-[140ms]', FOCUS_OVERLAY,
+                        value === o.id ? 'bg-overlay-text text-[hsl(var(--app-bg))]'
                             : 'text-overlay-muted hover:text-overlay-text')}>
                     {o.icon}{o.label}
                 </button>
@@ -473,7 +471,7 @@ function DevCommand() {
                     </div>
                     <div className="absolute top-2 right-2 z-[1600] flex items-center gap-1.5">
                         {mounted && runningMod && (
-                            <div className="h-9 flex items-center rounded-md border border-overlay-border bg-overlay-scrim backdrop-blur-[6px] overflow-hidden text-[13px]">
+                            <div className="h-9 flex items-center rounded-full bg-overlay-scrim overflow-hidden text-[13px]">
                                 <button onClick={() => update({ tab: 'ai', dockHidden: false })} title="Show the module's panel"
                                     className={cn('h-full pl-2.5 pr-2 flex items-center gap-1.5', FOCUS_OVERLAY)} style={{ color: runningMod.color }}>
                                     <runningMod.icon size={14} />

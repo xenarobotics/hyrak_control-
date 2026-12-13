@@ -38,21 +38,22 @@ function Pill({ on, busy, label, detail, onClick, disabled, title, icon, menuOpe
     disabled?: boolean; title?: string; icon: React.ReactNode; menuOpen: boolean; onMenu: () => void
 }) {
     // Live = green, ready to start = accent. Theme tokens, not fixed hex.
-    const tone = on ? 'border-app-ok bg-app-ok-soft text-app-ok' : 'border-app-accent bg-app-accent-soft text-app-selected-ink'
+    // Live = green ink and a dot, ready to start = accent ink. Theme tokens.
+    const tone = on ? 'text-app-ok' : 'text-app-selected-ink'
     const off = disabled || busy
     return (
-        <div className={cn('h-9 flex rounded-md border transition-colors duration-[140ms]', tone, off && !busy && 'border-app-border bg-app-surface-2 text-app-text-subtle')}>
+        <div className={cn('hy-pill-group transition-colors duration-[140ms]', tone, off && !busy && 'text-app-text-subtle')}>
             <WhyDisabled reason={off && !busy ? title : null} className="h-full">
                 <button onClick={onClick} disabled={off} title={off ? undefined : title}
-                    className={cn('h-full pl-3 pr-3 flex items-center gap-2 text-[13px] rounded-l-md transition-colors duration-[140ms] hover:bg-[color-mix(in_srgb,currentColor_8%,transparent)]', FOCUS)}>
+                    className={cn('h-full pl-3.5 pr-3 flex items-center gap-2 text-[13px] transition-colors duration-[140ms] hover:bg-[color-mix(in_srgb,currentColor_10%,transparent)] disabled:cursor-not-allowed', FOCUS)}>
                     {busy ? <Loader2 size={14} className="animate-spin" /> : icon}
-                    <span className="font-bold whitespace-nowrap">{label}</span>
-                    <span className="hidden xl:inline text-[12px] font-semibold text-app-text-muted max-w-[120px] truncate">{detail}</span>
+                    <span className={cn('font-bold whitespace-nowrap', on && 'hidden min-[1500px]:inline')}>{label}</span>
+                    <span className="hidden min-[1700px]:inline text-[12px] font-semibold text-app-text-muted max-w-[120px] truncate">{detail}</span>
                 </button>
             </WhyDisabled>
             <button onClick={onMenu} aria-label="Choose source" aria-expanded={menuOpen} title="Choose source"
-                className={cn('w-8 flex items-center justify-center border-l border-current/30 rounded-r-md transition-colors duration-[140ms] hover:bg-[color-mix(in_srgb,currentColor_8%,transparent)]', FOCUS,
-                    menuOpen && 'bg-app-surface-2')}>
+                className={cn('w-9 pr-1 flex items-center justify-center text-app-text-muted transition-colors duration-[140ms] hover:bg-[color-mix(in_srgb,currentColor_10%,transparent)] hover:text-app-text', FOCUS,
+                    menuOpen && 'text-app-text')}>
                 <ChevronDown size={14} className={cn('transition-transform duration-[var(--dur)]', menuOpen && 'rotate-180')} />
             </button>
         </div>

@@ -15,7 +15,7 @@ import { useDroneStore } from '@/store/drone'
 import { getSocket } from '@/lib/socket'
 import { cn } from '@/lib/utils'
 import Image from 'next/image'
-import { Navigation, Map, Sparkles, Wrench, Boxes, Package, Settings, AlertTriangle, Building2 } from 'lucide-react'
+import { Navigation, Map, Sparkles, Wrench, Boxes, Settings, AlertTriangle, Building2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useSwarmStore } from '@/store/swarm'
 import { FleetAside } from '@/components/swarm/FleetAside'
@@ -41,9 +41,11 @@ const NAV = [
 ]
 // Staff only. Fleet is the swarm view (the old Fly page) until the fleet
 // switcher moves into Fly.
+// Deliveries is hidden for now (owner, 2026-12-13): it becomes a custom
+// build for specific customers and returns after the redesign. The page and
+// its route stay in the code.
 const NAV_STAFF = [
     { href: '/fly',        label: 'Fleet',   icon: Boxes },
-    { href: '/deliveries', label: 'Deliver', icon: Package },
 ]
 
 // Pages a customer-only account never opens (docs/ACCESS_MODEL.md section

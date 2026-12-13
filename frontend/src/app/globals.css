@@ -624,3 +624,37 @@ html[data-fontsize='xlarge'] .text-\[13px\] { font-size: 17px !important; }
 }
 :where(button, [role='button'], [role='tab'], [role='switch'], [role='menuitem'], [role='option'], summary, label[for], select):not(:disabled):not([aria-disabled='true']) { cursor: pointer; }
 :where(button, [role='button']):not(:disabled):not([aria-disabled='true']):active { transform: scale(0.98); transition-duration: 90ms; }
+
+/* Redesign 2026-12 (docs/REDESIGN_PROPOSAL.md): bar controls share one
+   shape, a pill with a tonal fill and no border. Tone and state come from
+   data attributes, so every bar reads the same. */
+.hy-pill {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem;
+  height: 2.25rem; padding: 0 0.9rem; border: 0; border-radius: 999px;
+  background: hsl(var(--app-surface-2)); color: hsl(var(--app-text));
+  font-size: 13px; font-weight: 700; white-space: nowrap; outline: none;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+.hy-pill:hover:not(:disabled) { background: color-mix(in srgb, hsl(var(--app-text)) 9%, hsl(var(--app-surface-2))); }
+.hy-pill:active:not(:disabled) { transform: scale(0.97); }
+.hy-pill:focus-visible { box-shadow: 0 0 0 2px hsl(var(--app-surface)), 0 0 0 4px var(--app-accent); }
+.hy-pill:disabled { color: hsl(var(--app-text-subtle)); cursor: not-allowed;
+  background: color-mix(in srgb, hsl(var(--app-surface-2)) 55%, transparent); }
+.hy-pill[data-size='lg'] { height: 2.5rem; padding: 0 1.1rem; font-size: 14px; }
+.hy-pill[data-tone='go']:not(:disabled) { color: var(--app-ok); }
+.hy-pill[data-tone='warn']:not(:disabled) { color: var(--app-warn); }
+.hy-pill[data-tone='danger']:not(:disabled) { color: var(--app-danger); }
+.hy-pill[data-tone='go']:hover:not(:disabled) { background: var(--app-ok-soft); }
+.hy-pill[data-tone='warn']:hover:not(:disabled) { background: var(--app-warn-soft); }
+.hy-pill[data-tone='kill']:not(:disabled) { background: var(--app-danger); color: hsl(var(--app-bg)); font-weight: 800; }
+.hy-pill[data-tone='kill']:hover:not(:disabled) { background: var(--app-danger); filter: brightness(1.1); }
+.hy-pill[data-tone='kill']:disabled { color: color-mix(in srgb, var(--app-danger) 70%, hsl(var(--app-text-subtle))); }
+.hy-pill[data-on='true'] { background: var(--app-accent-soft); color: var(--app-selected-ink); }
+@media (prefers-reduced-motion: reduce) { .hy-pill { transition: none; } .hy-pill:active:not(:disabled) { transform: none; } }
+
+/* A group of pills that reads as one control (take-off + altitude, link + menu). */
+.hy-pill-group { display: inline-flex; align-items: stretch; height: 2.25rem; border-radius: 999px; overflow: hidden;
+  background: hsl(var(--app-surface-2)); }
+.hy-pill-group[data-size='lg'] { height: 2.5rem; }
+.hy-pill-group > * + * { box-shadow: -1px 0 0 hsl(var(--app-border)); }

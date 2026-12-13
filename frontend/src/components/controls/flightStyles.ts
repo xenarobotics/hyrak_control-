@@ -24,4 +24,4 @@ export const DISABLED =
 /** A control drawn over video or a map: the theme's frosted overlay (paper in
  *  light, night in dark) with matching ink. */
 export const OVERLAY_BTN =
-    'inline-flex items-center justify-center gap-1.5 min-h-8 min-w-8 px-2.5 rounded-md border border-overlay-border bg-overlay-scrim text-overlay-text backdrop-blur-[6px] text-[12px] font-bold hover:bg-[color-mix(in_srgb,var(--overlay-text)_10%,var(--overlay-scrim))] transition-colors duration-[140ms] active:scale-[.98]'
+    'inline-flex items-center justify-center gap-1.5 min-h-8 min-w-8 px-3 rounded-full bg-overlay-scrim text-overlay-text text-[12px] font-bold hover:bg-[color-mix(in_srgb,var(--overlay-text)_10%,var(--overlay-scrim))] transition-colors duration-[140ms] active:scale-[.98]'

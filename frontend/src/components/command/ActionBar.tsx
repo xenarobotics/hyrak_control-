@@ -15,18 +15,11 @@ import { useDroneStore, type ActionResult } from '@/store/drone'
 import type { AvoidanceStatus } from '@/lib/avoidance'
 import { actingFloorM } from './avoidFloor'
 import { AttachmentStrip } from '@/components/attachments/AttachmentStrip'
-import { FOCUS, DISABLED } from '@/components/controls/flightStyles'
+import { FOCUS } from '@/components/controls/flightStyles'
 import { WhyDisabled } from '@/components/controls/WhyDisabled'
 import { cn } from '@/lib/utils'
 
 type Tone = 'default' | 'go' | 'warn' | 'danger'
-const TONES: Record<Tone, string> = {
-    default: 'border-app-border-strong text-app-text hover:bg-app-surface-2',
-    go:      'border-app-ok text-app-ok hover:bg-app-ok-soft',
-    warn:    'border-app-warn text-app-warn hover:bg-app-warn-soft',
-    danger:  'border-app-danger text-app-danger hover:bg-app-danger-soft',
-}
-
 function BarButton({ icon, label, onClick, tone = 'default', active, pending, disabled, title, why }: {
     icon: React.ReactNode; label: string; onClick: () => void
     tone?: Tone; active?: boolean; pending?: boolean; disabled?: boolean; title?: string
@@ -36,13 +29,8 @@ function BarButton({ icon, label, onClick, tone = 'default', active, pending, di
     return (
         <WhyDisabled reason={disabled ? (why ?? 'Not available right now') : null} className="inline-block shrink-0">
             <button onClick={onClick} disabled={disabled} title={disabled ? undefined : (title ?? label)}
-                aria-pressed={active || undefined}
-                className={cn(
-                    'h-10 px-3.5 rounded-md border inline-flex items-center justify-center gap-2 text-[14px] font-bold whitespace-nowrap',
-                    'transition-[color,background-color,border-color,transform] duration-[140ms] active:scale-[.98]',
-                    active ? 'border-app-accent bg-app-accent-soft text-app-selected-ink' : TONES[tone],
-                    FOCUS, DISABLED,
-                )}>
+                aria-pressed={active || undefined} data-size="lg" data-on={active || undefined}
+                data-tone={tone === 'default' ? undefined : tone} className="hy-pill">
                 {pending ? <Loader2 size={16} className="animate-spin" /> : icon}
                 {label}
             </button>
@@ -113,19 +101,18 @@ export function ActionBar({ avoid }: { avoid?: AvoidanceStatus | null }) {
                 why={!linked ? NO_LINK : 'Land before disarming'} />
 
             {/* Take off, with its altitude stepper attached */}
-            <div className={cn('h-10 inline-flex items-stretch rounded-md border shrink-0 overflow-hidden',
-                !linked || inAir ? 'border-app-border' : 'border-app-ok')}>
+            <div className="hy-pill-group shrink-0" data-size="lg">
                 <WhyDisabled reason={!linked ? NO_LINK : inAir ? 'Already flying' : null} className="inline-flex">
                     <button onClick={() => sendAction('takeoff', { altitude: takeoffAlt })} disabled={!linked || inAir}
                         title={!linked || inAir ? undefined : `Take off to ${takeoffAlt} m` + (indoor ? ' (indoor: capped at 2 m)' : '')
                             + (belowFloor ? `, below the avoidance floor (${floor} m): avoidance cannot steer there` : '')}
-                        className={cn('h-full px-3.5 inline-flex items-center gap-2 text-[14px] font-bold whitespace-nowrap text-app-ok hover:bg-app-ok-soft transition-colors duration-[140ms]',
-                            'disabled:bg-app-surface-2 disabled:text-app-text-subtle disabled:hover:bg-app-surface-2', FOCUS)}>
+                        className={cn('h-full pl-4 pr-3.5 inline-flex items-center gap-2 text-[14px] font-bold whitespace-nowrap text-app-ok hover:bg-app-ok-soft transition-colors duration-[140ms]',
+                            'disabled:text-app-text-subtle disabled:hover:bg-transparent disabled:cursor-not-allowed', FOCUS)}>
                         {pend('takeoff') ? <Loader2 size={16} className="animate-spin" /> : <Rocket size={16} />}
                         Take off
                     </button>
                 </WhyDisabled>
-                <div className="flex items-center border-l border-app-border bg-app-surface">
+                <div className="flex items-center pr-1">
                     <button onClick={() => setAlt(a => Math.max(indoor ? 1 : 2, a - (indoor ? 0.5 : 1)))}
                         className={cn('h-full w-8 flex items-center justify-center text-app-text-muted hover:text-app-text hover:bg-app-surface-2 transition-colors duration-[140ms]', FOCUS)}
                         aria-label="Lower takeoff altitude" title="Lower takeoff altitude"><Minus size={14} /></button>

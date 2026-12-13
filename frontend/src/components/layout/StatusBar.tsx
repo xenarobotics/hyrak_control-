@@ -86,11 +86,11 @@ export function BarStat({ icon, children, tone = 'muted', title, strong, label }
 }) {
     return (
         <span title={title}
-            className={cn('inline-flex shrink-0 items-center gap-1.5 h-8 whitespace-nowrap text-[13px] font-semibold tabular-nums',
-                strong ? 'px-2.5 rounded-md border' : 'px-1.5',
-                strong && tone === 'danger' && 'border-app-danger bg-app-danger-soft',
-                strong && tone === 'warn' && 'border-app-warn bg-app-warn-soft',
-                strong && tone === 'accent' && 'border-app-accent bg-app-accent-soft',
+            className={cn('inline-flex shrink-0 items-center gap-1.5 h-9 whitespace-nowrap text-[14px] font-bold tabular-nums',
+                strong ? 'px-3 rounded-full' : 'px-2',
+                strong && tone === 'danger' && 'bg-app-danger-soft',
+                strong && tone === 'warn' && 'bg-app-warn-soft',
+                strong && tone === 'accent' && 'bg-app-accent-soft',
                 TONE_TEXT[tone])}>
             {icon}
             {label && <span data-bar-label className="hidden font-normal text-app-text-muted">{label}</span>}
@@ -111,19 +111,8 @@ function ActionButton({ onClick, disabled, why, title, active, pending, icon, la
         <span title={disabled ? (why ?? undefined) : undefined} className={cn('shrink-0', disabled && 'cursor-not-allowed')}>
             <button type="button" onClick={onClick} disabled={disabled}
                 title={disabled ? undefined : title} aria-label={ariaLabel ?? label} aria-pressed={active || undefined}
-                className={cn(
-                    'inline-flex items-center justify-center gap-1.5 h-9 rounded-md border text-[13px] font-bold whitespace-nowrap',
-                    'transition-[color,background-color,border-color,transform] duration-[140ms] ease-[var(--ease-out)] active:scale-[.98]',
-                    'outline-none focus-visible:ring-2 focus-visible:ring-app-accent focus-visible:ring-offset-2 focus-visible:ring-offset-app-surface',
-                    compact ? 'px-2' : 'px-3',
-                    disabled
-                        ? 'border-app-border bg-app-surface-2 text-app-text-subtle'
-                        : active
-                            ? 'border-app-accent bg-app-accent-soft text-app-selected-ink'
-                            : tone === 'move'
-                                ? 'border-app-warn text-app-warn hover:bg-app-warn-soft'
-                                : 'border-app-border-strong text-app-text hover:bg-app-surface-2',
-                )}>
+                data-tone={tone === 'move' ? 'warn' : undefined} data-on={active || undefined}
+                className={cn('hy-pill', compact && '!px-2.5')}>
                 {pending ? <Loader2 size={15} className="animate-spin" /> : <span className={cn(compact && 'hidden sm:inline-flex')}>{icon}</span>}
                 {label}
             </button>
@@ -345,20 +334,20 @@ export function StatusBar({ details = true }: { details?: boolean }) {
             )}
             {has && details && (
                 <>
-                    <BarStat tone="muted" label="GPS" title={`GPS: ${gpsFixLabel(fix)}, ${sats} satellites`}
-                        icon={<Satellite size={15} style={{ color: gpsFixColor(fix, 'app') }} />}>
-                        <span style={{ color: gpsFixColor(fix, 'app') }}>{gpsFixLabel(fix) === 'NO FIX' ? 'No fix' : gpsFixLabel(fix)}</span><span>{sats}</span>
-                    </BarStat>
-                    <BarStat tone="muted" label="Battery" title={`Battery ${bat.toFixed(0)}%, ${telemetry?.battery.voltage_v.toFixed(1)} V`}
-                        icon={<Battery size={15} style={{ color: batteryTextColor(bat, 'app') }} />}>
-                        <span className="font-bold" style={{ color: batteryTextColor(bat, 'app') }}>{bat.toFixed(0)}%</span>
-                    </BarStat>
                     <BarStat tone={altMismatch ? 'danger' : 'text'} label="Altitude"
                         title={commandedAlt != null
                             ? `Asked for ${commandedAlt.toFixed(1)} m, drone reports ${alt.toFixed(1)} m`
                             : 'Altitude above takeoff'}
                         icon={<Navigation size={15} />}>
                         {alt.toFixed(1)} m{commandedAlt != null && <span className="text-app-text-muted font-normal">of {commandedAlt.toFixed(0)}</span>}
+                    </BarStat>
+                    <BarStat tone="muted" label="Battery" title={`Battery ${bat.toFixed(0)}%, ${telemetry?.battery.voltage_v.toFixed(1)} V`}
+                        icon={<Battery size={15} style={{ color: batteryTextColor(bat, 'app') }} />}>
+                        <span className="font-bold" style={{ color: batteryTextColor(bat, 'app') }}>{bat.toFixed(0)}%</span>
+                    </BarStat>
+                    <BarStat tone="muted" label="GPS" title={`GPS: ${gpsFixLabel(fix)}, ${sats} satellites`}
+                        icon={<Satellite size={15} style={{ color: gpsFixColor(fix, 'app') }} />}>
+                        <span style={{ color: gpsFixColor(fix, 'app') }}>{gpsFixLabel(fix) === 'NO FIX' ? 'No fix' : gpsFixLabel(fix)}</span><span>{sats}</span>
                     </BarStat>
                 </>
             )}
@@ -396,7 +385,6 @@ export function StatusBar({ details = true }: { details?: boolean }) {
     // placeholder cannot show you that the mode you picked was refused.
     const modeSelect = (
         <span className="inline-flex shrink-0 items-center gap-1.5" title={droneLinked ? 'Change flight mode' : NO_LINK_REASON}>
-            <span className="text-[13px] font-semibold text-app-text-muted">Mode</span>
             <SimpleSelect
                 disabled={!droneLinked || modePending}
                 value={modeOptionFor(flightMode)}
@@ -404,8 +392,8 @@ export function StatusBar({ details = true }: { details?: boolean }) {
                 ariaLabel="Change flight mode"
                 placeholder={modePending ? 'Switching' : droneLinked ? modeLabel(flightMode) : 'None'}
                 options={FLIGHT_MODES.map(m => ({ value: m.value, label: m.label }))}
-                className={cn('data-[size=default]:h-9 max-w-[160px] text-[13px] font-semibold',
-                    droneLinked ? 'bg-app-surface-2 text-app-selected-ink hover:border-app-accent' : '')}
+                className={cn('data-[size=default]:h-9 max-w-[160px] rounded-full border-0 bg-app-surface-2 px-3.5 text-[13px] font-bold',
+                    droneLinked && 'text-app-selected-ink')}
             />
         </span>
     )
@@ -417,9 +405,9 @@ export function StatusBar({ details = true }: { details?: boolean }) {
     const altTool = droneLinked && inAir && (
         <fieldset disabled={viewOnly} className="contents">
             <span className="inline-flex shrink-0 items-center gap-1">
-                <span className={cn('inline-flex items-center h-9 w-[76px] pr-2 rounded-md border bg-app-surface-2',
+                <span className={cn('inline-flex items-center h-9 w-[76px] pr-3 rounded-full border bg-app-surface-2',
                     'focus-within:ring-2 focus-within:ring-app-accent focus-within:ring-offset-2 focus-within:ring-offset-app-surface',
-                    altitudeLocked ? 'border-app-border' : 'border-app-border-strong')}>
+                    'border-transparent')}>
                     <input
                         type="number" min={1} max={120} step={1}
                         placeholder="Alt"
@@ -441,13 +429,10 @@ export function StatusBar({ details = true }: { details?: boolean }) {
                     className={cn(altBtnOff && 'cursor-not-allowed')}>
                     <button type="button" onClick={handleAltAction} disabled={altBtnOff}
                         title="Move to this altitude while flying"
-                        className={cn('inline-flex items-center gap-1.5 h-9 px-3 rounded-md border text-[13px] font-bold whitespace-nowrap transition-colors duration-[140ms] active:scale-[.98]',
-                            'outline-none focus-visible:ring-2 focus-visible:ring-app-accent focus-visible:ring-offset-2 focus-visible:ring-offset-app-surface',
-                            'disabled:border-app-border disabled:bg-app-surface-2 disabled:text-app-text-subtle',
-                            altError ? 'border-app-danger text-app-danger'
-                                : 'border-app-border-strong text-app-text hover:bg-app-surface-2')}>
+                        aria-label="Set altitude" data-tone={altError ? 'danger' : undefined} className="hy-pill">
                         <MoveVertical size={15} />
-                        {altError ?? (altSent != null ? `Sent ${altSent} m` : 'Set altitude')}
+                        <span className={cn(!altError && altSent == null && 'hidden min-[1700px]:inline')}>
+                            {altError ?? (altSent != null ? `Sent ${altSent} m` : 'Set altitude')}</span>
                     </button>
                 </span>
             </span>
@@ -464,7 +449,7 @@ export function StatusBar({ details = true }: { details?: boolean }) {
                 active={modeUpper === 'HOLD'} pending={pend('hold', 'pause_mission')}
                 onClick={() => sendAction(inMission ? 'pause_mission' : 'hold')}
                 title={inMission ? 'Pause the mission and hover' : 'Hover in place'} />
-            <ActionButton compact={!wide} label="RTL" ariaLabel="Return to launch"
+            <ActionButton compact={!wide} label="Return" ariaLabel="Return to launch"
                 icon={<Home size={15} />}
                 disabled={!droneLinked || !flagInAir} why={!droneLinked ? NO_LINK_REASON : 'Only while flying'}
                 active={modeUpper.includes('RETURN') || modeUpper === 'RTL'} pending={pend('return', 'goto_custom_rtl', 'rtl_home')}
@@ -493,13 +478,7 @@ export function StatusBar({ details = true }: { details?: boolean }) {
                     <button type="button" onClick={handleKillClick} disabled={!droneLinked}
                         aria-label="Kill motors"
                         title="Kill motors: cuts them at once. Emergencies only. Press twice."
-                        className={cn('inline-flex items-center justify-center gap-1.5 h-10 rounded-md border-2 text-[14px] font-extrabold whitespace-nowrap',
-                            wide ? 'px-4' : 'px-2.5',
-                            'transition-[color,background-color,border-color,transform] duration-[140ms] ease-[var(--ease-out)] active:scale-[.98]',
-                            'outline-none focus-visible:ring-2 focus-visible:ring-app-danger focus-visible:ring-offset-2 focus-visible:ring-offset-app-surface',
-                            'border-app-danger bg-app-danger text-[hsl(var(--app-bg))] hover:brightness-110',
-                            // At rest with no drone: a quiet solid outline, no tint.
-                            'disabled:bg-transparent disabled:text-app-danger disabled:border-[color-mix(in_srgb,var(--app-danger)_40%,transparent)] disabled:hover:brightness-100')}>
+                        data-tone="kill" data-size="lg" className={cn('hy-pill', !wide && '!px-3')}>
                         <OctagonX size={16} />
                         Kill
                     </button>
@@ -518,15 +497,17 @@ export function StatusBar({ details = true }: { details?: boolean }) {
 
     return (
         <div ref={barRef} role="region" aria-label="Drone status and quick controls" data-status-bar
-            className="relative z-[2000] flex h-12 shrink-0 items-center gap-2 px-2 sm:px-3 min-w-0 border-b border-app-border bg-app-surface">
+            className="relative z-[2000] flex h-14 shrink-0 items-center gap-2 px-2 sm:px-3 min-w-0 border-b border-app-border bg-app-surface">
             {wide && <BarLinks />}
             {wide ? (
-                <div className="flex flex-1 min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] h-full">
-                    {statusItems}
-                    <span className="flex-1 min-w-2" />
-                    {altTool && <>{altTool}<Divider /></>}
+                <>
+                    {/* Readings give way first; mode and altitude always stay in view. */}
+                    <div className="flex flex-1 min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] h-full">
+                        {statusItems}
+                    </div>
+                    {altTool}
                     {modeSelect}
-                </div>
+                </>
             ) : (
                 <button type="button" onClick={() => setSheetOpen(o => !o)} aria-expanded={sheetShown}
                     aria-label={`Drone status: ${summary.text}. ${sheetShown ? 'Hide' : 'Show'} details`}
