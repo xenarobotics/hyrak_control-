@@ -87,7 +87,7 @@ function ClassRows({ list }: { list: Sighting[] }) {
 const BOX: React.CSSProperties = {
     background: 'var(--overlay-scrim)', border: '1px solid var(--overlay-border)', borderRadius: 10,
     color: 'var(--overlay-text)', fontSize: 13, boxShadow: 'var(--app-shadow)',
-    backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)',
+
 }
 
 const SMALL_BTN: React.CSSProperties = {

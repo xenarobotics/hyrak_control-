@@ -89,7 +89,7 @@ export function PictureFitMenu({ placement = 'below', className }: {
             {open && (
                 <div ref={listRef} id={listId} role="menu" aria-label="Picture" onKeyDown={onListKey}
                     style={maxH ? { maxHeight: maxH } : undefined}
-                    className={cn('absolute right-0 z-[1700] w-56 sm:w-64 p-1 overflow-y-auto overscroll-contain rounded-[10px] border border-overlay-border bg-overlay-scrim backdrop-blur-[10px] shadow-[var(--app-shadow)]',
+                    className={cn('absolute right-0 z-[1700] w-56 sm:w-64 p-1 overflow-y-auto overscroll-contain rounded-[10px] border border-overlay-border bg-overlay-scrim shadow-[var(--app-shadow)]',
                         'animate-in fade-in-0 duration-150 motion-reduce:animate-none',
                         placement === 'below' ? 'top-[calc(100%+6px)]' : 'bottom-[calc(100%+6px)]')}>
                     <p className="px-2 pt-1.5 pb-1 text-[12px] font-bold text-overlay-muted">Picture</p>

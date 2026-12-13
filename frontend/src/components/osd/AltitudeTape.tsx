@@ -27,7 +27,7 @@ export function AltitudeTape({ height = 200 }: Props) {
         <div style={{
             position: 'relative', width: w, height,
             background: 'rgba(0,0,0,0.45)',
-            backdropFilter: 'blur(4px)',
+
             borderRadius: 8,
             border: '1px solid rgba(255,255,255,0.12)',
         }}>

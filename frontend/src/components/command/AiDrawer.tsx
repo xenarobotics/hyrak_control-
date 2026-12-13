@@ -61,7 +61,7 @@ export function AiDrawer({ open, onOpen, onClose, mode, onToggle }: {
     return (
         <div ref={ref} className="absolute left-0 top-0 bottom-0 z-[1700] flex pointer-events-none">
             {open && (
-                <div className="pointer-events-auto h-full w-[248px] flex flex-col border-r border-overlay-border bg-overlay-scrim backdrop-blur-[10px] animate-in fade-in-0 slide-in-from-left-2 duration-[220ms] ease-[var(--ease-out)]">
+                <div className="pointer-events-auto h-full w-[248px] flex flex-col border-r border-overlay-border bg-overlay-scrim animate-in fade-in-0 slide-in-from-left-2 duration-[220ms] ease-[var(--ease-out)]">
                     <div className="flex items-center justify-between px-3 h-11 shrink-0 border-b border-overlay-border">
                         <span className="text-[14px] font-bold text-overlay-text">AI models</span>
                         <button onClick={onClose} aria-label="Close AI drawer" title="Close"

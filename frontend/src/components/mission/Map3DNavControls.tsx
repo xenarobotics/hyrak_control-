@@ -118,7 +118,7 @@ export function Map3DNavControls({ Cesium, viewer, onUse, style }: {
     </button>
   )
 
-  const panel = 'rounded-[10px] overflow-hidden border border-overlay-border bg-overlay-scrim backdrop-blur-[6px] shadow-[var(--app-shadow)]'
+  const panel = 'rounded-[10px] overflow-hidden border border-overlay-border bg-overlay-scrim shadow-[var(--app-shadow)]'
 
   return (
     <div className="absolute z-[5] flex flex-col items-center gap-2 select-none" style={style}

@@ -245,7 +245,7 @@ export default function FlyPage() {
 
                 {/* Video / map switch - swarm mode only */}
                 {swarm && (
-                    <div className="absolute top-2 left-2 z-[1100] flex gap-0.5 p-0.5 rounded-md border border-overlay-border bg-overlay-scrim backdrop-blur-[6px]">
+                    <div className="absolute top-2 left-2 z-[1100] flex gap-0.5 p-0.5 rounded-md border border-overlay-border bg-overlay-scrim">
                         {([['video', Video, 'Video'], ['map', MapIcon, 'Map']] as const).map(([key, Icon, label]) => (
                             <button
                                 key={key}

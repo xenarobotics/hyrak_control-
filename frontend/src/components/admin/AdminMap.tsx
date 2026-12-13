@@ -188,12 +188,12 @@ export default function AdminMap({
             </MapContainer>
             <button
                 onClick={() => setFitKey(k => k + 1)}
-                className="absolute bottom-3 right-3 z-[1000] h-8 px-3 rounded-md border border-overlay-border bg-overlay-scrim text-[13px] font-semibold text-overlay-text backdrop-blur-sm transition-colors duration-[120ms] hover:border-[var(--overlay-accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--overlay-accent)]"
+                className="absolute bottom-3 right-3 z-[1000] h-8 px-3 rounded-md border border-overlay-border bg-overlay-scrim text-[13px] font-semibold text-overlay-text transition-colors duration-[120ms] hover:border-[var(--overlay-accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--overlay-accent)]"
             >
                 Recenter
             </button>
             {drones.length === 0 && liveCount > 0 && (
-                <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[1000] px-3 py-1.5 rounded-full border border-overlay-border bg-overlay-scrim text-[13px] text-overlay-muted backdrop-blur-sm">
+                <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[1000] px-3 py-1.5 rounded-full border border-overlay-border bg-overlay-scrim text-[13px] text-overlay-muted">
                     Connected drones have no position yet
                 </div>
             )}

@@ -143,7 +143,7 @@ export function OSDConfigPanel({ config, onUpdate, onPreset }: Props) {
 
             {open && (
                 <div className="absolute top-full right-0 mt-1 w-[232px] rounded-[10px] overflow-hidden z-[100] border border-overlay-border text-overlay-text animate-in fade-in-0 slide-in-from-top-1 duration-[180ms]"
-                    style={{ background: 'var(--overlay-scrim)', backdropFilter: 'blur(10px)' }}>
+                    style={{ background: 'var(--overlay-scrim)' }}>
                     {/* Header */}
                     <div className="flex items-center justify-between px-3 py-1.5 border-b border-overlay-border">
                         <span className="text-[13px] font-bold">Overlay widgets</span>

@@ -29,7 +29,7 @@ export function HeadingTape({ width = 300 }: Props) {
             <div style={{
                 position: 'absolute', inset: 0,
                 background: 'rgba(0,0,0,0.45)',
-                backdropFilter: 'blur(4px)',
+
                 borderRadius: 8,
                 border: '1px solid rgba(255,255,255,0.12)',
             }} />

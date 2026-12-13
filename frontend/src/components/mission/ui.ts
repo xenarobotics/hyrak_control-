@@ -21,7 +21,7 @@ export const FOCUS_OVERLAY =
 /** Floating panel on the map: the overlay surface (frosted paper in light,
  *  frosted night in dark), so a map has one kind of chrome. */
 export const PANEL =
-  'rounded-[10px] border border-overlay-border bg-overlay-scrim text-app-text shadow-[var(--app-shadow)] backdrop-blur-md'
+  'rounded-[10px] border border-overlay-border bg-overlay-scrim text-app-text shadow-[var(--app-shadow)]'
 
 /** Docked glass panel over the map (Mission plan and waypoint settings):
  *  the app surface at 80% with a strong blur, so the map shows through
@@ -29,7 +29,7 @@ export const PANEL =
  *  near-opaque. */
 export const GLASS =
   'border border-app-border bg-[hsl(var(--app-surface)/0.8)] text-app-text shadow-[var(--app-shadow)] ' +
-  'backdrop-blur-xl backdrop-saturate-150 [.midnight_&]:bg-[hsl(var(--app-surface)/0.97)]'
+  ' backdrop-saturate-150 [.midnight_&]:bg-[hsl(var(--app-surface)/0.97)]'
 
 /** Popover / menu that follows the theme. */
 export const POPOVER =
@@ -44,7 +44,7 @@ export const BACKDROP = 'bg-[rgb(10_14_20/0.55)]'
 
 /** Chip or card drawn directly on map tiles (follows the theme). */
 export const OVERLAY =
-  'border border-overlay-border bg-overlay-scrim text-overlay-text backdrop-blur-[6px]'
+  'border border-overlay-border bg-overlay-scrim text-overlay-text'
 
 /** Hover for a control on an overlay surface. */
 export const OVERLAY_HOVER = 'hover:bg-overlay-text/10 hover:text-overlay-text'

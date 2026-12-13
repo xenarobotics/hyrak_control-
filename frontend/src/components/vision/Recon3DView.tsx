@@ -290,12 +290,12 @@ export function Recon3DView() {
         display: 'inline-flex', alignItems: 'center', gap: 6,
         minHeight: 26, padding: '2px 10px', borderRadius: 999,
         background: OVERLAY.scrim, border: `1px solid ${OVERLAY.border}`,
-        color: OVERLAY.muted, backdropFilter: 'blur(6px)',
+        color: OVERLAY.muted,
     }
     const ovBtn = (on: boolean): React.CSSProperties => ({
         display: 'flex', alignItems: 'center', gap: 6, minHeight: 32, padding: '0 10px',
         borderRadius: 6, fontSize: 13, fontWeight: 600,
-        background: OVERLAY.scrim, backdropFilter: 'blur(6px)',
+        background: OVERLAY.scrim,
         border: `1px solid ${on ? OVERLAY.ok : OVERLAY.border}`,
         color: on ? OVERLAY.ok : OVERLAY.text, cursor: 'pointer',
         transition: 'color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out)',

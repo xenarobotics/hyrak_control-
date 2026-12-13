@@ -37,7 +37,7 @@ function GP({
             display: 'inline-flex', alignItems: 'center', gap: 5,
             padding: '5px 10px', borderRadius: 6,
             background: 'var(--overlay-scrim)',
-            backdropFilter: 'blur(6px)',
+
             border: '1px solid var(--overlay-border)',
             fontSize: 13, fontWeight: 600, fontVariantNumeric: 'tabular-nums',
             color: 'var(--overlay-text)', whiteSpace: 'nowrap',
@@ -296,7 +296,7 @@ export function VideoOSD({ stats }: Props) {
                     position: 'absolute', top: '60%', left: '50%',
                     transform: 'translateX(-50%)',
                     background: 'color-mix(in srgb, var(--overlay-danger) 26%, var(--overlay-scrim))',
-                    backdropFilter: 'blur(8px)',
+
                     border: '1px solid var(--overlay-danger)',
                     borderRadius: 10, padding: '8px 20px',
                     color: 'var(--overlay-text)',
