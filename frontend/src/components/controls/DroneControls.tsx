@@ -105,7 +105,7 @@ export function DroneControls() {
     }
 
     const ACTION = cn(
-        'h-9 w-full text-[13px] font-bold gap-1.5 rounded-md text-app-text',
+        'h-9 w-full text-[13px] font-bold gap-1.5 rounded-full text-app-text',
         FOCUS, DISABLED,
     )
 
@@ -115,11 +115,11 @@ export function DroneControls() {
             {/* Swarm command target - ticked drones only */}
             {swarmEnabled && (
                 isGroup ? (
-                    <div className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-[12px] font-bold border border-app-accent bg-app-accent-soft text-app-selected-ink">
+                    <div className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-bold bg-app-accent-soft text-app-selected-ink">
                         Commanding {groupTargets.length} drone{groupTargets.length > 1 ? 's' : ''}
                     </div>
                 ) : (
-                    <div className="px-3 py-1.5 rounded-md text-[13px] text-center border border-app-border bg-app-surface-2 text-app-text-muted">
+                    <div className="px-3 py-1.5 rounded-[12px] text-[13px] text-center bg-app-surface-2 text-app-text-muted">
                         Tick drones in the Fleet panel to command them
                     </div>
                 )
@@ -138,7 +138,7 @@ export function DroneControls() {
                         Mode
                     </label>
                     {isGroup ? (
-                        <div className="h-9 flex items-center px-3 rounded-md border border-app-border bg-app-surface-2 text-[14px] font-bold text-app-accent">
+                        <div className="h-9 flex items-center px-3 rounded-full bg-app-surface-2 text-[14px] font-bold text-app-accent">
                             {groupTargets.length > 1 ? `Group ×${groupTargets.length}` : `Drone ${groupTargets[0]}`}
                         </div>
                     ) : (
@@ -150,7 +150,7 @@ export function DroneControls() {
                             >
                                 <SelectTrigger
                                     aria-label="Flight mode"
-                                    className={cn('data-[size=default]:h-9 w-full text-[14px] font-bold border-app-border-strong rounded-md disabled:opacity-100 data-[disabled]:opacity-100 disabled:border-app-border data-[disabled]:border-app-border disabled:bg-app-surface-2 data-[disabled]:bg-app-surface-2 disabled:text-app-text-subtle data-[disabled]:text-app-text-subtle', FOCUS)}
+                                    className={cn('data-[size=default]:h-9 w-full text-[14px] font-bold border-transparent bg-app-surface-2 rounded-full disabled:opacity-100 data-[disabled]:opacity-100 disabled:border-app-border data-[disabled]:border-app-border disabled:bg-app-surface-2 data-[disabled]:bg-app-surface-2 disabled:text-app-text-subtle data-[disabled]:text-app-text-subtle', FOCUS)}
                                 >
                                     <SelectValue placeholder={connected ? modeLabel(mode) : 'No link'}>
                                         {modePending ? 'Switching…' : connected ? modeLabel(mode) : 'No link'}
@@ -181,7 +181,7 @@ export function DroneControls() {
                     <label htmlFor="fly-takeoff-alt" className="block text-[13px] font-semibold text-app-text-muted mb-1">
                         Takeoff
                     </label>
-                    <div className="h-9 flex items-center gap-1 px-2 rounded-md border border-app-border-strong bg-app-surface-2 focus-within:ring-2 focus-within:ring-app-accent focus-within:ring-offset-2 focus-within:ring-offset-app-bg"
+                    <div className="h-9 flex items-center gap-1 px-2 rounded-full border border-transparent bg-app-surface-2 focus-within:ring-2 focus-within:ring-app-accent focus-within:ring-offset-2 focus-within:ring-offset-app-bg"
                         title="Takeoff altitude in metres"
                     >
                         <input

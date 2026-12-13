@@ -84,15 +84,16 @@ function Toggle({ value, onChange, label }: { value: boolean; onChange: () => vo
     return (
         <button type="button" role="switch" aria-checked={value} aria-label={label} onClick={onChange}
             className="hover:shadow-[0_0_0_3px_var(--app-accent-soft)]" style={{
-            width: 40, height: 24, borderRadius: 999, cursor: 'pointer', padding: 0, flexShrink: 0,
-            background: value ? 'var(--app-accent)' : 'hsl(var(--app-surface-2))',
-            border: `1px solid ${value ? 'var(--app-accent)' : 'hsl(var(--app-border-strong))'}`,
+            width: 44, height: 26, borderRadius: 999, cursor: 'pointer', padding: 0, flexShrink: 0,
+            background: value ? 'var(--app-accent)' : 'hsl(var(--app-raised))',
+            border: 0,
             position: 'relative', transition: 'background-color var(--dur) var(--ease-out), border-color var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out)',
         }}>
             <span style={{
-                position: 'absolute', top: 3, left: 3, width: 16, height: 16, borderRadius: '50%',
-                background: value ? 'var(--app-accent-ink)' : 'hsl(var(--app-text-muted))',
-                transform: value ? 'translateX(16px)' : 'none',
+                position: 'absolute', top: 3, left: 3, width: 20, height: 20, borderRadius: '50%',
+                background: value ? '#fff' : 'hsl(var(--app-text-muted))',
+                boxShadow: '0 1px 2px rgb(0 0 0 / 0.25)',
+                transform: value ? 'translateX(18px)' : 'none',
                 transition: 'transform var(--dur) var(--ease-out), background-color var(--dur) var(--ease-out)',
             }} />
         </button>

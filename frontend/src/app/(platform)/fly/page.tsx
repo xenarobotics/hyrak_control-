@@ -29,7 +29,7 @@ import { AttachmentStrip } from '@/components/attachments/AttachmentStrip'
 const FleetMap = dynamic(() => import('@/components/swarm/FleetMap'), {
     ssr: false,
     loading: () => (
-        <div className="w-full h-full flex items-center justify-center rounded-[10px] border border-app-border">
+        <div className="w-full h-full flex items-center justify-center rounded-[16px]">
             <p className="text-[13px] text-app-text-muted">Loading map…</p>
         </div>
     ),
@@ -40,7 +40,7 @@ function Panel({ title, children, className, action }: {
     title: string; children: React.ReactNode; className?: string; action?: React.ReactNode
 }) {
     return (
-        <section className={cn('rounded-[10px] border border-app-border bg-app-surface p-4 flex flex-col gap-3', className)}>
+        <section className={cn('rounded-[16px] bg-app-surface p-4 flex flex-col gap-3', className)}>
             <div className="flex items-center justify-between gap-2 min-h-6">
                 <h2 className="text-[16px] font-bold leading-tight text-app-text">{title}</h2>
                 {action}
@@ -126,7 +126,7 @@ function LinkCard({ mounted, swarm, isCustomer, open, onToggle, onHidePanel, car
     const fleet = Object.values(drones)
     const fleetUp = fleet.filter(d => d.connected).length
     return (
-        <section ref={cardRef} className="rounded-[10px] border border-app-border bg-app-surface p-4 flex flex-col gap-3">
+        <section ref={cardRef} className="rounded-[16px] bg-app-surface p-4 flex flex-col gap-3">
             <div className="flex items-center gap-2 min-h-6">
                 <Plug size={16} className="shrink-0 text-app-text-muted" />
                 <h2 className="text-[16px] font-bold leading-tight text-app-text">Link</h2>
