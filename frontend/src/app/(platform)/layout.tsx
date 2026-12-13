@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { useEmbed } from '@/lib/embed'
+import { applyUiZoom, getUiZoom } from '@/lib/uiPrefs'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -290,6 +291,9 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
     // Fly fills the window edge to edge; the other spaces keep a margin.
     // A host shell (the handheld) draws the navigation and status bar itself.
     const { embed } = useEmbed()
+    // The inline boot script knows nothing of the host's scale; apply it
+    // once the page knows it is embedded.
+    useEffect(() => { if (embed) applyUiZoom(getUiZoom()) }, [embed])
     const fullBleed = ['/command', '/mission'].some(p => pathname === p || pathname.startsWith(p + '/'))
 
     if (gate !== 'ok') {

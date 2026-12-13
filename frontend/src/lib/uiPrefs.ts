@@ -1,3 +1,4 @@
+import { hostScale } from '@/lib/embed'
 // Interface preferences that are not the colour theme: font family and UI
 // scale. Both are DOM-level (an attribute and a zoom style on <html>), so
 // they apply to every page without threading a context through the tree -
@@ -76,7 +77,9 @@ export function applyUiZoom(pct: number) {
     // CSS zoom on the root: standardised in 2024, supported by Chromium,
     // Firefox 126+ and Safari - and unlike a font-size hack it scales the
     // panels WITH the text, which is what "make everything bigger" means.
-    document.documentElement.style.zoom = pct === 100 ? '' : String(pct / 100)
+    // A host shell can ask for its own factor on top (see lib/embed).
+    const z = (pct / 100) * hostScale()
+    document.documentElement.style.zoom = z === 1 ? '' : String(z)
 }
 
 export function getUiTextSize(): UiTextSize {

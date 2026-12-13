@@ -14,8 +14,11 @@ import { useSyncExternalStore } from 'react'
 
 const KEY = 'hyrak-embed'
 
-export type EmbedInfo = { embed: boolean; device: string | null }
-const OFF: EmbedInfo = { embed: false, device: null }
+/** scale: the host asks the page to draw this many times larger, because
+ *  its window reports physical pixels (the handheld: 2560 wide at
+ *  devicePixelRatio 1, so scale=2 gives a 1280 dp layout). */
+export type EmbedInfo = { embed: boolean; device: string | null; scale: number }
+const OFF: EmbedInfo = { embed: false, device: null, scale: 1 }
 let cached: EmbedInfo | null = null
 
 // Embed mode removes the bar that holds Hold, Return, Land and Kill, so a
@@ -34,12 +37,13 @@ function read(): EmbedInfo {
         }
         const q = new URLSearchParams(window.location.search)
         if (q.get('embed') === '1') {
-            cached = { embed: true, device: q.get('device') }
+            const sc = Number(q.get('scale'))
+            cached = { embed: true, device: q.get('device'), scale: sc >= 1 && sc <= 3 ? sc : 1 }
             sessionStorage.setItem(KEY, JSON.stringify(cached))
             return cached
         }
         const saved = sessionStorage.getItem(KEY)
-        cached = saved ? (JSON.parse(saved) as EmbedInfo) : OFF
+        cached = saved ? { ...OFF, ...(JSON.parse(saved) as Partial<EmbedInfo>) } : OFF
     } catch {
         cached = OFF
     }
@@ -57,4 +61,9 @@ export function useEmbed(): EmbedInfo {
  *  settings there. Not a hook; safe to call inside effects. */
 export function isHandheld(): boolean {
     return typeof window !== 'undefined' && read().embed && read().device === 'handheld'
+}
+
+/** The host's scale factor, 1 outside embed mode. Not a hook. */
+export function hostScale(): number {
+    return typeof window === 'undefined' ? 1 : read().scale
 }
