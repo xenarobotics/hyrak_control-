@@ -23,13 +23,11 @@ export const FOCUS_OVERLAY =
 export const PANEL =
   'rounded-[10px] border border-overlay-border bg-overlay-scrim text-app-text shadow-[var(--app-shadow)]'
 
-/** Docked glass panel over the map (Mission plan and waypoint settings):
- *  the app surface at 80% with a strong blur, so the map shows through
- *  without hurting text contrast. Midnight (the high-glare theme) keeps it
- *  near-opaque. */
+/** Docked panel over the map (Mission plan and waypoint settings): the app
+ *  surface, opaque. There is no blur behind it any more, so any
+ *  transparency lets bright map labels show through the text. */
 export const GLASS =
-  'border border-app-border bg-[hsl(var(--app-surface)/0.8)] text-app-text shadow-[var(--app-shadow)] ' +
-  ' backdrop-saturate-150 [.midnight_&]:bg-[hsl(var(--app-surface)/0.97)]'
+  'bg-app-surface text-app-text shadow-[var(--app-shadow)]'
 
 /** Popover / menu that follows the theme. */
 export const POPOVER =

@@ -68,19 +68,19 @@
 }
 
 :root {
-  --app-bg: 210 29% 93.3%;
-  --app-surface: 210 40% 98.0%;
-  --app-surface-2: 210 33% 95.3%;
-  --app-raised: 210 50% 99.2%;
-  --app-border: 211 24% 82.9%;
+  --app-bg: 240 12% 95.5%;
+  --app-surface: 0 0% 100%;
+  --app-surface-2: 240 9% 93.5%;
+  --app-raised: 0 0% 100%;
+  --app-border: 240 7% 89%;
   --app-border-strong: 214 12% 53.7%;
-  --app-text: 213 33% 12.9%;
-  --app-text-muted: 210 16% 32.2%;
-  --app-text-subtle: 211 13% 42.2%;
-  --app-sidebar: 210 33% 96.5%;
-  --app-accent: #0B6F80;
+  --app-text: 240 9% 11%;
+  --app-text-muted: 240 4% 38%;
+  --app-text-subtle: 240 3% 46%;
+  --app-sidebar: 240 12% 97.5%;
+  --app-accent: #C8410B;
   --app-accent-ink: #FFFFFF;
-  --app-accent-soft: rgba(11, 111, 128, 0.10);
+  --app-accent-soft: rgba(200, 65, 11, 0.10);
   --app-ok: #1D7444;
   --app-ok-soft: color-mix(in srgb, #1D7444 12%, transparent);
   --app-warn: #8F5500;
@@ -94,13 +94,13 @@
   --overlay-text: #16202C;
   --overlay-muted: #45525F;
   --overlay-border: rgba(22, 32, 44, 0.14);
-  --overlay-accent: #0B6F80;
+  --overlay-accent: #C8410B;
   --overlay-ok: #1D7444;
   --overlay-warn: #8F5500;
   --overlay-danger: #B42323;
-  /* Selected text on accent-soft: #095866 is 6.7:1 on the light tint
+  /* Selected text on accent-soft: a deeper orange for contrast on the light tint
      (the accent itself is 4.3:1 there). */
-  --overlay-selected-ink: #095866;
+  --overlay-selected-ink: #A13408;
   --input: 214 12% 53.7%;
   --background: 0 0% 100%;
   --foreground: 240 10% 3.9%;
@@ -146,7 +146,7 @@
   --popover-foreground: var(--app-text);
   --border: var(--app-border);
   --muted-foreground: var(--app-text-muted);
-  --app-selected-ink: #095866;
+  --app-selected-ink: #A13408;
 }
 
 .dark {
@@ -299,7 +299,7 @@
   --app-magenta: #E08AF5;
   --app-magenta-soft: color-mix(in srgb, #E08AF5 12%, transparent);
   --app-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.28);
-  --overlay-scrim: rgba(15, 15, 17, 0.94);
+  --overlay-scrim: rgba(15, 15, 17, 0.97);
   --overlay-text: #F5F5F7;
   --overlay-muted: #A9ABB2;
   --overlay-border: rgba(245, 245, 247, 0.16);

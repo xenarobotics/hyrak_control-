@@ -364,6 +364,7 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
   useEffect(() => {
     if (!containerRef.current || viewerRef.current) return
     let destroyed = false
+    let lightHeartbeat: number | undefined
 
     // Cesium requires its CSS for proper canvas sizing
     if (!document.getElementById('cesium-widgets-css')) {
@@ -444,7 +445,9 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
         navigationHelpButton: false,
         baseLayer,
         // Handheld: no multisampling (see the light profile below).
-        ...(light ? { msaaSamples: 1 } : {}),
+        // Handheld: no multisampling, and draw only when something changes
+        // (an idle globe then costs almost nothing; see the light profile).
+        ...(light ? { msaaSamples: 1, requestRenderMode: true, maximumRenderTimeChange: Infinity } : {}),
       })
 
       // LIGHT PROFILE for the handheld (2026-12-13). A full-quality globe
@@ -459,6 +462,10 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
         viewer.scene.globe.maximumScreenSpaceError = 4
         viewer.scene.globe.tileCacheSize = 60
         if (viewer.scene.postProcessStages?.fxaa) viewer.scene.postProcessStages.fxaa.enabled = false
+        // Draw-on-change covers camera moves and Cesium's own entity
+        // updates. Anything else that changes the picture is caught by a
+        // slow heartbeat, so a missed update is at most half a second old.
+        lightHeartbeat = window.setInterval(() => { if (!viewer.isDestroyed()) viewer.scene.requestRender() }, 500)
       }
 
       // Cleaner globe look
@@ -924,6 +931,7 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
 
     return () => {
       destroyed = true
+      if (lightHeartbeat) window.clearInterval(lightHeartbeat)
       if (tileSettleTimer.current) clearTimeout(tileSettleTimer.current)
       if (inactivityTimerRef.current) clearTimeout(inactivityTimerRef.current)
       chaseCleanupRef.current?.()
