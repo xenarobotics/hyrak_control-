@@ -2,7 +2,6 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import Field, SecretStr
 from functools import lru_cache
 from pathlib import Path
-import torch
 
 ROOT_DIR = Path(__file__).parent.parent.parent
 
@@ -516,9 +515,15 @@ class Settings(BaseSettings):
         except Exception:
             return []
 
+    # torch is imported inside these properties, not at the top of the file:
+    # the edge profile (handheld ground unit, offline desktop) has no torch
+    # installed, and every start of the server imports this module.
     @property
     def device(self) -> str:
         if self.force_cpu:
+            return "cpu"
+        torch = _torch()
+        if torch is None:
             return "cpu"
         if torch.cuda.is_available():
             return "cuda"
@@ -528,11 +533,13 @@ class Settings(BaseSettings):
 
     @property
     def gpu_count(self) -> int:
-        return torch.cuda.device_count() if torch.cuda.is_available() else 0
+        torch = _torch()
+        return torch.cuda.device_count() if torch is not None and torch.cuda.is_available() else 0
 
     @property
     def gpu_info(self) -> list[dict]:
-        if not torch.cuda.is_available():
+        torch = _torch()
+        if torch is None or not torch.cuda.is_available():
             return []
         return [
             {
@@ -544,6 +551,23 @@ class Settings(BaseSettings):
             }
             for i in range(torch.cuda.device_count())
         ]
+
+
+def _torch():
+    """torch if it is installed, else None (the edge profile has none)."""
+    try:
+        import torch
+    except ImportError:
+        return None
+    return torch
+
+
+def is_edge() -> bool:
+    """True when the server runs the edge profile (HYRAK_PROFILE=edge): no AI
+    stack, for the handheld ground unit and the offline desktop. Read from the
+    environment each call so tests can set it."""
+    import os
+    return os.environ.get("HYRAK_PROFILE", "").strip().lower() == "edge"
 
 
 @lru_cache

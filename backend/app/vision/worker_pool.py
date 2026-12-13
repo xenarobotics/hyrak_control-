@@ -8,7 +8,6 @@ cache's idle grace so a switch back does not re-read the checkpoint.
 """
 import asyncio
 import logging
-import torch
 from typing import Dict, Optional, Callable
 from app.sessions.models import AnalysisMode
 from app.vision.base import BaseAnalyzer
@@ -48,6 +47,10 @@ class VisionWorkerPool:
         Called at startup - nothing to load eagerly.
         Just validates that imports work.
         """
+        from app.config import is_edge
+        if is_edge():
+            logger.info("Vision pool off - edge profile has no AI stack")
+            return
         try:
             from app.vision.modules.__registry__ import ANALYZER_REGISTRY
             logger.info(f"Vision pool ready - {len(ANALYZER_REGISTRY)} modules available (lazy)")
@@ -136,6 +139,13 @@ class VisionWorkerPool:
             await self._settle_load(session_id)
             return self._session_mode.get(session_id) == mode
 
+        from app.config import is_edge
+        if is_edge():
+            # No AI stack here (handheld, offline desktop). Say so plainly;
+            # the client shows it instead of waiting for a model.
+            self._last_error[session_id] = "AI runs in the cloud, not on this unit"
+            return False
+
         self._loading[session_id] = True
         self._last_error.pop(session_id, None)
         logger.info(f"Session {session_id[:8]}: loading {mode.value}...")
@@ -210,7 +220,10 @@ class VisionWorkerPool:
         # device sync, and it used to run on the loop BEFORE the cancelled
         # inference had finished (audit V10). Weights stay in the model
         # cache for its idle grace, so a switch back does not reload.
-        if torch.cuda.is_available():
+        # torch only exists where analyzers can run; the edge profile has none.
+        from app.config import _torch
+        torch = _torch()
+        if torch is not None and torch.cuda.is_available():
             await asyncio.to_thread(torch.cuda.empty_cache)
             logger.info(f"Session {session_id[:8]}: VRAM cleared - "
                        f"{torch.cuda.memory_allocated(0)/1e9:.2f}GB allocated")

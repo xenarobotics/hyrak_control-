@@ -84,16 +84,24 @@ def create_app() -> socketio.ASGIApp:
     fastapi_app.include_router(permits_router)
     from app.api.public import router as public_router
     fastapi_app.include_router(public_router)
-    from app.reconstruction.routes import router as recon_router
-    fastapi_app.include_router(recon_router)
-    from app.avoidance.routes import router as avoidance_router
-    fastapi_app.include_router(avoidance_router)
+    # The edge profile (HYRAK_PROFILE=edge: handheld ground unit, offline
+    # desktop) runs without the AI stack and without cloud-only services.
+    # It keeps sign-in, sessions, telemetry, missions, zones and the socket.
+    from app.config import is_edge
+    edge = is_edge()
+    if not edge:
+        from app.reconstruction.routes import router as recon_router
+        fastapi_app.include_router(recon_router)
+        # Avoidance is cloud-only for now (owner, 2026-12-13).
+        from app.avoidance.routes import router as avoidance_router
+        fastapi_app.include_router(avoidance_router)
     from app.webrtc.mesh_units import router as mesh_units_router
     fastapi_app.include_router(mesh_units_router)
     from app.latency_probe import router as latency_probe_router
     fastapi_app.include_router(latency_probe_router)
-    from app.models_custom.routes import router as models_router
-    fastapi_app.include_router(models_router)
+    if not edge:
+        from app.models_custom.routes import router as models_router
+        fastapi_app.include_router(models_router)
     from app.mapdetect.routes import router as map_sightings_router
     fastapi_app.include_router(map_sightings_router)
     from app.attachments.routes import router as attachments_router
@@ -168,17 +176,20 @@ def create_app() -> socketio.ASGIApp:
         from app.planner import profiles as route_profiles
         await feature_engine.reload()
         await route_profiles.ensure_builtins()
-        logger.info("Loading vision modules...")
-        await asyncio.to_thread(vision_pool.load)
-        logger.info("✅ Vision modules ready")
         from app.tasks import dispatcher
         dispatcher.start(session_manager)
         from app.fleet import service as fleet_service
         fleet_service.start_background()
-        from app.avoidance.core import loop as avoidance_loop
-        avoidance_loop.start(session_manager)
         from app import loop_stall
         loop_stall.start()
+        if edge:
+            logger.info("Edge profile: no AI, avoidance, cloud SITL or custom models")
+            return
+        logger.info("Loading vision modules...")
+        await asyncio.to_thread(vision_pool.load)
+        logger.info("✅ Vision modules ready")
+        from app.avoidance.core import loop as avoidance_loop
+        avoidance_loop.start(session_manager)
         # Cloud SITL: end what a previous run left behind (marker-matched
         # processes only), then watch for idle and crashed instances.
         from app.sim import manager as sim_manager
@@ -196,23 +207,27 @@ def create_app() -> socketio.ASGIApp:
 
     @fastapi_app.on_event("shutdown")
     async def on_shutdown():
-        from app.sim import manager as sim_manager
-        await sim_manager.get_manager().shutdown()
+        if not edge:
+            from app.sim import manager as sim_manager
+            await sim_manager.get_manager().shutdown()
         from app.tasks import dispatcher
         dispatcher.stop()
-        from app.avoidance.core import loop as avoidance_loop
-        avoidance_loop.stop()
+        if not edge:
+            from app.avoidance.core import loop as avoidance_loop
+            avoidance_loop.stop()
         from app.fleet import service as fleet_service
         fleet_service.stop_background()
         await fleet_service.disconnect_all()
-        import asyncio as _aio
-        from app.reconstruction import service as recon_service
-        await _aio.to_thread(recon_service.shutdown_engine)
+        if not edge:
+            import asyncio as _aio
+            from app.reconstruction import service as recon_service
+            await _aio.to_thread(recon_service.shutdown_engine)
         from app.db import close_db
         await close_db()
         await vision_pool.stop_all()
-        from app.models_custom import service as model_service
-        await model_service.shutdown()
+        if not edge:
+            from app.models_custom import service as model_service
+            await model_service.shutdown()
         for pid in list(peer_registry._peers.keys()):
             await peer_registry.remove(pid)
 
@@ -514,7 +529,8 @@ def create_app() -> socketio.ASGIApp:
                     pass
     auth_service.on_user_revoked(_disconnect_user_sockets)
     telemetry_links = register_telemetry_events(sio, session_manager, vision_pool)
-    register_cloud_sim_events(sio, session_manager, telemetry_links)
+    if not edge:   # cloud SITL is a server resource, not a unit's
+        register_cloud_sim_events(sio, session_manager, telemetry_links)
     register_swarm_events(sio, session_manager)
     register_admin_events(sio, session_manager)
     register_permit_events(sio, session_manager)
