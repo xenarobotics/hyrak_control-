@@ -124,3 +124,76 @@ def test_service_against_postgres():
     r = json.loads(out.stdout.strip().splitlines()[-1])
     assert r == {"name": "Bench unit", "prefix_ok": True, "seen": True, "listed": True,
                  "none_scope": [], "after": None, "revoked": True}
+
+
+_PULL_PROBE = r"""
+import asyncio, json, os
+from sqlalchemy import select, delete
+from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
+import app.db.engine as eng
+from app.db.models import PLATFORM_WORKSPACE_ID, Zone, Drone, User, Membership
+from app.devices import snapshot, pull
+
+def use(url):
+    e = create_async_engine(url)
+    eng._engine, eng._session_factory, eng._available = e, async_sessionmaker(e, expire_on_commit=False), True
+    return e
+
+async def main():
+    cloud, dev = os.environ["CLOUD_DB"], os.environ["DEVICE_DB"]
+    ws = PLATFORM_WORKSPACE_ID
+    e = use(cloud)
+    async with eng.get_session() as db:
+        for t in (Membership, User, Zone, Drone):
+            await db.execute(delete(t))
+        db.add(User(id="u-cloud", username="pilot", password_hash="scrypt$x$y", display_name="Pilot"))
+        await db.flush()
+        db.add(Membership(user_id="u-cloud", workspace_id=ws, role="pilot"))
+        db.add(Zone(id="z-keep", name="Keep", zone_class="red", geometry={"type": "Point", "coordinates": [0, 0]}, workspace_id=ws))
+        db.add(Zone(id="z-drop", name="Drop", zone_class="red", geometry={"type": "Point", "coordinates": [1, 1]}, workspace_id=ws))
+        db.add(Drone(hardware_uid="hw-1", name="D1", workspace_id=ws))
+        await db.commit()
+    s1 = await snapshot.build(ws)
+    async with eng.get_session() as db:
+        await db.execute(delete(Zone).where(Zone.id == "z-drop"))
+        await db.commit()
+    s2 = await snapshot.build(ws)
+    await e.dispose()
+
+    e = use(dev)
+    async with eng.get_session() as db:
+        for t in (Membership, User, Zone, Drone):
+            await db.execute(delete(t))
+        db.add(User(id="u-local", username="pilot", password_hash="scrypt$a$b"))
+        await db.commit()
+    r1 = await pull.apply(json.loads(json.dumps(s1)))
+    async with eng.get_session() as db:
+        z1 = sorted((await db.execute(select(Zone.id))).scalars().all())
+    r2 = await pull.apply(json.loads(json.dumps(s2)))
+    async with eng.get_session() as db:
+        z2 = sorted((await db.execute(select(Zone.id))).scalars().all())
+        users = sorted((u.id, u.username, u.password_hash) for u in (await db.execute(select(User))).scalars().all())
+        drones = (await db.execute(select(Drone.name))).scalars().all()
+    await e.dispose()
+    print(json.dumps({"z1": z1, "z2": z2, "users": users, "drones": drones,
+                      "skipped": r1["skipped"], "has_hash": any("password_hash" in u for u in s1["tables"]["users"])}))
+asyncio.run(main())
+"""
+
+
+@pytest.mark.skipif(not os.environ.get("HYRAK_TEST_DATABASE_URL") or not os.environ.get("HYRAK_TEST_DEVICE_DATABASE_URL"),
+                    reason="needs two scratch Postgres databases")
+def test_pull_copies_cloud_rows_and_follows_deletes():
+    env = {**os.environ, "CLOUD_DB": os.environ["HYRAK_TEST_DATABASE_URL"],
+           "DEVICE_DB": os.environ["HYRAK_TEST_DEVICE_DATABASE_URL"]}
+    out = subprocess.run([sys.executable, "-c", _PULL_PROBE], cwd=BACKEND, env=env,
+                         capture_output=True, text=True, timeout=120)
+    assert out.returncode == 0, out.stderr[-3000:]
+    r = json.loads(out.stdout.strip().splitlines()[-1])
+    assert r["has_hash"] is False                 # never sent
+    assert r["z1"] == ["z-drop", "z-keep"]
+    assert r["z2"] == ["z-keep"]                  # deleted in the cloud, gone here
+    assert r["drones"] == ["D1"]
+    # The local "pilot" keeps its password; the cloud's clashing user is skipped.
+    assert r["users"] == [["u-local", "pilot", "scrypt$a$b"]]
+    assert r["skipped"] >= 1

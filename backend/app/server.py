@@ -190,6 +190,9 @@ def create_app() -> socketio.ASGIApp:
         loop_stall.start()
         if edge:
             logger.info("Edge profile: no AI, avoidance, cloud SITL or custom models")
+            # Copy what the cloud owns whenever online (docs/redesign/SYNC.md).
+            from app.devices import pull as device_pull
+            device_pull.start(settings.cloud_url, settings.device_key_file)
             return
         logger.info("Loading vision modules...")
         await asyncio.to_thread(vision_pool.load)
@@ -216,6 +219,8 @@ def create_app() -> socketio.ASGIApp:
         if not edge:
             from app.sim import manager as sim_manager
             await sim_manager.get_manager().shutdown()
+        from app.devices import pull as device_pull
+        device_pull.stop()
         from app.tasks import dispatcher
         dispatcher.stop()
         if not edge:

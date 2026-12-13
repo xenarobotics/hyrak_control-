@@ -65,3 +65,24 @@ async def device_me(x_device_key: str | None = Header(None, alias="X-Device-Key"
     if d is None:
         raise HTTPException(status_code=401, detail="Device not linked or revoked")
     return {"device": d}
+
+
+@router.get("/snapshot")
+async def device_snapshot(x_device_key: str | None = Header(None, alias="X-Device-Key")):
+    """What the device copies from the cloud (docs/redesign/SYNC.md section 1)."""
+    d = await service.verify(x_device_key)
+    if d is None:
+        raise HTTPException(status_code=401, detail="Device not linked or revoked")
+    from app.devices import snapshot
+    return await snapshot.build(d["workspace_id"])
+
+
+@router.get("/sync-status")
+async def sync_status(user: AuthUser = Depends(require_signed_in)):
+    """On a device: when the cloud copy was last refreshed, and why not if it
+    failed. Plan and Fly show its age ("Zones from 3 days ago")."""
+    from app.config import is_edge
+    if not is_edge():
+        return {"edge": False}
+    from app.devices import pull
+    return {"edge": True, **pull.status()}

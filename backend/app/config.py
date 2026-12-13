@@ -496,6 +496,12 @@ class Settings(BaseSettings):
     # CI (.github/workflows/desktop-release.yml) uploads new builds here.
     releases_dir: Path = Field(default=ROOT_DIR / "releases")
 
+    # Device sync (edge profile, docs/redesign/SYNC.md). The cloud this device
+    # copies from, and where its device key is kept (written once by
+    # `python -m app.devices.cli link`, mode 600, never in git).
+    cloud_url: str = Field(default="https://api.xenarobotics.com")
+    device_key_file: Path = Field(default=ROOT_DIR / "backend" / "data" / "device.key")
+
     @property
     def lan_origins(self) -> list[str]:
         """
