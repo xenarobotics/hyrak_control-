@@ -46,15 +46,15 @@ export interface LibraryEntry {
 /** Built-in modes in plain words, in the order a newcomer meets them. The
  *  mode strings and colours match ModeSelector.MODES. */
 const BUILTINS: { mode: string; name: string; blurb: string; icon: LucideIcon; color: string }[] = [
-    { mode: 'object-detection', name: 'Objects', blurb: 'Finds everyday objects like people, cars and bikes, and draws boxes', icon: ScanSearch, color: '#60a5fa' },
-    { mode: 'human-tracking', name: 'People', blurb: 'Finds people and follows the one you pick', icon: Users, color: '#4ade80' },
-    { mode: 'person-tracking', name: 'Find a person', blurb: 'Recognises one chosen person and keeps them in view', icon: ScanFace, color: '#22d3ee' },
-    { mode: 'crowd-management', name: 'Crowd', blurb: 'Counts people and warns when an area gets crowded', icon: UsersRound, color: '#38bdf8' },
-    { mode: 'vehicle-plate-tracking', name: 'Number plates', blurb: 'Reads vehicle number plates', icon: ScanLine, color: '#a3e635' },
-    { mode: 'traffic-management', name: 'Traffic', blurb: 'Counts vehicles, reads plates and measures speed', icon: TrafficCone, color: '#38bdf8' },
-    { mode: 'depth-mapping', name: 'Depth', blurb: 'Shows how far away things are', icon: Layers, color: '#f59e0b' },
-    { mode: 'enhance', name: 'Clearer picture', blurb: 'Cleans up noise and sharpens the video', icon: Sparkles, color: '#fbbf24' },
-    { mode: '3d-reconstruction', name: '3D scan', blurb: 'Builds a 3D map of what the camera sees', icon: Box, color: '#34d399' },
+    { mode: 'object-detection', name: 'Objects', blurb: 'Finds people, cars, bikes and more', icon: ScanSearch, color: '#60a5fa' },
+    { mode: 'human-tracking', name: 'People', blurb: 'Follow a person you pick', icon: Users, color: '#4ade80' },
+    { mode: 'person-tracking', name: 'Find a person', blurb: 'Recognise and follow one person', icon: ScanFace, color: '#22d3ee' },
+    { mode: 'crowd-management', name: 'Crowd', blurb: 'Count people, warn on crowding', icon: UsersRound, color: '#38bdf8' },
+    { mode: 'vehicle-plate-tracking', name: 'Number plates', blurb: 'Read number plates', icon: ScanLine, color: '#a3e635' },
+    { mode: 'traffic-management', name: 'Traffic', blurb: 'Count vehicles, plates and speed', icon: TrafficCone, color: '#38bdf8' },
+    { mode: 'depth-mapping', name: 'Depth', blurb: 'See how far things are', icon: Layers, color: '#f59e0b' },
+    { mode: 'enhance', name: 'Clearer picture', blurb: 'Sharpen and clean the video', icon: Sparkles, color: '#fbbf24' },
+    { mode: '3d-reconstruction', name: '3D scan', blurb: 'Build a 3D map from video', icon: Box, color: '#34d399' },
 ]
 
 const CUSTOM_COLOR = '#22d3ee'
