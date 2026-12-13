@@ -98,9 +98,9 @@ export function FcMessageLog({ variant = 'bar' }: { variant?: Variant }) {
             aria-label={`Drone messages${fcUnread > 0 ? `, ${fcUnread} new` : ''}`}
             style={{
                 position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                width: 32, height: 32, borderRadius: 6, flexShrink: 0,
-                background: color ? tint(color, 12) : 'transparent',
-                border: `1px solid ${color ?? 'hsl(var(--app-border-strong))'}`,
+                width: 36, height: 36, borderRadius: 999, flexShrink: 0,
+                background: color ? tint(color, 14) : 'hsl(var(--app-surface-2))',
+                border: 0,
                 color: color ?? 'hsl(var(--app-text-muted))', cursor: 'pointer',
             }}
         >

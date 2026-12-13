@@ -104,7 +104,7 @@ const TABS: { id: DockTab; label: string; hint: string; icon: typeof Bot }[] = [
     { id: 'avoid', label: 'Avoid', hint: 'Obstacle avoidance', icon: ShieldCheck },
     { id: 'ai', label: 'AI', hint: 'The running AI module', icon: Bot },
     { id: 'copilot', label: 'Copilot', hint: 'Copilot: fly and ask by voice', icon: AudioLines },
-    { id: 'telemetry', label: 'Telemetry', hint: 'Every telemetry value', icon: Activity },
+    { id: 'telemetry', label: 'Data', hint: 'Every telemetry value', icon: Activity },
     { id: 'setup', label: 'Setup', hint: 'Devices, link and full flight controls', icon: SlidersHorizontal },
     { id: 'log', label: 'Log', hint: 'Messages from the aircraft', icon: ScrollText },
 ]
@@ -514,19 +514,19 @@ function DevCommand() {
                         <aside className={cn('w-full md:w-[var(--dock-w)] shrink-0 flex flex-col md:min-h-0 border-l border-app-border overflow-hidden bg-app-surface')}
                             style={{ '--dock-w': `${layout.dockW}px` } as React.CSSProperties}>
                             {/* Tabs: icon and a short word, the full name in the
-                                tooltip; the underline slides to the open one. */}
-                            <div role="tablist" aria-label="Panel" className="relative flex shrink-0 border-b border-app-border">
+                                tooltip; a soft pill slides behind the open one. */}
+                            <div role="tablist" aria-label="Panel" className="relative flex shrink-0 p-1.5">
+                                <span aria-hidden className="absolute inset-y-1.5 left-1.5 rounded-[12px] bg-app-accent-soft transition-transform duration-[220ms] ease-[var(--ease-out)] motion-reduce:transition-none"
+                                    style={{ width: `calc((100% - 12px) / ${tabs.length})`, transform: `translateX(${tabIdx * 100}%)` }} />
                                 {tabs.map(tb => (
                                     <button key={tb.id} role="tab" aria-selected={activeTab === tb.id} onClick={() => update({ tab: tb.id })}
                                         title={tb.hint} aria-label={tb.hint}
-                                        className={cn('flex-1 min-w-0 h-14 flex flex-col items-center justify-center gap-1 text-[12px] font-semibold transition-colors duration-[140ms]', FOCUS,
-                                            activeTab === tb.id ? 'text-app-selected-ink' : 'text-app-text-muted hover:text-app-text hover:bg-app-surface-2')}>
+                                        className={cn('relative flex-1 min-w-0 h-[52px] rounded-[12px] flex flex-col items-center justify-center gap-0.5 text-[12px] font-bold transition-colors duration-[140ms]', FOCUS,
+                                            activeTab === tb.id ? 'text-app-selected-ink' : 'text-app-text-muted hover:text-app-text')}>
                                         <tb.icon size={18} />
                                         <span className="whitespace-nowrap">{tb.label}</span>
                                     </button>
                                 ))}
-                                <span aria-hidden className="absolute bottom-0 left-0 h-0.5 bg-app-accent transition-transform duration-[220ms] ease-[var(--ease-out)] motion-reduce:transition-none"
-                                    style={{ width: `${100 / tabs.length}%`, transform: `translateX(${tabIdx * 100}%)` }} />
                             </div>
                             <div key={activeTab} className="md:flex-1 md:min-h-0 overflow-y-auto p-4 flex flex-col gap-4 animate-in fade-in-0 duration-200">
                                 {activeTab === 'avoid' && !noAvoid && !avoidDroneId && (

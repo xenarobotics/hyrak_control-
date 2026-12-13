@@ -99,7 +99,6 @@ export function BarStat({ icon, children, tone = 'muted', title, strong, label }
     )
 }
 
-const Divider = () => <span aria-hidden className="w-px h-5 shrink-0 bg-app-border" />
 
 type ActionTone = 'move' | 'neutral'
 function ActionButton({ onClick, disabled, why, title, active, pending, icon, label, ariaLabel, tone = 'move', compact }: {
@@ -502,8 +501,9 @@ export function StatusBar({ details = true }: { details?: boolean }) {
             {wide ? (
                 <>
                     {/* Readings give way first; mode and altitude always stay in view. */}
-                    <div className="flex flex-1 min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] h-full">
+                    <div className="flex flex-1 min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] h-full [mask-image:linear-gradient(to_right,#000_calc(100%-20px),transparent)]">
                         {statusItems}
+                        <span aria-hidden className="w-4 shrink-0" />
                     </div>
                     {altTool}
                     {modeSelect}
@@ -522,7 +522,7 @@ export function StatusBar({ details = true }: { details?: boolean }) {
                 </button>
             )}
 
-            {wide && <><Divider /><FcMessageLog /></>}
+            {wide && <FcMessageLog />}
             {actions}
 
             {sheetShown && (

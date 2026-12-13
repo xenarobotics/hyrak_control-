@@ -199,7 +199,7 @@ export function VideoStream({ bare = false, cleanFeed = false, noOsd = false }: 
                     {!isLoading && (
                         <WhyDisabled reason={startBlocked ? 'Pick a camera first' : null} className="inline-block">
                             <Button size="sm" onClick={startStream} disabled={startBlocked}
-                                className="h-9 px-4 gap-1.5 rounded-md text-[13px] font-bold bg-app-accent text-[var(--app-accent-ink)] hover:bg-app-accent hover:brightness-110 transition-[filter,transform] duration-[140ms] active:scale-[.98] disabled:opacity-100 disabled:bg-app-surface-2 disabled:text-app-text-subtle disabled:border disabled:border-app-border">
+                                className="h-9 px-4 gap-1.5 rounded-full text-[13px] font-bold bg-app-accent text-[var(--app-accent-ink)] hover:bg-app-accent hover:brightness-110 transition-[filter,transform] duration-[140ms] active:scale-[.98] disabled:opacity-100 disabled:bg-app-surface-2 disabled:text-app-text-subtle disabled:border disabled:border-app-border">
                                 <Video size={15} /> Start video
                             </Button>
                         </WhyDisabled>

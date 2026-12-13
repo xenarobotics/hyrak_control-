@@ -163,7 +163,7 @@ export function AvoidancePanel() {
                 </span>
                 <p className="text-[14px] font-semibold text-app-text">Avoidance needs a drone</p>
                 <button type="button" onClick={() => window.dispatchEvent(new CustomEvent(FOCUS_LINK_EVENT))}
-                    className={cn('mt-1 inline-flex items-center gap-1.5 h-9 px-3 rounded-md border border-app-border-strong text-[13px] font-bold text-app-text hover:bg-app-surface-2', FOCUS)}>
+                    className="hy-pill mt-1">
                     <Plug size={15} /> Connect
                 </button>
             </div>
