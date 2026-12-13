@@ -593,7 +593,7 @@ export default function AdminPage() {
     return (
         <div className={'h-screen ' + FOCUS_SCOPE}>
         <AppFrame label="Console" items={items} title={current?.full ?? 'Console'}
-            context={org ? `Organization console, ${user?.display_name || user?.username}` : 'HYRAK console'}
+            context={org ? `Organization console, ${user?.display_name || user?.username}` : 'Hyrak Console'}
             railFooter={<>
                 {/* The live count is founder data; the organization console
                     has its way back to the app in the top bar instead. */}
@@ -609,7 +609,7 @@ export default function AdminPage() {
                 <ConsoleThemeToggle />
             </>}
             actions={
-                <a href="/command" className="flex items-center gap-1.5 h-8 px-3 rounded-md border border-app-border-strong text-[13px] font-semibold text-app-text hover:bg-app-surface-2 transition-colors duration-[140ms] whitespace-nowrap">
+                <a href="/command" className="hy-pill">
                     <ArrowLeft size={14} aria-hidden /> <span className="max-sm:hidden">Back to the app</span><span className="sm:hidden">App</span>
                 </a>
             }>

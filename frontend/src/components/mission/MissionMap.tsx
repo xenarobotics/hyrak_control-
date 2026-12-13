@@ -34,6 +34,13 @@ import { useActiveWorkspace } from '@/hooks/useAccess'
 import { FOCUS_OVERLAY, OVERLAY } from '@/components/mission/ui'
 import { CopilotMapPreview } from '@/components/copilot/CopilotMapPreview'
 
+import { hostScale } from '@/lib/embed'
+// With a host scale (the handheld) the map is drawn 1:1 on a dense panel:
+// four times the pixels of a zoomed page. Tiles one level coarser, drawn at
+// 512 px, cut tile requests and decode work to a quarter and keep map
+// labels a readable size. Read once: the host scale is fixed for the tab.
+const BIG_TILES = typeof window !== 'undefined' && hostScale() > 1 ? { tileSize: 512, zoomOffset: -1 } : {}
+
 // Marker text: the app's body face, never below 12px.
 const MARKER_FONT = 'var(--font-nunito),Nunito,system-ui,sans-serif'
 // Where the map opens when there is no plan, no drone and no workspace
@@ -740,6 +747,7 @@ export default function MissionMap({ readOnly = false, follow = false, compact =
         attribution={layerDef.attribution}
         maxZoom={layerDef.maxZoom}
         maxNativeZoom={layerDef.maxNativeZoom}
+        {...BIG_TILES}
       />
 
       {layerDef.overlays?.map((url, i) => (
@@ -749,6 +757,7 @@ export default function MissionMap({ readOnly = false, follow = false, compact =
           attribution={i === 0 ? layerDef.overlayAttribution ?? '' : ''}
           maxZoom={layerDef.maxZoom}
           maxNativeZoom={layerDef.maxNativeZoom}
+          {...BIG_TILES}
         />
       ))}
 

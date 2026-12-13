@@ -24,17 +24,21 @@ export type FrameItem = {
     badge?: number
 }
 
-// Same classes as the app rail (layout.tsx RAIL_ITEM / RAIL_IDLE / RAIL_ACTIVE).
-const RAIL_ITEM = 'relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 min-h-14 py-1.5 rounded-[10px] transition-colors duration-[140ms] md:w-16 md:flex-none'
-const RAIL_IDLE = 'text-app-text-muted hover:text-app-text hover:bg-app-surface-2'
-const RAIL_ACTIVE = 'bg-app-accent-soft text-app-selected-ink font-bold'
+// Same look as the app rail (layout.tsx): a soft pill behind the icon of
+// the open item, the label underneath.
+const RAIL_ITEM = 'group relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 min-h-14 py-1.5 transition-colors duration-[140ms] md:w-16 md:flex-none'
+const RAIL_IDLE = 'text-app-text-muted hover:text-app-text'
+const RAIL_ACTIVE = 'text-app-text font-bold'
+const RAIL_PILL = 'flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-[140ms]'
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-accent)]'
 
 export function RailItem({ item }: { item: FrameItem }) {
     const { label, title, icon: Icon, active, onClick, href, badge } = item
     const body = (
         <>
-            <Icon size={20} className="shrink-0" aria-hidden />
+            <span className={cn(RAIL_PILL, active ? 'bg-app-accent-soft text-app-selected-ink' : 'group-hover:bg-app-surface-2')}>
+                <Icon size={20} className="shrink-0" aria-hidden />
+            </span>
             <span className="whitespace-nowrap text-[12px] font-semibold leading-tight">{label}</span>
             {badge != null && badge > 0 && (
                 <span className="absolute top-1 right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-app-warn px-1 text-[12px] font-bold tabular-nums text-app-accent-ink">
