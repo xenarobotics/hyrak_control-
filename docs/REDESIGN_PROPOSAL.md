@@ -320,15 +320,30 @@ live app untouched until he approves a merge.
 Phases 2, 3 and 5 touch the backend and are done only when no drone is
 airborne. Phases 0, 1 and 4 are frontend only.
 
-## 9. Decisions needed from the owner
+## 9. Decisions
 
-1. Handheld shell: A, B or C (recommended: C).
-2. Four spaces (Fly, Plan, Vehicle, Review) with AI as a layer in Fly, or
-   five with AI as its own space.
-3. Avoidance execution moving to the device's core when one exists (section 3).
-4. Themes: Hyrak dark plus Light only, or also keep a Night theme.
-5. Drop Normal and Dev modes for one simple-by-default UI.
-6. Offline flight where a zone needs a permit: allow, warn, or block.
-7. Renaming: user-visible names change to Hyrak Autonomy in phase 1. Renaming
-   the folder `~/hyrak_control` and the GitHub repo breaks other sessions'
-   paths, so it is proposed as a last step or not at all.
+Answered by the owner on 2026-12-13:
+
+- Simple must not mean fewer features. Every function stays reachable,
+  including professional tools such as parameters. One UI that is easy by
+  default and gives full access and control without a separate Dev mode.
+- Two builds, one design language: the handheld and the desktop app share
+  foundations and are each optimised for their controls. Desktop is
+  pointer-first (touch is rare there). So handheld option C stands.
+- Avoidance stays cloud-only for now and needs internet. Section 3 rule 3
+  (intents to an edge core) is parked until the owner's controller does
+  onboard avoidance. Offline, avoidance shows as unavailable.
+- The app nudges users to be online: a notice at start when there is no
+  internet, listing what is unavailable.
+- Zones: update only with internet today; flying offline is allowed.
+  Later, government zones are stored on the ground station.
+- Start trials and iterate. The AI models and their tabs get a full pass
+  that loses no function.
+
+Still open:
+
+1. Four spaces with AI as a layer in Fly, or AI as a fifth space. Trials
+   keep AI as its own space until the owner has seen both.
+2. Themes: Hyrak dark plus Light only, or also a Night theme.
+3. Renaming the folder and the GitHub repo (user-visible names change to
+   Hyrak Autonomy as pages are rebuilt).
