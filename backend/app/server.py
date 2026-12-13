@@ -55,7 +55,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
 def create_app() -> socketio.ASGIApp:
     settings = get_settings()
-    cors_origins = settings.allowed_origins + settings.lan_origins
+    cors_origins = settings.allowed_origins + settings.lan_origins + settings.preview_origins
 
     # ------------------------------------------------------------------ #
     # FastAPI                                                              #

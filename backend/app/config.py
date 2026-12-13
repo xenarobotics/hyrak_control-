@@ -54,6 +54,9 @@ class Settings(BaseSettings):
     port: int = Field(default=8001)
     log_level: str = Field(default="info")
     allowed_origins: list[str] = Field(default=["http://localhost:3000"])
+    # Extra local origins for a second frontend on this machine (the
+    # redesign preview on :3013). Added to ALLOWED_ORIGINS, never replacing it.
+    preview_origins: list[str] = Field(default=["http://localhost:3013"], alias="PREVIEW_ORIGINS")
 
     # Vision
     default_yolo_model: str = Field(default="yolov8m.pt")

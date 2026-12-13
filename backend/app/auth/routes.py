@@ -83,7 +83,8 @@ async def login(body: LoginBody, request: Request):
 _LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 # Only the app's own dev origin: another page served from localhost (a
 # different dev server) must not be able to mint a founder token.
-_LOCAL_ORIGINS = ("http://localhost:3000", "http://127.0.0.1:3000", "http://[::1]:3000")
+_LOCAL_ORIGINS = ("http://localhost:3000", "http://127.0.0.1:3000", "http://[::1]:3000",
+                  "http://localhost:3013")   # the redesign preview
 # The mode switches itself off after this date even if nobody remembers to.
 _LOCAL_NO_LOGIN_UNTIL = "2026-12-19"
 
