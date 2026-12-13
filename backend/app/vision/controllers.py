@@ -1,6 +1,51 @@
 """Shared tracking controllers: PD, Kalman position filter, velocity smoother."""
+import os
+import time
 import numpy as np
 from typing import Dict, Optional, Tuple
+
+
+# Rate adaptation (owner, 2026-12-13). The gains below were tuned per analysed
+# frame, so the same numbers behave differently at 10, 30 or 60 frames a
+# second. When HYRAK_FOLLOW_REF_HZ is set to the frame rate the gains were
+# tuned at, the derivative and the smoothing are scaled by the MEASURED time
+# between calls, so behaviour stays the same at any rate and matches the old
+# behaviour exactly at the reference rate. Unset (the default) = the old
+# per-step behaviour, untouched, until the owner has flight-checked this.
+def _ref_hz() -> Optional[float]:
+    try:
+        v = float(os.environ.get("HYRAK_FOLLOW_REF_HZ", "") or 0.0)
+    except ValueError:
+        return None
+    return v if v > 0.0 else None
+
+
+#: A gap longer than this is a pause, not a sample interval: the derivative
+#: restarts from zero rather than differencing across it.
+_MAX_DT_S = 0.5
+#: Two calls closer than this are treated as this far apart, so a burst of
+#: frames cannot produce a huge derivative.
+_MIN_DT_S = 1.0 / 240.0
+
+
+class _StepClock:
+    """Measured seconds between calls. None on the first call or after a pause."""
+
+    def __init__(self):
+        self._t: Optional[float] = None
+
+    def tick(self, now: Optional[float] = None) -> Optional[float]:
+        now = time.monotonic() if now is None else now
+        prev, self._t = self._t, now
+        if prev is None:
+            return None
+        dt = now - prev
+        if dt > _MAX_DT_S:
+            return None
+        return max(dt, _MIN_DT_S)
+
+    def reset(self):
+        self._t = None
 
 
 class PDController:
@@ -19,20 +64,29 @@ class PDController:
         self.max_output = max_output
         self.deadband = deadband
         self._prev_error = 0.0
+        self._clock = _StepClock()
 
-    def compute(self, error: float) -> float:
+    def compute(self, error: float, now: Optional[float] = None) -> float:
+        ref = _ref_hz()
+        dt = self._clock.tick(now) if ref else None
         if abs(error) < self.deadband:
             # Inside deadband - zero both error and derivative to prevent
             # the derivative term from pulling the output while error is small
             self._prev_error = 0.0
             return 0.0
         derivative = error - self._prev_error
+        if ref:
+            # Per-step change scaled to what it would have been at the
+            # reference rate. No usable dt (first call, or after a pause) =
+            # no derivative for this step.
+            derivative = derivative / (dt * ref) if dt else 0.0
         output = self.kp * error + self.kd * derivative
         self._prev_error = error
         return float(np.clip(output, -self.max_output, self.max_output))
 
     def reset(self):
         self._prev_error = 0.0
+        self._clock.reset()
 
 
 # Keep the old name as an alias so nothing breaks if it's imported directly
@@ -94,15 +148,23 @@ class VelocitySmoother:
     def __init__(self, alpha: float = 0.4):
         self.alpha = alpha
         self._prev: Optional[Dict] = None
+        self._clock = _StepClock()
 
-    def smooth(self, cmd: Dict) -> Dict:
+    def smooth(self, cmd: Dict, now: Optional[float] = None) -> Dict:
+        ref = _ref_hz()
+        alpha = self.alpha
+        if ref:
+            dt = self._clock.tick(now)
+            # Same time constant at any rate; after a pause take the new
+            # command as it is.
+            alpha = 1.0 - (1.0 - self.alpha) ** (dt * ref) if dt else 1.0
         if self._prev is None:
             self._prev = {k: v for k, v in cmd.items()}
             return cmd
         out: Dict = {}
         for k, v in cmd.items():
             if isinstance(v, float):
-                out[k] = self.alpha * v + (1.0 - self.alpha) * self._prev.get(k, v)
+                out[k] = alpha * v + (1.0 - alpha) * self._prev.get(k, v)
             else:
                 out[k] = v
         self._prev = out
@@ -110,6 +172,7 @@ class VelocitySmoother:
 
     def reset(self):
         self._prev = None
+        self._clock.reset()
 
 
 # --------------------------------------------------------------------------- #
