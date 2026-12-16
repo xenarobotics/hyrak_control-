@@ -71,6 +71,10 @@ MAX_AUDIO = stt.MAX_BYTES
 PERSON_MODE = "person-tracking"
 TRAFFIC_MODE = "traffic-management"
 TRACKER_MODES = (PERSON_MODE, TRAFFIC_MODE)
+#: Modes whose boxes have a number the pilot can say. The People model is
+#: only ever followed by number: a description still goes to PERSON_MODE.
+PEOPLE_MODE = "human-tracking"
+NUMBER_MODES = TRACKER_MODES + (PEOPLE_MODE,)
 
 VEHICLE_WORDS = frozenset("car cars truck trucks bus buses van vans vehicle vehicles bike bikes "
                           "motorcycle motorcycles motorbike motorbikes scooter scooters jeep suv "
@@ -1220,7 +1224,7 @@ def on_result(session_id: str, mode: str, meta: Dict[str, Any], capture=None, fr
     st = _states.get(session_id)
     if st is None or (not st.enabled and st.task is None):
         return
-    if mode in TRACKER_MODES:
+    if mode in NUMBER_MODES:
         st.tracks = tracks_from_meta(mode, meta)
         st.tracks_mode, st.tracks_t = mode, time.monotonic()
     st.counts = {k: meta.get(k) for k in ("person_count", "vehicles_in_frame", "vehicle_types",
@@ -1233,7 +1237,8 @@ def on_result(session_id: str, mode: str, meta: Dict[str, Any], capture=None, fr
     if t is None or t.kind not in ("follow", "track") or t.mode != mode:
         return
     if t.kind == "follow":
-        locked = meta.get("target_id") if mode == PERSON_MODE else meta.get("locked_track_id")
+        locked = meta.get({PERSON_MODE: "target_id", PEOPLE_MODE: "selected_id"}
+                          .get(mode, "locked_track_id"))
         if locked is not None and int(locked) != t.track_id and \
                 time.monotonic() - t.started > 1.0:
             t.track_id = int(locked)          # the tracker re-acquired under a new id
@@ -1413,7 +1418,7 @@ _NUMBERED = re.compile(r"(person|man|woman|target|vehicle|car|truck|bus|bike|mot
 
 
 def numbered_target(target: str) -> Optional[tuple]:
-    """"person 4" -> ("person", 4): the number drawn on the box in the video.
+    """"person 4" -> ("person", 4): the tracker's own number for that box.
     The kind is None for "target 4", which fits either tracker."""
     words = re.sub(r"[^a-z0-9 ]", " ", target.lower()).split()
     t = _planner._words_to_numbers(" ".join(words))
@@ -1424,7 +1429,7 @@ def numbered_target(target: str) -> Optional[tuple]:
 def _by_number(st: State, mode: Optional[str], kind: Optional[str], n: int) -> Optional[Dict]:
     """The track with that number, only from the tracker that runs now and
     only while its results are fresh. A number means nothing to any other."""
-    if mode not in TRACKER_MODES or st.tracks_mode != mode or \
+    if mode not in NUMBER_MODES or st.tracks_mode != mode or \
             time.monotonic() - st.tracks_t >= TRACKS_FRESH_S:
         return None
     return next((tr for tr in st.tracks
@@ -1451,9 +1456,20 @@ async def find_target(session, skill: str, target: str, msg_id: Optional[str]) -
         # A number names one box. Never fall through to the picture search:
         # it would read "person 4" as "a person" and offer somebody else.
         kind, n = numbered
+        # While "Which one?" is open the numbers on screen are the card's, not
+        # the tracker's: "follow person 2" answers that card.
+        c = st.card
+        if c is not None and c["card"]["kind"] == "choose" and \
+                time.time() <= c["card"]["expires_at"]:
+            await say(sid, f"Number {n}.", msg_id=msg_id)
+            await choose(session, c["card"]["token"], n)
+            return f"Number {n}."
         tr = _by_number(st, current, kind, n)
         if tr is None:
-            text = f"I don't see {target} in the video right now. Tap them, or describe them."
+            text = (f"I don't see {target} in the video right now. Tap them, or describe them."
+                    if current in NUMBER_MODES else
+                    "I can only go by number while People, Find a person or Traffic is running. "
+                    "Describe who you mean instead.")
             await say(sid, text, msg_id=msg_id, status="refused")
             return text
         h, w = st.frame.shape[:2]
@@ -1547,7 +1563,9 @@ async def _start_follow(session, tel, args: dict):
     if not any(tr["id"] == tid for tr in st.tracks):
         return False, "Not done: the target is out of sight now."
     await _end_task_for_new_command(sid)
-    if mode == PERSON_MODE and hasattr(a, "follow_track"):
+    if mode == PEOPLE_MODE and hasattr(a, "set_selected_person"):
+        a.set_selected_person(sid, tid)
+    elif mode == PERSON_MODE and hasattr(a, "follow_track"):
         a.follow_track(sid, tid)
     elif hasattr(a, "request_follow"):
         a.request_follow(sid, tid)

@@ -6,7 +6,7 @@
 // aircraft to the avoidance loop. Below the choice: what the loop can see and knows
 // (camera feeding? destination known?), the tuning that decides how early
 // and how wide it dodges, and the last things it did.
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useResolvedDroneId } from '@/lib/droneId'
 import { useAccess } from '@/hooks/useAccess'
 import { visibleInterval } from '@/lib/poll'
@@ -134,19 +134,26 @@ export function AvoidancePanel() {
     const [note, setNote] = useState<string | null>(null)
     const [failed, setFailed] = useState<string | null>(null)
 
-    const refresh = useCallback(async () => {
-        if (!droneId) return
+    // Every change bumps this, so a poll sent before it cannot put the old
+    // answer back on screen.
+    const seq = useRef(0)
+    const refresh = useCallback(async (): Promise<AvoidanceStatus | null> => {
+        if (!droneId) return null
+        const n = seq.current
         try {
             const st = await getStatus(droneId)
+            if (n !== seq.current) return null
             setStatus(st)
-            setEvents(await getEvents(droneId, 4))
-        } catch { /* backend away */ }
+            const ev = await getEvents(droneId, 4)
+            if (n === seq.current) setEvents(ev)
+            return st
+        } catch { return null /* backend away */ }
     }, [droneId])
 
     useEffect(() => {
         if (!droneId) return
-        refresh()
-        return visibleInterval(refresh, 1500)
+        void refresh()
+        return visibleInterval(() => void refresh(), 1500)
     }, [droneId, refresh])
 
     // One choice, two server switches: Warn is detection alone, Steer is
@@ -156,20 +163,27 @@ export function AvoidancePanel() {
     const level: Level = status?.armed ? 'steer' : status?.enabled ? 'warn' : 'off'
     const choose = useCallback(async (next: Level) => {
         if (!droneId || busy || !status) return
-        if (next === level) { setConfirmArm(false); return }
+        // Off always goes out: what the panel shows may be behind the drone.
+        if (next === level && next !== 'off') { setConfirmArm(false); return }
         if (next === 'steer' && !confirmArm) { setConfirmArm(true); return }
         setConfirmArm(false); setBusy(true); setFailed(null)
+        seq.current++
         try {
             if (next === 'off') setStatus(await setEnabled(droneId, false))
             else {
                 let st = status
                 if (!st.enabled) setStatus(st = await setEnabled(droneId, true))
-                if (st.armed !== (next === 'steer')) setStatus(await setArmed(droneId, next === 'steer'))
+                if (st.armed !== (next === 'steer')) setStatus(st = await setArmed(droneId, next === 'steer'))
+                if (next === 'steer' && !st.armed) setFailed('Steer was not allowed. Try again.')
             }
         } catch (e) {
-            setFailed(`Not changed: ${e instanceof Error ? e.message : 'the server did not answer'}`)
-            void refresh()
-        } finally { setBusy(false) }
+            // Two calls, or a lost answer: say what is true now, not "not changed".
+            seq.current++
+            const st = await refresh()
+            const now = st && LEVELS.find(l => l.value === (st.armed ? 'steer' : st.enabled ? 'warn' : 'off'))?.label
+            const why = e instanceof Error ? e.message : 'the server did not answer'
+            setFailed(now ? `${why}. Avoidance is on "${now}".` : `${why}. Check the state before flying.`)
+        } finally { seq.current++; setBusy(false) }
     }, [droneId, busy, status, level, confirmArm, refresh])
     useEffect(() => {
         if (!confirmArm) return

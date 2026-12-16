@@ -1,6 +1,7 @@
 'use client'
 
 // Copilot's marks over the live video:
+//   confirm card open     the one it means, outlined, before the pilot says yes
 //   choose card open      every candidate box with a big number, the same
 //                         numbers as the card's chips (tap one to choose it)
 //   copilot_target        the box HYRAK is tracking or following, magenta
@@ -65,7 +66,7 @@ export function CopilotVideoOverlay({ fit = 'fill', interactive = false }: { fit
     const frameH = useDroneStore(s => s.cvResults?.frame_h ?? 720)
     // Re-checked every second so an expired card's boxes go away on time.
     const [now, setNow] = useState(() => Date.now())
-    const card = useCopilotStore(s => latestOpenCard(s, c => c.kind === 'choose' && !!c.candidates?.length))
+    const card = useCopilotStore(s => latestOpenCard(s, c => !!c.candidates?.length))
     useEffect(() => {
         if (!card) return
         const t = setInterval(() => setNow(Date.now()), 1000)
@@ -109,6 +110,7 @@ export function CopilotVideoOverlay({ fit = 'fill', interactive = false }: { fit
                 ctx.globalAlpha = sel ? 0.22 : 0.1; ctx.fillStyle = CYAN
                 roundRect(ctx, x1, y1, x2, y2, 6); ctx.fill()
                 ctx.globalAlpha = 1
+                if (card?.kind !== 'choose') { label(ctx, c.label, x1, y1, CYAN, Math.max(120, rect.width - x1)); continue }
                 // The number: a big disc on the box's top-left corner, kept
                 // inside the picture.
                 const r = Math.max(16, Math.min(26, (x2 - x1) * 0.22))
@@ -128,9 +130,9 @@ export function CopilotVideoOverlay({ fit = 'fill', interactive = false }: { fit
         const ro = new ResizeObserver(draw)
         ro.observe(canvas)
         return () => ro.disconnect()
-    }, [target, candidates, picked, fit, frameW, frameH])
+    }, [target, candidates, card?.kind, picked, fit, frameW, frameH])
 
-    const clickable = interactive && candidates.length > 0 && picked === undefined
+    const clickable = interactive && card?.kind === 'choose' && candidates.length > 0 && picked === undefined
     const onClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
         if (!clickable || !card) return
         const rect = e.currentTarget.getBoundingClientRect()
@@ -148,7 +150,7 @@ export function CopilotVideoOverlay({ fit = 'fill', interactive = false }: { fit
     if (!isStreaming || (!target && candidates.length === 0)) return null
     return (
         <canvas ref={canvasRef} onClick={onClick}
-            aria-label={candidates.length ? `${candidates.length} possible targets, numbered` : `Copilot target: ${target?.label ?? ''}`}
+            aria-label={candidates.length && card?.kind !== 'choose' ? `Waiting for your confirm: ${candidates[0].label}` : candidates.length ? `${candidates.length} possible targets, numbered` : `Copilot target: ${target?.label ?? ''}`}
             role="img"
             style={{
                 position: 'absolute', inset: 0, width: '100%', height: '100%', zIndex: 5,

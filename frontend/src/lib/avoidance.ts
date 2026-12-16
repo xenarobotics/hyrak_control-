@@ -87,11 +87,18 @@ export interface AvoidanceEvent {
     fused_distance_m: number | null
 }
 
+/** `detail` is a sentence, or an object with one (423 during a takeover). */
+async function failure(r: Response): Promise<Error> {
+    const d = (await r.json().catch(() => null))?.detail
+    const text = typeof d === 'string' ? d : d?.msg ?? d?.message
+    return new Error(text ? String(text).replace(/\.$/, '') : `The server refused (${r.status})`)
+}
+
 // Throws on an error answer, like getStatus: a 403 body ({detail}) handed
 // back as data crashed the Command map for customers (avoidance is staff-only
 // in phase 2a, docs/ACCESS_MODEL.md 8a).
 async function j<T>(r: Response): Promise<T> {
-    if (!r.ok) throw new Error(`avoidance HTTP ${r.status}`)
+    if (!r.ok) throw await failure(r)
     return r.json() as Promise<T>
 }
 
@@ -109,7 +116,7 @@ export async function setEnabled(droneId: string, enabled: boolean,
         method: 'POST', headers: AUTH,
         body: JSON.stringify({ enabled, params }),
     })
-    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? `HTTP ${r.status}`)
+    if (!r.ok) throw await failure(r)
     return r.json()
 }
 
@@ -119,7 +126,7 @@ export async function setParams(droneId: string, params: Partial<AvoidanceParams
     const r = await apiFetch(api(`/${droneId}/enable`), {
         method: 'POST', headers: AUTH, body: JSON.stringify({ params }),
     })
-    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? `HTTP ${r.status}`)
+    if (!r.ok) throw await failure(r)
     return r.json()
 }
 
@@ -234,7 +241,7 @@ export async function startPersonCalibration(droneId: string, heightM: number): 
     const r = await apiFetch(api(`/${droneId}/calibrate_person`), {
         method: 'POST', headers: AUTH, body: JSON.stringify({ height_m: heightM }),
     })
-    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? `HTTP ${r.status}`)
+    if (!r.ok) throw await failure(r)
     return r.json()
 }
 

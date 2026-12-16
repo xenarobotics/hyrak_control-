@@ -321,6 +321,22 @@ class TelemetryManager:
         return bool(result.stdout.strip())
 
     @staticmethod
+    def _owned_by_another_backend(pid: int) -> bool:
+        """The parent is a running Python process that is not this one. An
+        orphan's parent is init or the user's systemd. False where /proc
+        does not exist."""
+        import os
+        try:
+            with open(f"/proc/{pid}/stat") as f:
+                ppid = int(f.read().rsplit(")", 1)[1].split()[1])
+            if ppid in (0, 1, os.getpid()):
+                return False
+            with open(f"/proc/{ppid}/comm") as f:
+                return f.read().strip().startswith(("python", "uvicorn"))
+        except (OSError, ValueError, IndexError):
+            return False
+
+    @staticmethod
     def _kill_mavsdk_by_pattern(pattern: str) -> None:
         import subprocess, signal, os, time
         try:
@@ -329,6 +345,11 @@ class TelemetryManager:
                 capture_output=True, text=True
             )
             pids = [int(p) for p in result.stdout.strip().split() if p]
+            # Stale means ours, or left behind by a backend that died. A
+            # server whose parent is another running backend is that
+            # backend's live link to its drone: never end it (2026-12-16, a
+            # second backend's swarm scan cut the first one's fleet link).
+            pids = [p for p in pids if not TelemetryManager._owned_by_another_backend(p)]
             for pid in pids:
                 try:
                     os.kill(pid, signal.SIGTERM)

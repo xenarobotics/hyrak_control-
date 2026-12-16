@@ -34,7 +34,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAccess } from '@/hooks/useAccess'
 import dynamic from 'next/dynamic'
-import { Scaling, PanelRightClose, PanelRightOpen, X, ShieldCheck, Bot, SlidersHorizontal, Video, Map as MapIcon, AudioLines, ScanEye } from 'lucide-react'
+import { Maximize, Minimize, Scaling, PanelRightClose, PanelRightOpen, X, ShieldCheck, Bot, SlidersHorizontal, Video, Map as MapIcon, AudioLines, ScanEye } from 'lucide-react'
 import { getSocket } from '@/lib/socket'
 import { useSwarmStore } from '@/store/swarm'
 import { useDroneStore } from '@/store/drone'
@@ -64,6 +64,7 @@ import { useLibraryEntry } from '@/components/models/useModelLibrary'
 import { ViewOnlyFence } from '@/components/layout/ViewOnly'
 import { useLiveScope } from '@/hooks/useLiveScope'
 import { useResolvedDroneId } from '@/lib/droneId'
+import { FOCUS_LINK_EVENT } from '@/lib/focusLink'
 import { FOCUS, FOCUS_OVERLAY, OVERLAY_BTN } from '@/components/controls/flightStyles'
 import { CopilotPanel } from '@/components/copilot/CopilotPanel'
 import { CopilotHost } from '@/components/copilot/CopilotHost'
@@ -181,6 +182,23 @@ function Toggle({ on, label, hint, onClick }: { on: boolean; label: string; hint
 }
 
 /** A segmented switch drawn over the stage (video or map). */
+function FullScreenButton() {
+    const [on, setOn] = useState(false)
+    useEffect(() => {
+        const sync = () => setOn(!!document.fullscreenElement)
+        document.addEventListener('fullscreenchange', sync)
+        return () => document.removeEventListener('fullscreenchange', sync)
+    }, [])
+    const label = on ? 'Leave full screen' : 'Full screen'
+    return (
+        <button title={label} aria-label={label} aria-pressed={on}
+            onClick={() => { void (on ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}) }}
+            className={cn(OVERLAY_BTN, FOCUS_OVERLAY, 'hidden md:inline-flex h-9 w-9 px-0')}>
+            {on ? <Minimize size={16} /> : <Maximize size={16} />}
+        </button>
+    )
+}
+
 function StageSeg<T extends string>({ value, options, onChange, label }: {
     value: T; options: { id: T; label: string; icon?: React.ReactNode; hint?: string }[]; onChange: (v: T) => void; label: string
 }) {
@@ -394,6 +412,13 @@ function DevCommand() {
     const activeTab: DockTab = noAvoid && layout.tab === 'avoid' ? 'setup' : layout.tab
     const mapBig = layout.big === 'map'
     const runningMod = useLibraryEntry(ai.mode)
+    // On a phone the link menu is inside the status sheet, so "Connect"
+    // anywhere on this page opens Setup, where the link section is.
+    useEffect(() => {
+        const show = () => { if (window.matchMedia('(max-width: 767px)').matches) update({ tab: 'setup', dockHidden: false }) }
+        window.addEventListener(FOCUS_LINK_EVENT, show)
+        return () => window.removeEventListener(FOCUS_LINK_EVENT, show)
+    }, [update])
     const openAiTab = () => update({ tab: 'ai', dockHidden: false })
     // Running a model shows what it sees: boxes can only be tapped (to pick
     // who to follow) on the processed view, never on the raw one.
@@ -415,7 +440,7 @@ function DevCommand() {
                 <div ref={stageRef} className="relative shrink-0 aspect-video min-h-[200px] md:aspect-auto md:min-h-0 md:shrink md:flex-1 min-w-0 overflow-hidden bg-app-surface-2">
                     <div style={boxFor('video')} className={cn('flex', layout.big !== 'video' && 'max-md:hidden')}>
                         <div className="absolute inset-0 flex">
-                            {wallOn ? <CameraWall onClose={() => setWallOn(false)} /> : <VideoStream bare cleanFeed />}
+                            {wallOn ? <CameraWall onClose={() => setWallOn(false)} /> : <VideoStream bare cleanFeed record={layout.big === 'video'} />}
                             {!wallOn && (
                                 <AspectFrame aspect={aspect}>
                                     <CopilotVideoOverlay fit={innerFit(aspect)} interactive={layout.big === 'video'} />
@@ -482,6 +507,7 @@ function DevCommand() {
                             <button onClick={() => setWallOn(true)} className={cn(OVERLAY_BTN, FOCUS_OVERLAY, 'h-9')}
                                 title="Show every mesh unit delivering video">Wall</button>
                         )}
+                        <FullScreenButton />
                         <button onClick={toggleDock} title={dockHidden ? 'Show panel (P)' : 'Hide panel (P)'}
                             aria-label={dockHidden ? 'Show panel' : 'Hide panel'} aria-expanded={!dockHidden}
                             className={cn(OVERLAY_BTN, FOCUS_OVERLAY, 'hidden md:inline-flex h-9 w-9 px-0')}>
@@ -527,7 +553,7 @@ function DevCommand() {
                                 )}
                                 {activeTab === 'avoid' && !noAvoid && avoidDroneId && (
                                     <>
-                                        <ViewOnlyFence><AvoidancePanel /></ViewOnlyFence>
+                                        <ViewOnlyFence><AvoidancePanel key={avoidDroneId} /></ViewOnlyFence>
                                         {avoid?.enabled && (
                                             <div className="flex flex-col gap-3 border-t border-app-border pt-3">
                                                 <div className="flex gap-2">

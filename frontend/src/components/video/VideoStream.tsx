@@ -37,7 +37,8 @@ import { PictureFitMenu, useVideoAspect } from './PictureFitMenu'
 // leaves this pane black.
 // `noOsd`: the picture only, no flight overlay (Normal mode draws its own,
 // plainer readouts outside the picture).
-export function VideoStream({ bare = false, cleanFeed = false, noOsd = false }: { bare?: boolean; cleanFeed?: boolean; noOsd?: boolean } = {}) {
+// `record`: a bare host that still wants snapshot and recording.
+export function VideoStream({ bare = false, cleanFeed = false, noOsd = false, record = false }: { bare?: boolean; cleanFeed?: boolean; noOsd?: boolean; record?: boolean } = {}) {
     const [hevcFailed, setHevcFailed] = useState(false)
     const {
         remoteStream, localStream,
@@ -226,6 +227,12 @@ export function VideoStream({ bare = false, cleanFeed = false, noOsd = false }: 
                     <div className="absolute bottom-1 left-1 text-[12px] font-bold px-1.5 rounded bg-overlay-scrim text-overlay-text">
                         Local
                     </div>
+                </div>
+            )}
+
+            {bare && record && live && !wcUrl && !localPreviewUrl && (
+                <div className="absolute bottom-2 left-1/2 z-10 -translate-x-1/2">
+                    <RecordingControls videoRef={mainVideoRef} isStreaming={isStreaming} />
                 </div>
             )}
 

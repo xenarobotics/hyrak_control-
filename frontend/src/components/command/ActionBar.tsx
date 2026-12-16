@@ -56,6 +56,14 @@ export function ActionBar({ avoid }: { avoid?: AvoidanceStatus | null }) {
         setWasIndoor(indoor)
         if (indoor) setAlt(a => Math.min(a, INDOOR_TAKEOFF_M))
     }
+    // Typed, then read once on leaving the field: 50 m is one entry, not 40
+    // taps, and a half-typed number never becomes the takeoff height.
+    const [typed, setTyped] = useState<string | null>(null)
+    const commitAlt = () => {
+        const v = Number((typed ?? '').replace(',', '.'))
+        if (typed?.trim() && Number.isFinite(v)) setAlt(Math.round(Math.min(altMax, Math.max(1, v)) * 10) / 10)
+        setTyped(null)
+    }
     const altMax = indoor ? INDOOR_TAKEOFF_MAX_M : 120
     const floor = actingFloorM(avoid ?? null)
     const belowFloor = floor != null && alt < floor
@@ -82,6 +90,7 @@ export function ActionBar({ avoid }: { avoid?: AvoidanceStatus | null }) {
     const midMission = !finished && (t?.mission_current_index ?? -1) > 0
     const pend = (...a: string[]) => a.includes(pendingAction?.action ?? '')
     const takeoffAlt = Math.min(alt, altMax)
+    const takeoffWhy = !linked ? NO_LINK : inAir ? 'Already flying' : !armed ? 'Arm first' : null
 
     // One button, three meanings - always "fly the mission from here".
     const start = finished
@@ -97,14 +106,14 @@ export function ActionBar({ avoid }: { avoid?: AvoidanceStatus | null }) {
         <div className="flex flex-wrap md:flex-nowrap items-center gap-2 min-w-0">
             <BarButton icon={<Power size={16} />} label={armed ? 'Disarm' : 'Arm'} disabled={!linked || (armed && inAir)}
                 tone={armed ? 'warn' : 'go'} pending={pend('arm', 'disarm')}
-                onClick={() => (armed ? disarm() : arm())}
+                onClick={() => { if (!pend('arm', 'disarm')) (armed ? disarm() : arm()) }}
                 why={!linked ? NO_LINK : 'Land before disarming'} />
 
             {/* Take off, with its altitude stepper attached */}
             <div className="hy-pill-group shrink-0" data-size="lg">
-                <WhyDisabled reason={!linked ? NO_LINK : inAir ? 'Already flying' : null} className="inline-flex">
-                    <button onClick={() => sendAction('takeoff', { altitude: takeoffAlt })} disabled={!linked || inAir}
-                        title={!linked || inAir ? undefined : `Take off to ${takeoffAlt} m` + (indoor ? ' (indoor: capped at 2 m)' : '')
+                <WhyDisabled reason={takeoffWhy} className="inline-flex">
+                    <button onClick={() => sendAction('takeoff', { altitude: takeoffAlt })} disabled={!!takeoffWhy}
+                        title={takeoffWhy ? undefined : `Take off to ${takeoffAlt} m` + (indoor ? ' (indoor: capped at 2 m)' : '')
                             + (belowFloor ? `, below the avoidance floor (${floor} m): avoidance cannot steer there` : '')}
                         className={cn('h-full pl-4 pr-3.5 inline-flex items-center gap-2 text-[14px] font-bold whitespace-nowrap text-app-ok hover:bg-app-ok-soft transition-colors duration-[140ms]',
                             'disabled:text-app-text-subtle disabled:hover:bg-transparent disabled:cursor-not-allowed', FOCUS)}>
@@ -116,8 +125,16 @@ export function ActionBar({ avoid }: { avoid?: AvoidanceStatus | null }) {
                     <button onClick={() => setAlt(a => Math.max(indoor ? 1 : 2, a - (indoor ? 0.5 : 1)))}
                         className={cn('h-full w-8 flex items-center justify-center text-app-text-muted hover:text-app-text hover:bg-app-surface-2 transition-colors duration-[140ms]', FOCUS)}
                         aria-label="Lower takeoff altitude" title="Lower takeoff altitude"><Minus size={14} /></button>
-                    <span className={cn('min-w-[46px] text-center text-[14px] font-bold tabular-nums', belowFloor ? 'text-app-warn' : 'text-app-text')}
-                        title={belowFloor ? `Below the avoidance floor (${floor} m)` : 'Takeoff altitude'}>{takeoffAlt} m</span>
+                    <label className={cn('flex items-baseline text-[14px] font-bold tabular-nums', belowFloor ? 'text-app-warn' : 'text-app-text')}
+                        title={belowFloor ? `Below the avoidance floor (${floor} m)` : 'Takeoff altitude'}>
+                        <input inputMode="decimal" aria-label="Takeoff altitude in metres" value={typed ?? String(takeoffAlt)}
+                            onFocus={e => e.currentTarget.select()}
+                            onChange={e => setTyped(e.target.value)}
+                            onBlur={commitAlt}
+                            onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setTyped(null) }}
+                            className={cn('w-8 bg-transparent text-right outline-none rounded-sm', FOCUS)} />
+                        <span className="pl-1">m</span>
+                    </label>
                     <button onClick={() => setAlt(a => Math.min(altMax, a + (indoor ? 0.5 : 1)))}
                         className={cn('h-full w-8 flex items-center justify-center text-app-text-muted hover:text-app-text hover:bg-app-surface-2 transition-colors duration-[140ms]', FOCUS)}
                         aria-label="Raise takeoff altitude" title="Raise takeoff altitude"><Plus size={14} /></button>

@@ -15,6 +15,7 @@ export interface Situation {
     mode: string
     /** The box the pilot tapped, or the one being followed. */
     selected: number | null
+    vehicle: boolean
     task: 'follow' | 'other' | null
 }
 
@@ -22,7 +23,7 @@ export function suggestionsFor(s: Situation): string[] {
     const out: string[] = []
     if (s.task) out.push(s.task === 'follow' ? 'Stop following' : 'Hold')
     if (s.video && s.selected !== null && !s.task) {
-        const who = s.mode === 'traffic-management' ? `vehicle ${s.selected}` : `person ${s.selected}`
+        const who = s.vehicle ? `vehicle ${s.selected}` : `person ${s.selected}`
         if (s.linked && s.inAir) out.push(`Follow ${who}`)
         out.push(`Track ${who}`)
     }
@@ -42,9 +43,12 @@ export function useSuggestions(): string[] {
         linked: s.telemetryStatus === 'connected',
         inAir: !!s.telemetry?.flight_mode?.is_in_air,
         mode: String(s.mode),
-        // Only these two trackers give a box a number Copilot can act on.
-        selected: s.mode === 'person-tracking' ? s.cvResults?.selected_id ?? null
-            : s.mode === 'traffic-management' ? s.cvResults?.locked_track_id ?? null : null,
+        // The trackers that give a box a number Copilot can act on
+        // (NUMBER_MODES in backend/app/copilot/service.py).
+        selected: s.mode === 'human-tracking' ? s.cvResults?.selected_id ?? null
+            : s.mode === 'person-tracking' ? s.cvResults?.target_id ?? null
+                : s.mode === 'traffic-management' ? s.cvResults?.locked_track_id ?? null : null,
+        vehicle: s.mode === 'traffic-management' && s.cvResults?.locked_kind !== 'person',
     })))
     return suggestionsFor({
         ...now, video: isStreaming,

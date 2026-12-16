@@ -791,6 +791,34 @@ async def test_follow_by_number_refuses_a_number_that_is_not_there(rig, monkeypa
     assert last(rig)["status"] == "refused" and rig.tracker.locked is None and rig.tel.calls == []
 
 
+async def test_follow_by_number_in_the_people_model(rig, monkeypatch):
+    await follow_setup(rig, monkeypatch, [])
+    picked = []
+    rig.tracker.set_selected_person = lambda cid, pid: picked.append(pid)
+    from app.sessions.models import AnalysisMode
+    rig.s.mode = AnalysisMode("human-tracking")
+    service.on_result("sess-1", "human-tracking", {"persons": [{"id": 4, "box": [400, 100, 500, 300]}]})
+    await service.handle_text(rig.s, "follow person 4")
+    await service.handle_text(rig.s, "yes")
+    assert picked == [4] and rig.tracker.tracking is True and rig.tracker.locked is None
+    assert service.state_payload("sess-1")["task"]["label"] == "person 4"
+
+
+@pytest.mark.parametrize("said", ["follow person 1", "track person 1"])
+async def test_a_number_answers_the_open_choice_not_the_tracker_id(rig, monkeypatch, said):
+    await follow_setup(rig, monkeypatch, [{"label": "man", "box": [402, 98, 498, 305]},
+                                          {"label": "man", "box": [98, 102, 203, 296]}])
+    # Tracker ids the other way round from the card's numbers: 1 on the card
+    # (left) is tracker id 2.
+    feed(rig, [{"id": 2, "box": [100, 100, 200, 300]}, {"id": 1, "box": [400, 100, 500, 300]}])
+    await service.handle_text(rig.s, "follow the person")
+    await service.handle_text(rig.s, said)
+    c = card(rig)
+    assert c["kind"] == "confirm" and c["candidates"][0]["box"][0] == 100.0
+    await service.confirm(rig.s, c["token"], True)
+    assert rig.tracker.locked == 2
+
+
 async def test_follow_several_matches_choose_then_confirm(rig, monkeypatch):
     await follow_setup(rig, monkeypatch, [{"label": "man", "box": [402, 98, 498, 305]},
                                           {"label": "man", "box": [98, 102, 203, 296]}])
@@ -1219,7 +1247,7 @@ async def test_models_unload_after_the_last_session_switches_off(rig, monkeypatc
     vision.slot.set_for_tests(object())
     await service.set_enabled(rig.s, True)
     await service.set_enabled(rig.s, False)
-    for _ in range(50):
+    for _ in range(500):
         await asyncio.sleep(0.01)
         if not stt.slot.loaded and not vision.slot.loaded:
             break

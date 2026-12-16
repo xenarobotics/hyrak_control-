@@ -173,6 +173,17 @@ async def run_guarded_action(sio, session, tel, action: str, data: dict, sid) ->
         if sio is not None and sid:
             await sio.emit("fc_message", payload, to=sid)
 
+    # PX4 accepts takeoff while disarmed: it only switches mode, the drone
+    # stays on the ground and the page says "Taking off". Give an Arm pressed
+    # a moment ago time to show up in telemetry, then say what is missing.
+    if action == "takeoff":
+        for _ in range(8):
+            if tel.snapshot.flight_mode.is_armed:
+                break
+            await asyncio.sleep(0.25)
+        else:
+            return {"action": action, "ok": False, "error": "Arm the drone first"}
+
     # No arming/takeoff inside a red zone, unless an approved, in-window
     # permit for this drone covers every red zone at this spot.
     if action in ("arm", "takeoff"):
