@@ -361,8 +361,8 @@ async def upload_mission_for(session, tel, data: dict) -> dict:
 
     if not waypoints:
         return {"ok": False, "msg": "No waypoints provided"}
-    from app.planner.service import upload_problem
-    problem = upload_problem(waypoints, tel)
+    from app.planner.service import checked_upload
+    waypoints, problem = checked_upload(waypoints, tel)
     if problem:
         return {"ok": False, "msg": problem}
 

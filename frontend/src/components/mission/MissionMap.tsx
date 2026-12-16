@@ -16,7 +16,7 @@ import {
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 
-import { useMissionStore, planKeyForDrone } from '@/store/mission'
+import { useMissionStore, useRtlWaypoint, planKeyForDrone } from '@/store/mission'
 import { useDroneStore } from '@/store/drone'
 import { useSwarmStore } from '@/store/swarm'
 import { MAP_LAYERS, WP_META } from '@/types/mission'
@@ -586,7 +586,6 @@ export default function MissionMap({ readOnly = false, follow = false, compact =
 } = {}) {
   const rawWaypoints       = useMissionStore(s => s.waypoints)
   const homePosition       = useMissionStore(s => s.homePosition)
-  const getRtlWaypoint     = useMissionStore(s => s.getRtlWaypoint)
   const savedLayer         = useMissionStore(s => s.mapLayer)
   const mapLayer           = layer ?? savedLayer
   const surveyPolygon      = useMissionStore(s => s.surveyPolygon)
@@ -606,7 +605,7 @@ export default function MissionMap({ readOnly = false, follow = false, compact =
   // store) - never part of the orderable/flown path. Defensive filter in case
   // older persisted data still has a legacy 'rtl' type entry.
   const waypoints = useMemo(() => rawWaypoints.filter(w => w.type !== 'rtl'), [rawWaypoints])
-  const rtlWp = getRtlWaypoint()
+  const rtlWp = useRtlWaypoint()
 
   const layerDef = MAP_LAYERS.find(l => l.key === mapLayer) ?? MAP_LAYERS[0]
   const dronePos = telemetry?.position

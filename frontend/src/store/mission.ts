@@ -1,7 +1,9 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import type { MapLayer, MissionStats, SurveyConfig, SurveyPoint, Waypoint, WaypointType } from '@/types/mission'
+import { useShallow } from 'zustand/react/shallow'
+import type { MapLayer, MissionStats, ReturnPoint, SurveyConfig, SurveyPoint, Waypoint, WaypointType } from '@/types/mission'
 import { generateSurveyLines, serpentine } from '@/lib/survey'
+import { readStored, readWaypoint } from '@/lib/planFile'
 import { useSwarmStore } from './swarm'
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -33,8 +35,17 @@ export const RTL_SENTINEL_ID = '__rtl__'
 // the active drone saves the working set under the old key and loads the new one.
 export interface DronePlan {
   waypoints: Waypoint[]
-  rtlPosition: { lat: number; lng: number; altitude: number } | null
+  rtlPosition: ReturnPoint | null
 }
+
+/** One undo step: the plan as it was. Terrain follow is part of it, because
+ *  it decides what every height means. */
+interface PlanStep extends DronePlan {
+  terrainFollow: boolean
+  /** The step replaced the whole plan (open, import, clear). */
+  whole: boolean
+}
+const MAX_UNDO = 50
 
 // Plan key: 'primary' when no fleet drone is selected, 'drone-<id>' otherwise.
 export const PRIMARY_PLAN_KEY = 'primary'
@@ -44,10 +55,11 @@ export const planKeyForDrone = (id: number) => `drone-${id}`
 // matches. uploadedSignatures remembers, per plan key, the signature that was
 // last successfully uploaded; "is this plan on the drone?" is then a pure
 // comparison, so switching between fleet drones can never forget upload state
-// and any edit invalidates it automatically.
-export const planSignature = (wps: Waypoint[]) =>
-  JSON.stringify(wps.map(w => [w.lat, w.lng, w.altitude, w.speed, w.holdTime, w.type, w.yaw, w.turnRadius,
-    ...(w.actions?.length ? [w.actions] : [])]))
+// and any edit invalidates it automatically. Terrain follow and auto heading
+// change what is sent, so they count as edits too.
+export const planSignature = (wps: Waypoint[], how: { terrainFollow: boolean; autoHeading: boolean }) =>
+  JSON.stringify([how.terrainFollow, how.autoHeading, ...wps.map(w => [w.lat, w.lng, w.altitude, w.speed, w.holdTime, w.type, w.yaw, w.turnRadius,
+    ...(w.actions?.length ? [w.actions] : [])])])
 
 interface MissionStore {
   // State
@@ -55,7 +67,12 @@ interface MissionStore {
   selectedId: string | null
   homePosition: { lat: number; lng: number } | null
   // null = mirrors the takeoff waypoint (or waypoints[0]); set once the user edits it
-  rtlPosition: { lat: number; lng: number; altitude: number } | null
+  rtlPosition: ReturnPoint | null
+  // Undo and redo of plan edits, newest last. Not kept across reloads.
+  past: PlanStep[]
+  future: PlanStep[]
+  // Set when the plan kept in the browser had to be repaired on load.
+  planNotice: string | null
   plans: Record<string, DronePlan>   // banked plans for non-active drones
   activePlanKey: string              // which drone the working set belongs to
   uploadedSignatures: Record<string, string>  // planKey → signature last uploaded OK
@@ -77,7 +94,7 @@ interface MissionStore {
 
   // Computed
   stats: () => MissionStats
-  getRtlWaypoint: () => { lat: number; lng: number; altitude: number }
+  getRtlWaypoint: () => ReturnPoint
 
   // Actions
   addWaypoint: (lat: number, lng: number, type?: WaypointType) => void
@@ -99,7 +116,12 @@ interface MissionStore {
   setDefaultAltitude: (m: number) => void
   setDefaultSpeed: (ms: number) => void
   clearMission: () => void
-  importWaypoints: (wps: Waypoint[]) => void
+  /** Replaces the plan. Throws, changing nothing, when a waypoint is not valid. */
+  importWaypoints: (wps: Waypoint[], opts?: { returnPoint?: ReturnPoint | null; terrainFollow?: boolean }) => void
+  /** Both return true when the step swapped the whole plan. */
+  undo: () => boolean
+  redo: () => boolean
+  clearPlanNotice: () => void
   switchPlan: (key: string) => void
   assignFleetPlans: (assignments: Record<string, DronePlan>) => void
   markPlanUploaded: (key: string, signature: string) => void
@@ -123,11 +145,54 @@ function generateGrid(polygon: SurveyPoint[], config: SurveyConfig): SurveyPoint
   return serpentine(generateSurveyLines(polygon, config))
 }
 
+// ── Undo ────────────────────────────────────────────────────────────────────
+
+const stepOf = (s: MissionStore, whole: boolean): PlanStep =>
+  ({ waypoints: s.waypoints, rtlPosition: s.rtlPosition, terrainFollow: s.terrainFollow, whole })
+
+/** A change to the plan that can be undone. Return {} for no change. */
+const edit = (change: (s: MissionStore) => Partial<MissionStore>, whole = false): void => {
+  useMissionStore.setState(s => {
+    const next = change(s)
+    if (Object.keys(next).length === 0) return next
+    return { ...next, past: [...s.past, stepOf(s, whole)].slice(-MAX_UNDO), future: [] }
+  })
+}
+
+const travel = (from: 'past' | 'future', to: 'past' | 'future'): boolean => {
+  const s = useMissionStore.getState()
+  const step = s[from].at(-1)
+  if (!step) return false
+  const { whole, ...plan } = step
+  const kept = s.selectedId === RTL_SENTINEL_ID || plan.waypoints.some(w => w.id === s.selectedId)
+  useMissionStore.setState({
+    ...plan,
+    [from]: s[from].slice(0, -1),
+    [to]: [...s[to], stepOf(s, whole)],
+    selectedId: kept ? s.selectedId : null,
+    surveyGenerated: false,
+  })
+  return whole
+}
+
+/** Whatever was saved, the page must open: see lib/planFile readStored. */
+function mergeSaved(saved: unknown, current: MissionStore): MissionStore {
+  const { state, dropped: n } = readStored(saved)
+  return {
+    ...current, ...state,
+    planNotice: n === 0 ? null
+      : `${n} saved waypoint${n === 1 ? '' : 's'} could not be read and ${n === 1 ? 'was' : 'were'} removed. Check the plan before you fly it.`,
+  }
+}
+
 export const useMissionStore = create<MissionStore>()(persist((set, get) => ({
   waypoints: [],
   selectedId: null,
   homePosition: null,
   rtlPosition: null,
+  past: [],
+  future: [],
+  planNotice: null,
   plans: {},
   activePlanKey: PRIMARY_PLAN_KEY,
   uploadedSignatures: {},
@@ -184,7 +249,7 @@ export const useMissionStore = create<MissionStore>()(persist((set, get) => ({
   },
 
   addWaypoint: (lat, lng, type = 'waypoint') =>
-    set(s => {
+    edit(s => {
       const wp: Waypoint = {
         id: uid(),
         lat: Math.round(lat * 1e7) / 1e7,
@@ -200,20 +265,23 @@ export const useMissionStore = create<MissionStore>()(persist((set, get) => ({
     }),
 
   removeWaypoint: id =>
-    set(s => ({
+    edit(s => ({
       waypoints: s.waypoints.filter(w => w.id !== id),
       selectedId: s.selectedId === id ? null : s.selectedId,
     })),
 
   updateWaypoint: (id, patch) =>
-    set(s => ({
-      waypoints: s.waypoints.map(w => (w.id === id ? { ...w, ...patch } : w)),
-    })),
+    edit(s => {
+      const wp = s.waypoints.find(w => w.id === id)
+      const same = (Object.keys(patch) as (keyof Waypoint)[]).every(k => wp?.[k] === patch[k])
+      if (!wp || same) return {}
+      return { waypoints: s.waypoints.map(w => (w.id === id ? { ...w, ...patch } : w)) }
+    }),
 
   selectWaypoint: id => set({ selectedId: id }),
 
   moveWaypoint: (from, to) =>
-    set(s => {
+    edit(s => {
       const wps = [...s.waypoints]
       const [moved] = wps.splice(from, 1)
       wps.splice(to, 0, moved)
@@ -223,7 +291,7 @@ export const useMissionStore = create<MissionStore>()(persist((set, get) => ({
   setHomePosition: (lat, lng) => set({ homePosition: { lat, lng } }),
 
   setRtlPosition: (lat, lng) =>
-    set(s => ({
+    edit(s => ({
       rtlPosition: {
         ...s.getRtlWaypoint(),
         lat: Math.round(lat * 1e7) / 1e7,
@@ -231,12 +299,12 @@ export const useMissionStore = create<MissionStore>()(persist((set, get) => ({
       },
     })),
   setRtlAltitude: altitude =>
-    set(s => ({ rtlPosition: { ...s.getRtlWaypoint(), altitude } })),
-  resetRtlToTakeoff: () => set({ rtlPosition: null }),
+    edit(s => ({ rtlPosition: { ...s.getRtlWaypoint(), altitude } })),
+  resetRtlToTakeoff: () => edit(() => ({ rtlPosition: null })),
 
   setMapLayer: layer => set({ mapLayer: layer }),
   setMapView: view => set({ mapView: view }),
-  setTerrainFollow: on => set({ terrainFollow: on }),
+  setTerrainFollow: on => edit(() => ({ terrainFollow: on })),
   setAutoHeading: on => set({ autoHeading: on }),
   setFollowDrone: on => set({ followDrone: on }),
   setAutoFollowOnMission: on => set({ autoFollowOnMission: on }),
@@ -244,7 +312,10 @@ export const useMissionStore = create<MissionStore>()(persist((set, get) => ({
   setDefaultAltitude: m => set({ defaultAltitude: m }),
   setDefaultSpeed: ms => set({ defaultSpeed: ms }),
 
-  clearMission: () => set({ waypoints: [], selectedId: null }),
+  clearMission: () => edit(() => ({ waypoints: [], rtlPosition: null, selectedId: null }), true),
+  undo: () => travel('past', 'future'),
+  redo: () => travel('future', 'past'),
+  clearPlanNotice: () => set({ planNotice: null }),
 
   // Bank the current working set under its plan key and load the plan for
   // `key` (empty plan if this drone was never planned before).
@@ -262,6 +333,8 @@ export const useMissionStore = create<MissionStore>()(persist((set, get) => ({
         waypoints: next.waypoints,
         rtlPosition: next.rtlPosition,
         selectedId: null,
+        past: [],     // the steps belong to the other drone's plan
+        future: [],
         surveyMode: false,
         surveyGenerated: false,
       }
@@ -270,31 +343,28 @@ export const useMissionStore = create<MissionStore>()(persist((set, get) => ({
   // Bank a batch of per-drone plans at once (fleet survey assignment). If one
   // of them belongs to the currently active drone, it also becomes the
   // working set so the map preview updates immediately.
-  assignFleetPlans: assignments =>
-    set(s => {
-      const plans = { ...s.plans, ...assignments }
-      const active = assignments[s.activePlanKey]
-      return active
-        ? { plans, waypoints: active.waypoints, rtlPosition: active.rtlPosition, selectedId: null }
-        : { plans }
-    }),
+  assignFleetPlans: assignments => {
+    set(s => ({ plans: { ...s.plans, ...assignments } }))
+    const active = assignments[get().activePlanKey]
+    if (active) edit(() => ({ waypoints: active.waypoints, rtlPosition: active.rtlPosition, selectedId: null }), true)
+  },
 
   markPlanUploaded: (key, signature) =>
     set(s => ({ uploadedSignatures: { ...s.uploadedSignatures, [key]: signature } })),
 
-  // Strip any legacy 'rtl'-type entries out of imported lists - RTL now lives
+  // The return point belongs to the plan: the new plan's own, or the takeoff
+  // point. Legacy 'rtl'-type entries are stripped out of the list - RTL lives
   // in rtlPosition, never in the orderable waypoints array.
-  importWaypoints: wps =>
-    set(s => {
-      const legacyRtl = wps.find(w => w.type === 'rtl')
-      return {
-        waypoints: wps.filter(w => w.type !== 'rtl'),
-        selectedId: null,
-        rtlPosition: legacyRtl
-          ? { lat: legacyRtl.lat, lng: legacyRtl.lng, altitude: legacyRtl.altitude }
-          : s.rtlPosition,
-      }
-    }),
+  importWaypoints: (raw, { returnPoint = null, terrainFollow } = {}) => {
+    const wps = raw.map(readWaypoint)
+    const legacy = wps.find(w => w.type === 'rtl')
+    edit(s => ({
+      waypoints: wps.filter(w => w.type !== 'rtl'),
+      selectedId: null,
+      rtlPosition: legacy ? { lat: legacy.lat, lng: legacy.lng, altitude: legacy.altitude } : returnPoint,
+      terrainFollow: terrainFollow ?? s.terrainFollow,
+    }), true)
+  },
 
   // Survey planner
   setSurveyMode: on => set({ surveyMode: on, surveyPolygon: on ? [] : get().surveyPolygon, surveyGenerated: on ? get().surveyGenerated : false }),
@@ -328,11 +398,12 @@ export const useMissionStore = create<MissionStore>()(persist((set, get) => ({
       turnRadius: surveyConfig.turnRadius,
     }))
     // Keep polygon so user can adjust params and re-generate
-    set({ waypoints: wps, selectedId: null, surveyGenerated: true })
+    edit(() => ({ waypoints: wps, selectedId: null, surveyGenerated: true }), true)
   },
   setSurveyGenerated: v => set({ surveyGenerated: v }),
 }), {
   name: 'verocore-mission',
+  merge: mergeSaved,
   // Only persist the parts that should survive a page refresh
   partialize: (s) => ({
     waypoints:       s.waypoints,
@@ -347,6 +418,10 @@ export const useMissionStore = create<MissionStore>()(persist((set, get) => ({
     defaultSpeed:         s.defaultSpeed,
   }),
 }))
+
+/** The return point, kept up to date. Never call getRtlWaypoint() while
+ *  rendering: the React compiler caches it and the panel shows an old one. */
+export const useRtlWaypoint = () => useMissionStore(useShallow(s => s.getRtlWaypoint()))
 
 // ── Per-drone plan switching ────────────────────────────────────────────────
 // Selecting a different fleet drone (or leaving swarm mode) swaps the working

@@ -24,6 +24,13 @@ export interface Waypoint {
   actions?: WaypointAction[]
 }
 
+/** Where Return flies to when the pilot moved it off the takeoff point. */
+export interface ReturnPoint {
+  lat: number
+  lng: number
+  altitude: number
+}
+
 export interface MissionStats {
   waypointCount: number
   totalDistanceM: number

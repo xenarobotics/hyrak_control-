@@ -798,8 +798,8 @@ def register_swarm_events(sio, session_manager: SessionManager):
                 "drone_id": drone_id, "ok": False, "msg": "No waypoints provided",
             }, to=sid)
             return
-        from app.planner.service import upload_problem
-        problem = upload_problem(waypoints, tel)
+        from app.planner.service import checked_upload
+        waypoints, problem = checked_upload(waypoints, tel)
         if problem:
             await sio.emit("swarm_mission_upload_result", {
                 "drone_id": drone_id, "ok": False, "msg": problem,

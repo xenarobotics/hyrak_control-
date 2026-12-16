@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { useMissionStore, RTL_SENTINEL_ID } from '@/store/mission'
+import { useMissionStore, useRtlWaypoint, RTL_SENTINEL_ID } from '@/store/mission'
 import { useDroneStore } from '@/store/drone'
 import { WP_META } from '@/types/mission'
 import type { Waypoint } from '@/types/mission'
@@ -37,7 +37,6 @@ export default function WaypointPanel({ readOnly = false }: { readOnly?: boolean
   const selectWaypoint = useMissionStore(s => s.selectWaypoint)
   const removeWaypoint = useMissionStore(s => s.removeWaypoint)
   const moveWaypoint    = useMissionStore(s => s.moveWaypoint)
-  const getRtlWaypoint  = useMissionStore(s => s.getRtlWaypoint)
 
   // Active mission WP comes from live telemetry
   const missionCurrentIndex = useDroneStore(s => s.telemetry?.mission_current_index ?? -1)
@@ -50,7 +49,7 @@ export default function WaypointPanel({ readOnly = false }: { readOnly?: boolean
   // case older persisted/imported data still has a legacy 'rtl' type entry.
   const orderable = waypoints.filter(w => w.type !== 'rtl')
   const rtlActive = selectedId === RTL_SENTINEL_ID
-  const rtlWp = getRtlWaypoint()
+  const rtlWp = useRtlWaypoint()
 
   return (
     <div className="flex flex-col gap-1 pr-1">

@@ -131,7 +131,7 @@ export function LinkCluster({ avoid }: { avoid: AvoidanceStatus | null }) {
     }, [])
 
     // One restart at a time: a second change cancels the first (see
-    // StatusBarLinks for the wedged-feed story behind this).
+    // git history of StatusBarLinks.tsx for the wedged-feed story behind this).
     const restartTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
     useEffect(() => () => { if (restartTimer.current) clearTimeout(restartTimer.current) }, [])
     const restart = () => {

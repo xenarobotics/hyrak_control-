@@ -30,11 +30,14 @@ import {
     ZONE_COLORS, geoRings, polygonFromPoints, zoneRings, type ZoneClass, type ZoneFeature,
 } from '@/components/admin/zones'
 import { OptionSelect } from '@/components/config/OptionSelect'
+import { NumberInput } from '@/components/ui/number-input'
 
 const LAYERS: ZoneLayer[] = ['regulatory', 'area', 'site']
 const LAYER_WEIGHT: Record<ZoneLayer, number> = { regulatory: 2, area: 1.5, site: 1 }
 
 type Failure = { title: string; text: string }
+
+const BAD_CEILING: Failure = { title: 'SAVE FAILED', text: 'The ceiling is not a number. Type metres, or leave it blank for all altitudes.' }
 
 /** A refusal worded by the server, headed by what kind of refusal it was. */
 function failure(r: ApiResult<unknown>, action: string): Failure | null {
@@ -110,7 +113,10 @@ export default function ZoneEditor({
     const [points, setPoints] = useState<[number, number][]>([])
     const [zoneClass, setZoneClass] = useState<ZoneClass>('red')
     const [name, setName] = useState('')
-    const [ceiling, setCeiling] = useState('')
+    // Metres, or null for all altitudes.
+    const [ceiling, setCeiling] = useState<number | null>(null)
+    // The ceiling field holds text that is not a number (either form).
+    const [badCeiling, setBadCeiling] = useState(false)
     // Red only: no permit can ever be requested for it (an airport, say).
     const [prohibited, setProhibited] = useState(false)
     const [saving, setSaving] = useState(false)
@@ -119,7 +125,7 @@ export default function ZoneEditor({
     const [editingId, setEditingId] = useState<string | null>(null)
     const [editName, setEditName] = useState('')
     const [editClass, setEditClass] = useState<ZoneClass>('red')
-    const [editCeiling, setEditCeiling] = useState('')
+    const [editCeiling, setEditCeiling] = useState<number | null>(null)
     const [editActive, setEditActive] = useState(true)
     const [editProhibited, setEditProhibited] = useState(false)
     const [pickedLayer, setPickedLayer] = useState<ZoneLayer | null>(null)
@@ -154,18 +160,23 @@ export default function ZoneEditor({
         setEditingId(z.properties.id)
         setEditName(z.properties.name)
         setEditClass(z.properties.zone_class)
-        setEditCeiling(z.properties.ceiling_m != null ? String(z.properties.ceiling_m) : '')
+        setEditCeiling(z.properties.ceiling_m)
+        setBadCeiling(false)
+        setListFailure(null)
         setEditActive(z.properties.active)
         setEditProhibited(z.properties.permission_required === false)
     }
 
     const saveEdit = async () => {
         if (!editingId) return
+        if (badCeiling) { setListFailure(BAD_CEILING); return }
         setListFailure(null)
         const r = await updateZone(editingId, {
             name: editName,
             zone_class: editClass,
-            ceiling_m: editCeiling !== '' ? Number(editCeiling) : null,
+            // Sent along so the server can check the ceiling against it.
+            floor_m: zones.find(z => z.properties.id === editingId)?.properties.floor_m ?? 0,
+            ceiling_m: editCeiling,
             active: editActive,
             permission_required: !(editClass === 'red' && editProhibited),
         })
@@ -182,7 +193,8 @@ export default function ZoneEditor({
         setDrawing(false)
         setPoints([])
         setName('')
-        setCeiling('')
+        setCeiling(null)
+        setBadCeiling(false)
         setProhibited(false)
         setError(null)
         setSaveFailure(null)
@@ -190,6 +202,7 @@ export default function ZoneEditor({
 
     const save = async () => {
         if (points.length < 3) return
+        if (badCeiling) { setSaveFailure(BAD_CEILING); return }
         setSaving(true)
         setError(null)
         setSaveFailure(null)
@@ -197,7 +210,7 @@ export default function ZoneEditor({
             name: name || undefined,
             zone_class: zoneClass,
             geometry: polygonFromPoints(points),
-            ceiling_m: ceiling !== '' ? Number(ceiling) : undefined,
+            ceiling_m: ceiling ?? undefined,
             permission_required: !(zoneClass === 'red' && prohibited),
             layer: drawLayer ?? undefined,
             workspace_id: drawWs?.id,
@@ -339,10 +352,14 @@ export default function ZoneEditor({
                                                 ))}
                                             </div>
                                             <div className="flex items-center gap-2">
-                                                <input
+                                                <NumberInput
+                                                    key={editingId}
                                                     value={editCeiling}
-                                                    onChange={e => setEditCeiling(e.target.value.replace(/[^0-9.]/g, ''))}
-                                                    placeholder="ceiling m"
+                                                    onCommit={setEditCeiling}
+                                                    onBlank={() => setEditCeiling(null)}
+                                                    onBad={setBadCeiling}
+                                                    aria-label="Ceiling in metres, blank for all altitudes"
+                                                    placeholder="all altitudes"
                                                     className="flex-1 bg-app-surface-2 border border-app-border-strong rounded-md px-2 h-8 text-[13px] text-app-text outline-none placeholder:text-app-text-subtle"
                                                 />
                                                 <label className="flex items-center gap-1 text-[12px] text-app-text-muted">
@@ -489,10 +506,13 @@ export default function ZoneEditor({
                             placeholder="zone name (optional)"
                             className="w-full bg-app-surface-2 border border-app-border-strong rounded-md px-2 h-8 text-[13px] text-app-text outline-none placeholder:text-app-text-subtle"
                         />
-                        <input
+                        <NumberInput
                             value={ceiling}
-                            onChange={e => setCeiling(e.target.value.replace(/[^0-9.]/g, ''))}
-                            placeholder="ceiling m AGL (optional - blank = all altitudes)"
+                            onCommit={setCeiling}
+                            onBlank={() => setCeiling(null)}
+                            onBad={setBadCeiling}
+                            aria-label="Ceiling in metres above ground, blank for all altitudes"
+                            placeholder="ceiling in m, blank = all altitudes"
                             className="w-full bg-app-surface-2 border border-app-border-strong rounded-md px-2 h-8 text-[13px] text-app-text outline-none placeholder:text-app-text-subtle"
                         />
                         {zoneClass === 'red' && (

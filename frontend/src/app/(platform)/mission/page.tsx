@@ -3,13 +3,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
-import { useMissionStore, planKeyForDrone, planSignature } from '@/store/mission'
+import { useMissionStore, planKeyForDrone, planSignature, RTL_SENTINEL_ID } from '@/store/mission'
 import { expandWaypointsWithTurnRadius, type UploadWp } from '@/lib/uploadPath'
 import FleetMissionPanel from '@/components/mission/FleetMissionPanel'
 import { useDroneStore } from '@/store/drone'
 import { useSwarmStore } from '@/store/swarm'
 import { useDrone } from '@/hooks/useDrone'
-import { MAP_LAYERS, MAV_FRAME_GLOBAL_RELATIVE_ALT, MAV_FRAME_GLOBAL_TERRAIN_ALT } from '@/types/mission'
+import { MAP_LAYERS } from '@/types/mission'
+import { WP_LIMITS, buildPlanFile, parsePlanFile } from '@/lib/planFile'
+import { NumberInput } from '@/components/ui/number-input'
 import type { MapLayer, Waypoint } from '@/types/mission'
 import WaypointPanel from '@/components/mission/WaypointPanel'
 import { AvoidancePanel } from '@/components/avoidance/AvoidancePanel'
@@ -37,7 +39,7 @@ import {
   Route, Clock, ArrowUpDown, Gauge, Box, Square, Waves,
   PlayCircle, PauseCircle, Check, AlertTriangle, Battery, Wind,
   Navigation, Home, Loader2, WifiOff,
-  Compass, Crosshair, ChevronDown, FolderOpen, Eye, LineChart,
+  Compass, Crosshair, ChevronDown, FolderOpen, Eye, LineChart, Undo2,
 } from 'lucide-react'
 
 // Leaflet accesses `window` - no SSR
@@ -108,11 +110,13 @@ const AVOID_POPOVER_KEY = 'hyrak.mission.avoidLegendOpen'
 
 // ── Page ────────────────────────────────────────────────────────────────────
 
-/** One QGroundControl .plan SimpleItem, as far as the importer reads it. */
-interface PlanItem {
-  command: number
-  /** [hold, accept radius, pass radius, yaw, lat, lng, alt] */
-  params: (number | null)[]
+/** Something that takes typed text has the keyboard, or a dialog is open. */
+function keysBusy(): boolean {
+  if (document.querySelector('[aria-modal="true"]')) return true
+  const el = document.activeElement
+  if (el instanceof HTMLInputElement) return !['range', 'checkbox', 'radio', 'button'].includes(el.type)
+  return el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement
+    || (el instanceof HTMLElement && el.isContentEditable)
 }
 
 export default function MissionPage() {
@@ -189,7 +193,7 @@ export default function MissionPage() {
   const uploadedSignatures = useMissionStore(s => s.uploadedSignatures)
   const markPlanUploaded   = useMissionStore(s => s.markPlanUploaded)
   const missionUploaded =
-    waypoints.length > 0 && uploadedSignatures[activePlanKey] === planSignature(waypoints)
+    waypoints.length > 0 && uploadedSignatures[activePlanKey] === planSignature(waypoints, { terrainFollow, autoHeading })
   // Which plan an in-flight upload belongs to, so the success event marks the
   // right signature even if the user switches drones while it's uploading.
   const pendingUploadRef = useRef<{ key: string; sig: string } | null>(null)
@@ -217,6 +221,10 @@ export default function MissionPage() {
   const [isUploading, setIsUploading]           = useState(false)
   const [showStartConfirm, setShowStartConfirm] = useState(false)
   const [uploadError, setUploadError]           = useState<string | null>(null)
+  // A calm message in the same place. With `undo` it offers to take back the
+  // step just made, so the next plan edit ends it.
+  const [notice, setNotice] = useState<{ text: string; undo?: Waypoint[] } | null>(null)
+  if (notice?.undo && notice.undo !== waypoints) setNotice(null)
   const [rtlLandConfirmVisible, setRtlLandConfirmVisible] = useState(false)
   const [rtlReturning, setRtlReturning]     = useState(false)
   // Fleet RTL progress: how many of the returning drones are at their homes
@@ -310,19 +318,17 @@ export default function MissionPage() {
     return () => clearTimeout(t)
   }, [telStatus, activeDroneId, swarmEnabled, permitScope])
 
-  const loadPermitMission = useCallback((p: MyPermit) => {
-    const wps = p.waypoints.map((w, i) => ({
-      id: `permit_${p.id.slice(0, 8)}_${i}`,
-      lat: w.lat, lng: w.lng,
-      altitude: w.altitude ?? 10,
-      speed: w.speed ?? 5,
-      holdTime: w.hold_time ?? 0,
-      type: (w.type ?? 'waypoint') as Waypoint['type'],
-      yaw: w.yaw ?? null,
-    } as Waypoint))
-    importWaypoints(wps)
-    setShowPermits(false)
+  // Replace the plan. A plan with a bad waypoint is refused, with the reason.
+  const loadPlan = useCallback((...plan: Parameters<typeof importWaypoints>): boolean => {
+    try { importWaypoints(...plan); return true }
+    catch (e) { setUploadError((e as Error).message); return false }
   }, [importWaypoints])
+
+  const loadPermitMission = useCallback((p: MyPermit) => {
+    // The approved path already has its corners rounded: not a second time.
+    loadPlan(fromWire(p.waypoints, `permit_${p.id.slice(0, 8)}`).map(w => ({ ...w, turnRadius: 0 })))
+    setShowPermits(false)
+  }, [loadPlan])
 
   // Auto-dismiss upload toast after 4s; clear loading state when result arrives
   useEffect(() => {
@@ -385,26 +391,28 @@ export default function MissionPage() {
     setWasMission(false)
   }
 
-  // One-time migration: older persisted sessions may still have an explicit
-  // 'rtl'-type entry in the waypoints array (added by the old "Add RTL"
-  // toolbar button). RTL is now tracked separately via rtlPosition, so pull
-  // any legacy entry out of the array instead of just filtering it at render time.
-  useEffect(() => {
-    const state = useMissionStore.getState()
-    const legacy = state.waypoints.find(w => w.type === 'rtl')
-    if (!legacy) return
-    useMissionStore.setState({
-      waypoints: state.waypoints.filter(w => w.type !== 'rtl'),
-      rtlPosition: state.rtlPosition ?? { lat: legacy.lat, lng: legacy.lng, altitude: legacy.altitude },
-    })
-  }, [])
+  // Why a link or simulator start was refused (the status bar, also on this
+  // page, only shows that it failed).
+  useEffect(() => useDroneStore.subscribe((now, before) => {
+    if (now.telemetryStatus !== 'error' || !now.telemetryError) return
+    if (before.telemetryStatus !== 'error' || before.telemetryError !== now.telemetryError) setUploadError(now.telemetryError)
+  }), [])
 
-  // Auto-dismiss upload error after 4s
+  // The plan kept in this browser had to be repaired: say so, until closed.
+  const planNotice = useMissionStore(s => s.planNotice)
+  const clearPlanNotice = useMissionStore(s => s.clearPlanNotice)
+
+  // Messages go away by themselves, the longer ones later.
   useEffect(() => {
     if (!uploadError) return
-    const t = setTimeout(() => setUploadError(null), 4000)
+    const t = setTimeout(() => setUploadError(null), Math.max(4000, uploadError.length * 90))
     return () => clearTimeout(t)
   }, [uploadError])
+  useEffect(() => {
+    if (!notice) return
+    const t = setTimeout(() => setNotice(null), 8000)
+    return () => clearTimeout(t)
+  }, [notice])
 
   // Auto-close RTL land popup when the drone(s) disarm or enter LAND
   useEffect(() => {
@@ -548,65 +556,27 @@ export default function MissionPage() {
 
   // ── File import ───────────────────────────────────────────────────────
   const handleImport = useCallback(() => fileRef.current?.click(), [])
-  const onFileChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+  const onFileChange = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
-    if (!file) return
-    const reader = new FileReader()
-    reader.onload = () => {
-      try {
-        const data = JSON.parse(reader.result as string)
-        if (data.mission?.items) {
-          const wps: Waypoint[] = data.mission.items
-            .filter((it: PlanItem) => [16, 21, 22].includes(it.command))
-            .map((it: PlanItem, i: number) => {
-              const [hold, , , yaw, lat, lng, alt] = it.params
-              return {
-                id: `imp_${Date.now()}_${i}`,
-                lat, lng,
-                altitude: alt ?? 10,
-                speed: data.mission.hoverSpeed ?? 5,
-                holdTime: hold ?? 0,
-                type: it.command === 22 ? 'takeoff' : it.command === 21 ? 'land' : 'waypoint',
-                yaw: yaw || null,
-              } as Waypoint
-            })
-          importWaypoints(wps)
-        } else if (Array.isArray(data)) {
-          importWaypoints(data)
-        }
-      } catch { alert('Could not parse mission file') }
-    }
-    reader.readAsText(file)
     e.target.value = ''
+    if (!file) return
+    setNotice(null)
+    try {
+      const plan = parsePlanFile(await file.text())
+      importWaypoints(plan.waypoints, plan)
+      const n = useMissionStore.getState().waypoints.length
+      setUploadError(null)
+      setNotice({ text: `Imported ${n} waypoint${n === 1 ? '' : 's'}. ${plan.note}`.trim() })
+      setLoadedPlan(null)
+      requestPlanFit()
+    } catch (err) { setUploadError(`Not imported. ${(err as Error).message}`) }
   }, [importWaypoints])
 
   // ── File export ───────────────────────────────────────────────────────
+  const rtlPosition = useMissionStore(s => s.rtlPosition)
   const handleExport = useCallback(() => {
     if (waypoints.length === 0) return
-    // Frame 3  = MAV_FRAME_GLOBAL_RELATIVE_ALT  (altitude relative to home, default)
-    // Frame 10 = MAV_FRAME_GLOBAL_TERRAIN_ALT   (altitude AGL above terrain surface)
-    // PX4 and ArduPilot both honour frame=10 to trigger terrain following
-    const frame = terrainFollow ? MAV_FRAME_GLOBAL_TERRAIN_ALT : MAV_FRAME_GLOBAL_RELATIVE_ALT
-    const items = waypoints.map((wp, i) => ({
-      autoContinue: true,
-      command: wp.type === 'takeoff' ? 22 : wp.type === 'land' ? 21 : wp.type === 'rtl' ? 20 : 16,
-      doJumpId: i + 1,
-      frame,
-      params: [wp.holdTime, 0, 0, wp.yaw ?? 0, wp.lat, wp.lng, wp.altitude],
-      type: 'SimpleItem',
-      // Terrain follow metadata (informational for QGC)
-      ...(terrainFollow ? { terrainAltitude: true } : {}),
-    }))
-    const plan = {
-      fileType: 'Plan', groundStation: 'HYRAK', version: 1,
-      mission: {
-        cruiseSpeed: 15,
-        hoverSpeed: waypoints[0]?.speed ?? 5,
-        items,
-        plannedHomePosition: [waypoints[0]?.lat ?? 0, waypoints[0]?.lng ?? 0, 0],
-        vehicleType: 2, firmwareType: 12,
-      },
-    }
+    const plan = buildPlanFile(waypoints, { terrainFollow, returnPoint: rtlPosition })
     const blob = new Blob([JSON.stringify(plan, null, 2)], { type: 'application/json' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
@@ -615,9 +585,30 @@ export default function MissionPage() {
     a.click()
     a.remove()
     setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
-    // terrainFollow was missing: an export after toggling terrain follow
-    // wrote the frame from before the toggle.
-  }, [waypoints, terrainFollow])
+  }, [waypoints, terrainFollow, rtlPosition])
+
+  // ── Undo and the plan keys ────────────────────────────────────────────
+  const undo = useMissionStore(s => s.undo)
+  const redo = useMissionStore(s => s.redo)
+  // Across an open or import the plan is no longer the saved mission named in
+  // the header, so "save over" must not offer to overwrite that one.
+  const stepPlan = useCallback((step: () => boolean) => { if (step()) setLoadedPlan(null) }, [])
+  useEffect(() => {
+    if (readOnly) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || keysBusy()) return
+      const mod = e.ctrlKey || e.metaKey
+      if (mod && e.key.toLowerCase() === 'z') {
+        e.preventDefault()
+        stepPlan(e.shiftKey ? redo : undo)
+      } else if (!mod && e.key === 'Delete') {
+        const { selectedId: id, removeWaypoint } = useMissionStore.getState()
+        if (id && id !== RTL_SENTINEL_ID) removeWaypoint(id)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [readOnly, stepPlan, undo, redo])
 
   // The plan exactly as it would be uploaded (turn radii expanded): what the
   // airspace check and a permit request are about.
@@ -625,11 +616,13 @@ export default function MissionPage() {
     [waypoints, autoHeading])
 
   const loadPermitPlan = useCallback((p: Permit) => {
-    importWaypoints(fromWire(p.waypoints ?? [], `permit_${p.id.slice(0, 8)}`))
-    requestPlanFit()
+    // A permit holds the path as flown, corners already rounded. Rounding it
+    // again makes a different path that the permit no longer covers.
+    const wps = fromWire(p.waypoints ?? [], `permit_${p.id.slice(0, 8)}`).map(w => ({ ...w, turnRadius: 0 }))
+    if (loadPlan(wps)) requestPlanFit()
     setLoadedPlan(null)
     setShowPermitList(false)
-  }, [importWaypoints])
+  }, [loadPlan])
 
   // ── Upload to drone ───────────────────────────────────────────────────
   const planHasHazardActions = useMemo(
@@ -650,7 +643,7 @@ export default function MissionPage() {
       setIsUploading(true)
       lastUploadRef.current = uploadWaypoints
       pendingUploadRef.current = {
-        key: planKeyForDrone(activeDroneId), sig: planSignature(waypoints),
+        key: planKeyForDrone(activeDroneId), sig: planSignature(waypoints, { terrainFollow, autoHeading }),
       }
       getSocket().emit('swarm_upload_mission', {
         drone_id: activeDroneId,
@@ -666,7 +659,7 @@ export default function MissionPage() {
       setIsUploading(true)
       lastUploadRef.current = uploadWaypoints
       pendingUploadRef.current = {
-        key: useMissionStore.getState().activePlanKey, sig: planSignature(waypoints),
+        key: useMissionStore.getState().activePlanKey, sig: planSignature(waypoints, { terrainFollow, autoHeading }),
       }
       getSocket().emit('upload_mission', {
         terrain_follow: terrainFollow,
@@ -695,12 +688,14 @@ export default function MissionPage() {
       setRtlReturning(true)
       return
     }
+    // No plan, so no point of its own: the drone's own return.
+    if (waypoints.length === 0 && !rtlPosition) { sendAction('return'); return }
     const rtl = getRtlWaypoint()
     sendAction('goto_custom_rtl', { lat: rtl.lat, lng: rtl.lng, altitude: rtl.altitude })
     rtlTargetRef.current = { lat: rtl.lat, lng: rtl.lng }
     rtlDismissedRef.current = false
     setRtlReturning(true)
-  }, [swarmEnabled, sendAction, getRtlWaypoint])
+  }, [swarmEnabled, sendAction, getRtlWaypoint, waypoints.length, rtlPosition])
   // Single drone only: fleet RTL here targets the ticked drones and does
   // nothing with none ticked, which the bar's RTL must never do.
   useEffect(() => (canFly && !swarmEnabled ? registerRtlOverride(startPlanRtl) : undefined),
@@ -807,13 +802,9 @@ export default function MissionPage() {
         className={cn(BTN_PRIMARY, compact ? 'h-9' : 'w-full h-10 text-[14px]')}>
         {isUploading
           ? <Loader2 size={15} className="animate-spin motion-reduce:animate-none" aria-hidden />
-          : <Upload size={15} aria-hidden />}
-        <span>{isUploading ? 'Uploading…' : 'Upload'}</span>
+          : missionUploaded ? <Check size={15} aria-hidden /> : <Upload size={15} aria-hidden />}
+        <span>{isUploading ? 'Uploading…' : missionUploaded ? 'Uploaded' : 'Upload'}</span>
       </button>
-      {missionUploaded && !isUploading && (
-        <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-app-ok border-2 border-app-surface"
-          title="Uploaded" aria-label="Uploaded" />
-      )}
     </span>
   ) : null
 
@@ -903,9 +894,9 @@ export default function MissionPage() {
                 <h3 id="mission-settings-h" className={cn(LABEL, 'mb-1')}>Settings</h3>
                 {!readOnly && <>
                   <NumberRow label="Altitude" hint="Altitude for new waypoints" icon={<ArrowUpDown size={14} aria-hidden />}
-                    value={defaultAlt} min={1} max={120} step={1} unit="m" onChange={setDefaultAlt} />
+                    value={defaultAlt} limits={WP_LIMITS.altitude} step={1} unit="m" onChange={setDefaultAlt} />
                   <NumberRow label="Speed" hint="Speed for new waypoints" icon={<Gauge size={14} aria-hidden />}
-                    value={defaultSpd} min={0.5} max={15} step={0.5} unit="m/s" onChange={setDefaultSpd} />
+                    value={defaultSpd} limits={WP_LIMITS.speed} step={0.5} unit="m/s" onChange={setDefaultSpd} />
                 </>}
                 <SwitchRow label="Terrain follow" icon={<Waves size={14} aria-hidden />} on={terrainFollow}
                   onChange={() => setTerrainFollow(!terrainFollow)}
@@ -979,7 +970,10 @@ export default function MissionPage() {
                 )}
                 {!readOnly && <SurveyPlanner />}
                 {!readOnly && <ToolBtn
-                  icon={<Trash2 size={14} />} label="Clear plan" onClick={() => { clearMission(); setLoadedPlan(null) }}
+                  icon={<Trash2 size={14} />} label="Clear plan" onClick={() => {
+                    clearMission(); setLoadedPlan(null)
+                    setNotice({ text: 'Plan cleared.', undo: useMissionStore.getState().waypoints })
+                  }}
                   disabled={waypoints.length === 0} why="Nothing to clear" tone="danger"
                   tip="Remove every waypoint from this plan"
                 />}
@@ -1143,17 +1137,28 @@ export default function MissionPage() {
         {/* ── Upload error toast (not connected etc.) ──────────────────── */}
         {uploadError && (
           <div role="alert"
-            className={cn(`absolute ${toastTop} left-1/2 -translate-x-1/2 z-[2500] flex items-center gap-2.5 px-4 py-2.5 text-[14px] font-semibold w-max max-w-[calc(100%-32px)]`,
+            className={cn(`absolute ${toastTop} left-1/2 -translate-x-1/2 z-[2500] flex items-center gap-2.5 px-4 py-2.5 text-[14px] font-semibold w-max max-w-[calc(100%-32px)] md:max-w-[min(600px,calc(100%-32px))]`,
               POPOVER, 'border-app-warn/60 animate-in fade-in slide-in-from-top-2 duration-[240ms]')}>
             <AlertTriangle size={16} className="text-app-warn shrink-0" aria-hidden />
             {uploadError}
           </div>
         )}
 
+        {/* ── Plan messages: imported, cleared, repaired ───────────────── */}
+        {!uploadError && !missionUploadResult && (notice || planNotice) && (
+          <div role="status"
+            className={cn(`absolute ${toastTop} left-1/2 -translate-x-1/2 z-[2500] flex items-center gap-2.5 px-4 py-2.5 text-[14px] font-semibold w-max max-w-[calc(100%-32px)] md:max-w-[min(600px,calc(100%-32px))]`,
+              POPOVER, !notice && 'border-app-warn/60', 'animate-in fade-in slide-in-from-top-2 duration-[240ms]')}>
+            {notice ? notice.text : <><AlertTriangle size={16} className="text-app-warn shrink-0" aria-hidden />{planNotice}</>}
+            {notice?.undo && <button onClick={() => stepPlan(undo)} className={cn(BTN, 'h-8')}><Undo2 size={14} aria-hidden /> Undo</button>}
+            {!notice && <button onClick={clearPlanNotice} className={cn(BTN, 'h-8')}>Close</button>}
+          </div>
+        )}
+
         {/* ── Mission upload result toast ─────────────────────────────── */}
         {missionUploadResult && (
           <div role="status"
-            className={cn(`absolute ${toastTop} left-1/2 -translate-x-1/2 z-[2500] flex items-center gap-2.5 px-4 py-2.5 text-[14px] font-semibold w-max max-w-[calc(100%-32px)]`,
+            className={cn(`absolute ${toastTop} left-1/2 -translate-x-1/2 z-[2500] flex items-center gap-2.5 px-4 py-2.5 text-[14px] font-semibold w-max max-w-[calc(100%-32px)] md:max-w-[min(600px,calc(100%-32px))]`,
               POPOVER, missionUploadResult.ok ? 'border-app-ok/60' : 'border-app-danger/60',
               'animate-in fade-in slide-in-from-top-2 duration-[240ms]')}>
             {missionUploadResult.ok
@@ -1581,11 +1586,12 @@ export default function MissionPage() {
                     yaw: wp.yaw ?? null,
                     turnRadius: 0,
                   }))
-                  importWaypoints(wps)
+                  setDroneMissionOffer(null)
+                  if (!loadPlan(wps)) return
+                  setLoadedPlan(null)
                   // It's already on the drone - record its signature as uploaded
                   const st = useMissionStore.getState()
-                  markPlanUploaded(st.activePlanKey, planSignature(st.waypoints))
-                  setDroneMissionOffer(null)
+                  markPlanUploaded(st.activePlanKey, planSignature(st.waypoints, st))
                 }}
                 className={cn(BTN_PRIMARY, 'flex-[1.4] h-10')}
               >
@@ -1628,20 +1634,17 @@ function ToolBtn({ icon, label, onClick, disabled, why, tone, tip, wide }: {
 }
 
 /** A labelled number with its unit, one row of the plan settings. */
-function NumberRow({ label, hint, icon, value, min, max, step, unit, onChange }: {
+function NumberRow({ label, hint, icon, value, limits, step, unit, onChange }: {
   label: string; hint: string; icon: React.ReactNode
-  value: number; min: number; max: number; step: number; unit: string
+  value: number; limits: readonly [number, number]; step: number; unit: string
   onChange: (v: number) => void
 }) {
   return (
     <label className="flex items-center gap-2 min-h-9" title={hint}>
       <span className="text-app-text-muted shrink-0">{icon}</span>
       <span className="flex-1 text-[14px] font-semibold text-app-text">{label}</span>
-      <input
-        type="number" min={min} max={max} step={step} value={value}
-        onChange={e => onChange(Number(e.target.value))}
-        className={cn(INPUT, 'w-16 text-right font-bold')}
-      />
+      <NumberInput value={value} onCommit={onChange} min={limits[0]} max={limits[1]} step={step}
+        className={cn(INPUT, 'w-16 text-right font-bold')} />
       <span className="w-8 text-[13px] text-app-text-muted">{unit}</span>
     </label>
   )

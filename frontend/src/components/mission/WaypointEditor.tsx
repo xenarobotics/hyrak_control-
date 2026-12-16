@@ -1,91 +1,28 @@
 'use client'
 
 import { useMemo } from 'react'
-import { useMissionStore, RTL_SENTINEL_ID } from '@/store/mission'
+import { useMissionStore, useRtlWaypoint, RTL_SENTINEL_ID } from '@/store/mission'
 import { WP_META } from '@/types/mission'
 import type { WaypointType } from '@/types/mission'
 import { Trash2, X, Home, RotateCcw, Compass, MousePointerClick } from 'lucide-react'
 import { WaypointActions } from '@/components/attachments/WaypointActions'
+import { NumberInput } from '@/components/ui/number-input'
+import { SliderField } from '@/components/mission/SliderField'
+import { WP_LIMITS } from '@/lib/planFile'
+import { computeBearing } from '@/lib/uploadPath'
 import { cn } from '@/lib/utils'
 import { FOCUS, LABEL, INPUT, BTN, BTN_DANGER } from '@/components/mission/ui'
 
-function computeBearing(lat1: number, lng1: number, lat2: number, lng2: number): number {
-  const φ1 = (lat1 * Math.PI) / 180
-  const φ2 = (lat2 * Math.PI) / 180
-  const Δλ = ((lng2 - lng1) * Math.PI) / 180
-  const y = Math.sin(Δλ) * Math.cos(φ2)
-  const x = Math.cos(φ1) * Math.sin(φ2) - Math.sin(φ1) * Math.cos(φ2) * Math.cos(Δλ)
-  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360
-}
-
-// ── Slider + input combo ────────────────────────────────────────────────────
-
-function Field({
-  label,
-  value,
-  unit,
-  min,
-  max,
-  step,
-  onChange,
-}: {
-  label: string
-  value: number
-  unit: string
-  min: number
-  max: number
-  step: number
-  onChange: (v: number) => void
-}) {
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[13px] font-semibold text-app-text">{label}</span>
-        <div className="flex items-center gap-1">
-          <input
-            type="number"
-            min={min}
-            step={step}
-            value={value}
-            aria-label={`${label} (${unit})`}
-            onChange={e => {
-              const v = Number(e.target.value)
-              if (!isNaN(v)) onChange(Math.max(min, v))
-            }}
-            className={cn(INPUT, 'w-16 text-right font-bold')}
-          />
-          <span className="text-xs font-semibold w-7 text-app-text-muted">{unit}</span>
-        </div>
-      </div>
-      <input
-        type="range"
-        min={min}
-        max={Math.max(max, value)}
-        step={step}
-        value={value}
-        aria-label={label}
-        onChange={e => onChange(Number(e.target.value))}
-        className={cn('w-full h-5 cursor-pointer rounded-full', FOCUS)}
-        style={{ accentColor: 'var(--app-accent)' }}
-      />
-    </div>
-  )
-}
-
 /** Lat / lng pair. */
-function Coord({ label, value, step, onChange }: {
-  label: string; value: number; step: number; onChange: (v: number) => void
+function Coord({ label, value, limits, onChange }: {
+  label: string; value: number; limits: readonly [number, number]; onChange: (v: number) => void
 }) {
   return (
     <label className="flex-1 min-w-0 flex flex-col gap-1">
       <span className="text-xs font-semibold text-app-text-muted">{label}</span>
-      <input
-        type="number"
-        step={step}
-        value={value}
-        onChange={e => onChange(Number(e.target.value))}
-        className={cn(INPUT, 'w-full font-semibold')}
-      />
+      <NumberInput value={value} min={limits[0]} max={limits[1]} step={0.00001}
+        onCommit={v => onChange(Math.round(v * 1e7) / 1e7)}
+        className={cn(INPUT, 'w-full font-semibold')} />
     </label>
   )
 }
@@ -125,7 +62,7 @@ export default function WaypointEditor({ readOnly = false }: { readOnly?: boolea
   const removeWaypoint  = useMissionStore(s => s.removeWaypoint)
   const selectWaypoint  = useMissionStore(s => s.selectWaypoint)
   const rtlPosition     = useMissionStore(s => s.rtlPosition)
-  const getRtlWaypoint  = useMissionStore(s => s.getRtlWaypoint)
+  const rtl             = useRtlWaypoint()
   const setRtlPosition  = useMissionStore(s => s.setRtlPosition)
   const setRtlAltitude  = useMissionStore(s => s.setRtlAltitude)
   const resetRtlToTakeoff = useMissionStore(s => s.resetRtlToTakeoff)
@@ -152,7 +89,6 @@ export default function WaypointEditor({ readOnly = false }: { readOnly?: boolea
   }, [autoHeading, wp, waypoints, index])
 
   if (selectedId === RTL_SENTINEL_ID) {
-    const rtl = getRtlWaypoint()
     return (
       <div className="flex flex-col gap-4 px-1">
         <Header
@@ -171,19 +107,17 @@ export default function WaypointEditor({ readOnly = false }: { readOnly?: boolea
         <div className="flex flex-col gap-1.5">
           <span className={LABEL}>Position</span>
           <div className="flex gap-2">
-            <Coord label="Lat" step={0.000001} value={rtl.lat}
-              onChange={v => { if (!isNaN(v) && v >= -90 && v <= 90) setRtlPosition(v, rtl.lng) }} />
-            <Coord label="Lng" step={0.000001} value={rtl.lng}
-              onChange={v => { if (!isNaN(v) && v >= -180 && v <= 180) setRtlPosition(rtl.lat, v) }} />
+            <Coord label="Lat" limits={WP_LIMITS.lat} value={rtl.lat} onChange={v => setRtlPosition(v, rtl.lng)} />
+            <Coord label="Lng" limits={WP_LIMITS.lng} value={rtl.lng} onChange={v => setRtlPosition(rtl.lat, v)} />
           </div>
         </div>
 
-        <Field
+        <SliderField
           label="Altitude"
           value={rtl.altitude}
           unit="m"
-          min={1}
-          max={120}
+          slider={[1, 120]}
+          limits={WP_LIMITS.altitude}
           step={1}
           onChange={setRtlAltitude}
         />
@@ -222,7 +156,8 @@ export default function WaypointEditor({ readOnly = false }: { readOnly?: boolea
   const typeOptions: WaypointType[] = ['takeoff', 'waypoint', 'loiter', 'land']
 
   return (
-    <div className="flex flex-col gap-4 px-1">
+    // Keyed: a half-typed number never carries over to the next waypoint.
+    <div key={wp.id} className="flex flex-col gap-4 px-1">
       <Header
         badge={
           <span className="w-8 h-8 rounded-full flex items-center justify-center text-[13px] font-extrabold tabular-nums text-white shrink-0"
@@ -263,40 +198,38 @@ export default function WaypointEditor({ readOnly = false }: { readOnly?: boolea
       <div className="flex flex-col gap-1.5">
         <span className={LABEL}>Position</span>
         <div className="flex gap-2">
-          <Coord label="Lat" step={0.000001} value={wp.lat}
-            onChange={v => { if (!isNaN(v) && v >= -90 && v <= 90) updateWaypoint(wp.id, { lat: Math.round(v * 1e7) / 1e7 }) }} />
-          <Coord label="Lng" step={0.000001} value={wp.lng}
-            onChange={v => { if (!isNaN(v) && v >= -180 && v <= 180) updateWaypoint(wp.id, { lng: Math.round(v * 1e7) / 1e7 }) }} />
+          <Coord label="Lat" limits={WP_LIMITS.lat} value={wp.lat} onChange={v => updateWaypoint(wp.id, { lat: v })} />
+          <Coord label="Lng" limits={WP_LIMITS.lng} value={wp.lng} onChange={v => updateWaypoint(wp.id, { lng: v })} />
         </div>
       </div>
 
       {/* Parameter sliders + input boxes */}
       <div className="flex flex-col gap-3">
         <span className={LABEL}>Flight</span>
-        <Field
+        <SliderField
           label="Altitude"
           value={wp.altitude}
           unit="m"
-          min={1}
-          max={120}
+          slider={[1, 120]}
+          limits={WP_LIMITS.altitude}
           step={1}
           onChange={v => updateWaypoint(wp.id, { altitude: v })}
         />
-        <Field
+        <SliderField
           label="Speed"
           value={wp.speed}
           unit="m/s"
-          min={0.5}
-          max={15}
+          slider={[0.5, 15]}
+          limits={WP_LIMITS.speed}
           step={0.5}
           onChange={v => updateWaypoint(wp.id, { speed: v })}
         />
-        <Field
+        <SliderField
           label="Hold"
           value={wp.holdTime}
           unit="s"
-          min={0}
-          max={60}
+          slider={[0, 60]}
+          limits={WP_LIMITS.holdTime}
           step={1}
           onChange={v => updateWaypoint(wp.id, { holdTime: v })}
         />
@@ -321,22 +254,22 @@ export default function WaypointEditor({ readOnly = false }: { readOnly?: boolea
             </div>
           </div>
         ) : (
-          <Field
+          <SliderField
             label="Yaw"
             value={wp.yaw ?? 0}
             unit="deg"
-            min={0}
-            max={359}
+            slider={[0, 359]}
+            limits={WP_LIMITS.yaw}
             step={1}
             onChange={v => updateWaypoint(wp.id, { yaw: v === 0 ? null : v })}
           />
         )}
-        <Field
+        <SliderField
           label="Turn radius"
           value={wp.turnRadius}
           unit="m"
-          min={0}
-          max={50}
+          slider={[0, 50]}
+          limits={WP_LIMITS.turnRadius}
           step={1}
           onChange={v => updateWaypoint(wp.id, { turnRadius: v })}
         />

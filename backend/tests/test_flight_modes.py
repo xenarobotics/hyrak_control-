@@ -259,13 +259,14 @@ async def test_a_newer_command_wins_over_a_waiting_resend():
 
 def test_upload_refuses_impossible_waypoints():
     from types import SimpleNamespace as N
-    from app.planner.service import upload_problem
+    from app.planner.service import checked_upload
     ok = {"lat": 17.6, "lng": 78.1, "altitude": 20}
     tel = N(snapshot=N(position=N(latitude_deg=17.6, longitude_deg=78.1)))
-    assert upload_problem([ok], tel) is None
-    assert upload_problem([{**ok, "altitude": -20}], tel) is None      # below a hilltop home
-    for bad in ({"altitude": 99999}, {"lat": 991}, {"lat": None}, {"lat": -33.0}, {"speed": 500}):
-        assert upload_problem([{**ok, **bad}], tel), bad
+    sent, problem = checked_upload([{**ok, "turn_radius": 1e9, "actions": [1]}], tel)
+    assert problem is None and sent[0]["turn_radius"] == 500.0 and sent[0]["actions"] == [1]
+    assert checked_upload([{**ok, "altitude": -20}], tel)[1] is None     # below a hilltop home
+    for bad in ({"altitude": 99999}, {"lat": 991}, {"lat": None}, {"lat": -33.0}, {"speed": 500}, {"altitude": None}):
+        assert checked_upload([{**ok, **bad}], tel)[1], bad
 
 
 @pytest.mark.asyncio
@@ -302,3 +303,11 @@ async def test_an_accepted_hold_or_land_ends_the_follow_and_says_so(action, ok, 
                                  {"action": action, "ok": ok}, "sock")
     assert got is ends and state["s"]["tracking"] is (not ends) and bool(ended) is ends
     assert (("tracking_status", {"active": False}) in sent) is ends
+
+
+def test_a_zone_needs_height_also_when_only_one_side_is_edited():
+    from app.workspaces.service import Refused, _check_band
+    _check_band(0.0, None); _check_band(None, 50.0); _check_band(-50.0, -10.0)
+    for floor, ceiling in ((100.0, 10.0), (0.0, -10.0), (None, 0.0)):
+        with pytest.raises(Refused):
+            _check_band(floor, ceiling)

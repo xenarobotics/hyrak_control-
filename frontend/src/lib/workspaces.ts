@@ -22,7 +22,8 @@ type Mode = 'app' | 'soft'
 
 function messageFor(status: number, body: unknown): string {
     const detail = (body as { detail?: unknown } | null)?.detail
-    if (typeof detail === 'string' && detail) return detail
+    // Pydantic puts "field: Value error, " before our own sentence.
+    if (typeof detail === 'string' && detail) return detail.replace(/^\S*: Value error, ./, m => m.slice(-1).toUpperCase())
     // FastAPI validation errors: [{loc, msg}, ...]
     if (Array.isArray(detail) && detail.length) {
         return detail.map(d => (d as { msg?: string }).msg ?? '').filter(Boolean).join('; ')
@@ -275,6 +276,7 @@ export interface ZoneBody {
     name?: string
     zone_class?: ZoneClass
     geometry?: GeoPolygon
+    floor_m?: number
     ceiling_m?: number | null
     active?: boolean
     layer?: ZoneLayer

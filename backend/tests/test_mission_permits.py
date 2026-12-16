@@ -662,7 +662,8 @@ async def test_upload_mission_is_a_session_command_with_drone_access(live, zones
     s, tel = _give_link(live, "p", own)
     s.drone_fly = True
     await handler("p", {"waypoints": clear})
-    assert tel.uploaded == clear
+    # The cleaned list goes out: same points, defaults filled in.
+    assert [{k: w[k] for k in ("lat", "lng", "altitude")} for w in tel.uploaded] == clear
     assert live.rec.of("mission_upload_result", "p")[-1]["ok"] is True
 
     # Through a red zone: blocked with a permit path, then flown under one.
@@ -673,7 +674,8 @@ async def test_upload_mission_is_a_session_command_with_drone_access(live, zones
     stored.append(fresh(workspace_id=w.iith["id"], drone_id="d-own"))
     await handler("p", {"waypoints": CROSS_RED})
     res = live.rec.of("mission_upload_result", "p")[-1]
-    assert res["ok"] is True and res["permit_id"] == "p1" and tel.uploaded == CROSS_RED
+    assert res["ok"] is True and res["permit_id"] == "p1"
+    assert [{k: w[k] for k in ("lat", "lng", "altitude")} for w in tel.uploaded] == CROSS_RED
 
 
 async def test_staff_upload_also_checks_drone_access(live):

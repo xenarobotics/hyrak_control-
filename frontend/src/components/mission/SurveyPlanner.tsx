@@ -2,62 +2,11 @@
 
 import { useMissionStore } from '@/store/mission'
 import FleetSurveyPanel from './FleetSurveyPanel'
-import { BTN, BTN_ACCENT, BTN_PRIMARY, BTN_WARN, FOCUS, INPUT, LABEL } from './ui'
+import { SliderField } from './SliderField'
+import { WP_LIMITS } from '@/lib/planFile'
+import { BTN, BTN_ACCENT, BTN_PRIMARY, BTN_WARN, FOCUS, LABEL } from './ui'
 import { cn } from '@/lib/utils'
 import { Grid3X3, Eraser, Play, RefreshCw, X, MapPin, AlertTriangle, Undo2 } from 'lucide-react'
-
-// ── Slider field ───────────────────────────────────────────────────────────
-
-function SurveyField({
-  label,
-  value,
-  unit,
-  min,
-  max,
-  step,
-  onChange,
-}: {
-  label: string
-  value: number
-  unit: string
-  min: number
-  max: number
-  step: number
-  onChange: (v: number) => void
-}) {
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[13px] font-semibold text-app-text">{label}</span>
-        <div className="flex items-center gap-1">
-          <input
-            type="number"
-            min={min}
-            step={step}
-            value={value}
-            aria-label={`${label} (${unit})`}
-            onChange={e => {
-              const v = Number(e.target.value)
-              if (!isNaN(v)) onChange(Math.max(min, v))
-            }}
-            className={cn(INPUT, 'w-16 text-right font-bold')}
-          />
-          <span className="text-xs text-app-text-muted w-7">{unit}</span>
-        </div>
-      </div>
-      <input
-        type="range"
-        min={min}
-        max={Math.max(max, value)}
-        step={step}
-        value={value}
-        aria-label={label}
-        onChange={e => onChange(Number(e.target.value))}
-        className={cn('w-full h-1 rounded-full cursor-pointer accent-[var(--app-accent)]', FOCUS)}
-      />
-    </div>
-  )
-}
 
 // ── Component ──────────────────────────────────────────────────────────────
 
@@ -154,12 +103,12 @@ export default function SurveyPlanner() {
       <div className="flex flex-col gap-2.5">
         <span className={LABEL}>Pattern</span>
 
-        <SurveyField label="Altitude"     value={surveyConfig.altitude}   unit="m"   min={5}   max={120} step={1}   onChange={v => setSurveyConfig({ altitude: v })} />
-        <SurveyField label="Speed"        value={surveyConfig.speed}      unit="m/s" min={0.5} max={15}  step={0.5} onChange={v => setSurveyConfig({ speed: v })} />
-        <SurveyField label="Line spacing" value={surveyConfig.spacing}    unit="m"   min={2}   max={100} step={1}   onChange={v => setSurveyConfig({ spacing: v })} />
-        <SurveyField label="Scan angle"   value={surveyConfig.angle}      unit="°"   min={0}   max={179} step={1}   onChange={v => setSurveyConfig({ angle: v })} />
-        <SurveyField label="Overshoot"    value={surveyConfig.overshoot}  unit="m"   min={0}   max={30}  step={1}   onChange={v => setSurveyConfig({ overshoot: v })} />
-        <SurveyField label="Turn radius"  value={surveyConfig.turnRadius} unit="m"   min={0}   max={50}  step={1}   onChange={v => setSurveyConfig({ turnRadius: v })} />
+        <SliderField label="Altitude"     value={surveyConfig.altitude}   unit="m"   slider={[5, 120]} limits={WP_LIMITS.altitude} step={1}   onChange={v => setSurveyConfig({ altitude: v })} />
+        <SliderField label="Speed"        value={surveyConfig.speed}      unit="m/s" slider={[0.5, 15]} limits={WP_LIMITS.speed} step={0.5} onChange={v => setSurveyConfig({ speed: v })} />
+        <SliderField label="Line spacing" value={surveyConfig.spacing}    unit="m"   slider={[2, 100]} limits={[2, 1000]} step={1}   onChange={v => setSurveyConfig({ spacing: v })} />
+        <SliderField label="Scan angle"   value={surveyConfig.angle}      unit="°"   slider={[0, 179]} limits={[0, 180]} step={1}   onChange={v => setSurveyConfig({ angle: v })} />
+        <SliderField label="Overshoot"    value={surveyConfig.overshoot}  unit="m"   slider={[0, 30]} limits={[0, 500]} step={1}   onChange={v => setSurveyConfig({ overshoot: v })} />
+        <SliderField label="Turn radius"  value={surveyConfig.turnRadius} unit="m"   slider={[0, 50]} limits={WP_LIMITS.turnRadius} step={1}   onChange={v => setSurveyConfig({ turnRadius: v })} />
       </div>
 
       {/* Action buttons */}

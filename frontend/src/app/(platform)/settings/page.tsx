@@ -8,13 +8,15 @@ import { useTheme, type Theme } from '@/lib/theme'
 import { getUiFont, setUiFont, getUiZoom, setUiZoom, getUiTextSize, setUiTextSize, UI_FONTS, UI_ZOOMS, UI_TEXT_SIZES, type UiFont, type UiTextSize } from '@/lib/uiPrefs'
 import {
     Sun, Moon, MoonStar, Sparkles, Info,
-    SlidersHorizontal, Video, Bot, Map, Route, Bell, Database, Keyboard, AlertTriangle, Radio,
+    SlidersHorizontal, Video, Bot, Map, Route, Bell, Keyboard, AlertTriangle, Radio,
     Radar, UserRound, Users, History,
     type LucideIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatBytes, formatRate, formatEta } from '@/lib/formatBytes'
 import { useMissionStore } from '@/store/mission'
+import { MAP_LAYERS } from '@/types/mission'
+import { ensureRulesFeed, useRulesStore } from '@/lib/modelRules'
 import { useWebRTCContext } from '@/contexts/WebRTCContext'
 import { getOverlaySync, setOverlaySync, frameSyncSupported } from '@/lib/frameSync'
 import { getVideoSettings, getFeedMode, RES_OPTIONS, FPS_OPTIONS, type VideoRes, type VideoFps, type FeedMode, getCrowdPreset, type CrowdPreset, getCrowdThresholds, getCrowdCustom, normaliseCrowdThresholds, getStandbyUplink, type StandbyUplink, getCaptureProfile, type CaptureProfile } from '@/lib/videoSettings'
@@ -26,10 +28,9 @@ import {
 import { useDroneStore } from '@/store/drone'
 import { useDrone } from '@/hooks/useDrone'
 import {
-    getTelemetryAddress, setTelemetryAddress, getTelemetryBaud, setTelemetryBaud,
-    BAUD_OPTIONS, DEFAULT_TELEMETRY_ADDRESS,
+    getTelemetryBaud, setTelemetryBaud, BAUD_OPTIONS,
 } from '@/lib/linkSettings'
-import { setStatusBarEnabled, setStatusBarLinksEnabled } from '@/lib/statusBarSettings'
+import { setStatusBarEnabled } from '@/lib/statusBarSettings'
 import { videoSourcesFor, sourceGroupsFor, specFor, sourceNeeds,
     getVideoSource, setVideoSource, getSiyiRtspUrl, setSiyiRtspUrl, getAirUnitVideoPort, setAirUnitVideoPort, getAirUnitFanoutPort, setAirUnitFanoutPort, type VideoSource, getRelayTransport, setRelayTransport, getRelayLatencyMs, setRelayLatencyMs, type RelayTransport, getRtspTransport, setRtspTransport, type RtspTransport, getPreviewFragMode, setPreviewFragMode, type PreviewFragMode, getLiveEdgeClamp, setLiveEdgeClamp, getGstJitterMs, setGstJitterMs, getGstAccel, setGstAccel, type GstAccel,
     getReceiverHost, setReceiverHost, getReceiverTransport, setReceiverTransport,
@@ -199,7 +200,6 @@ function DisplayGroup() {
 
 function StatusBarGroup() {
     const [enabled, setEnabled] = useState(() => ls('hyrak-statusbar-enabled', true))
-    const [links, setLinks] = useState(() => ls('hyrak-statusbar-links-enabled', false))
 
     return (
         <>
@@ -209,167 +209,48 @@ function StatusBarGroup() {
                 tip="The bar itself always stays, with the link state, Mode, Hold, RTL, Land and Kill."
                 right={<Toggle label="Status readings in the bar" value={enabled} onChange={() => { const v = !enabled; setEnabled(v); setStatusBarEnabled(v) }} />}
             />
-            <PrefRow
-                label="Link controls in the status bar"
-                sub="Adds video, camera and telemetry pickers to the bar."
-                tip="These sit next to Kill, so they are off by default. Changing the video source or camera here restarts a running stream."
-                right={<Toggle label="Link controls in the status bar" value={links} onChange={() => { const v = !links; setLinks(v); setStatusBarLinksEnabled(v) }} />}
-            />
-        </>
-    )
-}
-
-function UnitsGroup() {
-    const [distance, setDistance] = useState<string>(() => ls('hyrak-unit-dist', 'metric'))
-    const [altitude, setAltitude] = useState<string>(() => ls('hyrak-unit-alt',  'meters'))
-    const [speed,    setSpeed]    = useState<string>(() => ls('hyrak-unit-speed', 'ms'))
-
-    const save = (key: string, val: string) => lsSet(key, val)
-
-    return (
-        <>
-            <PrefRow
-                label="Distance"
-                tip="Used for map measurements and planning."
-                right={
-                    <ChipGroup value={distance} onChange={v => { setDistance(v); save('hyrak-unit-dist', v) }} options={[
-                        { value: 'metric',   label: 'm / km' },
-                        { value: 'imperial', label: 'ft / mi' },
-                    ]} />
-                }
-            />
-            <PrefRow
-                label="Altitude"
-                tip="Used on the video, in readings and in missions."
-                right={
-                    <ChipGroup value={altitude} onChange={v => { setAltitude(v); save('hyrak-unit-alt', v) }} options={[
-                        { value: 'meters', label: 'Meters' },
-                        { value: 'feet',   label: 'Feet' },
-                    ]} />
-                }
-            />
-            <PrefRow
-                label="Speed"
-                tip="Used on the video and in readings."
-                right={
-                    <ChipGroup value={speed} onChange={v => { setSpeed(v); save('hyrak-unit-speed', v) }} options={[
-                        { value: 'ms',    label: 'm/s' },
-                        { value: 'kmh',   label: 'km/h' },
-                        { value: 'knots', label: 'kts' },
-                    ]} />
-                }
-            />
         </>
     )
 }
 
 function MapGroup() {
-    const [style, setStyle] = useState<string>(() => ls('hyrak-map-style', 'satellite'))
-    const [cache, setCache] = useState<boolean>(() => ls('hyrak-map-cache', true))
+    const mapLayer    = useMissionStore(s => s.mapLayer)
+    const setMapLayer = useMissionStore(s => s.setMapLayer)
 
     return (
-        <>
-            <PrefRow
-                label="Default map style"
-                sub="Used in Plan. Changeable there too."
-                right={
-                    <ChipGroup value={style} onChange={v => { setStyle(v); lsSet('hyrak-map-style', v) }} options={[
-                        { value: 'satellite', label: 'Satellite' },
-                        { value: 'streets',   label: 'Streets' },
-                        { value: 'hybrid',    label: 'Hybrid' },
-                        { value: 'terrain',   label: 'Terrain' },
-                    ]} />
-                }
-            />
-            <PrefRow
-                label="Tile caching"
-                sub="Keep map tiles on this device."
-                tip="Clear the browser data to remove saved tiles."
-                right={<Toggle label="Tile caching" value={cache} onChange={() => { const v = !cache; setCache(v); lsSet('hyrak-map-cache', v) }} />}
-            />
-        </>
+        <PrefRow
+            label="Map style"
+            sub="Used on Plan and Fly. The map buttons on Plan change it too."
+            right={<ChipGroup value={mapLayer} onChange={setMapLayer} options={MAP_LAYERS.map(l => ({ value: l.key, label: l.label }))} />}
+        />
     )
 }
 
-type NotifKeys = 'lowBattery' | 'signalLoss' | 'geofenceBreach' | 'missionComplete' | 'armDisarm'
-
-function NotificationsGroup() {
-    const [notifs, setNotifs] = useState<Record<NotifKeys, boolean>>(() => ls('hyrak-notifs', {
-        lowBattery: true, signalLoss: true, geofenceBreach: true, missionComplete: true, armDisarm: false,
-    }))
-
-    const toggle = (k: NotifKeys) => setNotifs(prev => {
-        const next = { ...prev, [k]: !prev[k] }
-        lsSet('hyrak-notifs', next)
-        return next
-    })
-
-    const rows: { key: NotifKeys; label: string; sub: string }[] = [
-        { key: 'lowBattery',      label: 'Low battery',       sub: 'When it drops below the level set in Vehicle, Power.' },
-        { key: 'signalLoss',      label: 'Signal loss',        sub: 'When the radio control or telemetry link drops.' },
-        { key: 'geofenceBreach',  label: 'Geofence breach',   sub: 'When the drone nears or crosses the geofence.' },
-        { key: 'missionComplete', label: 'Mission complete',   sub: 'When the last waypoint is done.' },
-        { key: 'armDisarm',       label: 'Arm / Disarm',       sub: 'Each time the drone arms or disarms.' },
-    ]
+function AlertsGroup() {
+    const muted    = useRulesStore(s => s.muted)
+    const setMuted = useRulesStore(s => s.setMuted)
+    useEffect(() => { ensureRulesFeed() }, [])   // reads the saved choice
 
     return (
-        <>
-            {rows.map(r => (
-                <PrefRow key={r.key} label={r.label} sub={r.sub} right={<Toggle label={r.label} value={notifs[r.key]} onChange={() => toggle(r.key)} />} />
-            ))}
-        </>
+        <PrefRow
+            label="AI rule sounds"
+            sub="A short tone when one of your AI rules sends a notice."
+            tip="The notice itself always shows. Warnings about the drone cannot be turned off."
+            right={<Toggle label="AI rule sounds" value={!muted} onChange={() => setMuted(!muted)} />}
+        />
     )
 }
 
-function DataGroup() {
-    const [autoLog, setAutoLog] = useState(() => ls('hyrak-auto-log', true))
-    const [logPath, setLogPath] = useState(() => ls('hyrak-log-path', '~/hyrak_logs'))
-    const [autoUpload, setAutoUpload] = useState(() => ls('hyrak-auto-upload', false))
-
-    return (
-        <>
-            <PrefRow
-                label="Auto-record telemetry"
-                sub="Log to file once a drone connects."
-                right={<Toggle label="Auto-record telemetry" value={autoLog} onChange={() => { const v = !autoLog; setAutoLog(v); lsSet('hyrak-auto-log', v) }} />}
-            />
-            <PrefRow
-                label="Log directory"
-                sub="Where logs and recordings are saved on the server."
-                right={
-                    <input
-                        value={logPath}
-                        onChange={e => { setLogPath(e.target.value); lsSet('hyrak-log-path', e.target.value) }}
-                        style={{
-                            padding: '6px 10px', borderRadius: 6, width: 200,
-                            background: 'hsl(var(--app-surface-2))', border: '1px solid hsl(var(--app-border-strong))',
-                            color: 'hsl(var(--app-text))', fontSize: 12, fontFamily: 'monospace',
-                        }}
-                    />
-                }
-            />
-            <PrefRow
-                label="Upload logs after flight"
-                sub="Upload logs to the server after landing."
-                tip="Not working yet: the choice is saved, but nothing is uploaded."
-                right={<Toggle label="Upload logs after flight" value={autoUpload} onChange={() => { const v = !autoUpload; setAutoUpload(v); lsSet('hyrak-auto-upload', v) }} />}
-            />
-        </>
-    )
-}
-
+// Only keys that have a handler. None of them arms, flies or stops the drone.
 const SHORTCUTS = [
-    { key: 'Space',         action: 'Emergency stop' },
-    { key: '↑ / ↓',        action: 'Throttle' },
-    { key: '← / →',        action: 'Yaw' },
-    { key: 'W / S',         action: 'Pitch forward / back' },
-    { key: 'A / D',         action: 'Roll left / right' },
-    { key: 'L',             action: 'Toggle left panel' },
-    { key: 'R',             action: 'Toggle right panel' },
-    { key: 'Ctrl+Z',        action: 'Undo last waypoint' },
-    { key: 'Delete',        action: 'Remove selected waypoint' },
-    { key: 'Ctrl+Enter',    action: 'Upload & start mission' },
-    { key: 'Esc',           action: 'Close / cancel' },
+    { key: 'Ctrl+Z',        action: 'Plan: undo' },
+    { key: 'Ctrl+Shift+Z',  action: 'Plan: redo' },
+    { key: 'Delete',        action: 'Plan: remove the selected waypoint' },
+    { key: 'M',             action: 'Fly: swap map and video' },
+    { key: 'P',             action: 'Fly: show or hide the side panel' },
+    { key: '/',             action: 'AI models: search' },
+    { key: 'Hold V',        action: 'Talk to Copilot, when it is on' },
+    { key: 'Esc',           action: 'Close a panel or menu' },
 ]
 
 function ShortcutsGroup() {
@@ -1717,11 +1598,8 @@ interface Category {
 
 function LinkGroup() {
     const { telemetryStatus, disconnectTelemetry } = useDrone()
-    const [address, setAddressState] = useState(() => getTelemetryAddress())
     const [baud, setBaudState] = useState(() => getTelemetryBaud())
     const [busy, setBusy] = useState(false)
-    // A typed MAVLink address is a server-side link: staff only.
-    const { isCustomer } = useAccess()
 
     const connected = telemetryStatus === 'connected'
 
@@ -1762,23 +1640,6 @@ function LinkGroup() {
                     )
                 }
             />
-            {!isCustomer && <PrefRow
-                label="Default MAVLink address"
-                sub="For a link the server opens itself."
-                tip="For example udp://:14550 for a drone on the network, udp://:14540 for PX4 SITL. Serial radios use the baud rate below instead."
-                right={
-                    <input
-                        value={address}
-                        onChange={e => { setAddressState(e.target.value); setTelemetryAddress(e.target.value) }}
-                        placeholder={DEFAULT_TELEMETRY_ADDRESS}
-                        style={{
-                            padding: '6px 10px', borderRadius: 6, width: 200,
-                            background: 'hsl(var(--app-surface-2))', border: '1px solid hsl(var(--app-border-strong))',
-                            color: 'hsl(var(--app-text))', fontSize: 12, fontFamily: 'monospace',
-                        }}
-                    />
-                }
-            />}
             <PrefRow
                 label="Radio baud rate"
                 sub="For serial telemetry radios."
@@ -1896,11 +1757,10 @@ function SensorsGroup() {
 const CATEGORIES: Category[] = [
     {
         id: 'general', label: 'General', icon: SlidersHorizontal,
-        blurb: 'Theme, status bar and units', saved: 'device',
+        blurb: 'Theme and status bar', saved: 'device',
         sections: [
             { label: 'Appearance', Body: DisplayGroup },
             { label: 'Status bar', Body: StatusBarGroup },
-            { label: 'Units',      Body: UnitsGroup },
         ],
     },
     {
@@ -1959,7 +1819,7 @@ const CATEGORIES: Category[] = [
     },
     {
         id: 'map', label: 'Map', icon: Map,
-        blurb: 'Map style and saved tiles', saved: 'device',
+        blurb: 'How the map looks', saved: 'device',
         sections: [{ label: 'Map', Body: MapGroup }],
     },
     {
@@ -1974,17 +1834,12 @@ const CATEGORIES: Category[] = [
     },
     {
         id: 'alerts', label: 'Alerts', icon: Bell,
-        blurb: 'What you are told about', saved: 'device',
-        sections: [{ label: 'Alerts', Body: NotificationsGroup }],
-    },
-    {
-        id: 'data', label: 'Data & Logs', icon: Database, staffOnly: true,
-        blurb: 'Recording and where logs go', saved: 'device',
-        sections: [{ label: 'Data and logs', Body: DataGroup }],
+        blurb: 'Sounds for notices', saved: 'device',
+        sections: [{ label: 'Alerts', Body: AlertsGroup }],
     },
     {
         id: 'shortcuts', label: 'Shortcuts', icon: Keyboard, needsKeyboard: true,
-        blurb: 'Keys you can use while flying',
+        blurb: 'Keys on Plan and Fly',
         sections: [{ label: 'Shortcuts', Body: ShortcutsGroup }],
     },
     {

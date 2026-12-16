@@ -179,23 +179,29 @@ def clean_waypoints(raw) -> list[dict]:
 MAX_LEG_FROM_DRONE_M = 100_000.0
 
 
-def upload_problem(waypoints, tel=None) -> str | None:
-    """Why this list must not go to a drone, or None. The same limits as a
-    saved plan, plus a distance check against where the drone is: the upload
-    used to take latitude 991 and heights of 99999 m."""
+def checked_upload(waypoints, tel=None) -> tuple[list[dict], str | None]:
+    """(what to send, why not). The same limits as a saved plan, plus a
+    distance check against where the drone is: the upload used to take
+    latitude 991 and heights of 99999 m. Send only the returned list: it is
+    the one that was checked."""
     try:
         wps = clean_waypoints(waypoints)
     except ValueError as e:
-        return str(e)[:1].upper() + str(e)[1:]
+        return [], str(e)[:1].upper() + str(e)[1:]
+    for i, (w, raw) in enumerate(zip(wps, waypoints)):
+        if raw.get("altitude") is None:
+            return [], f"Waypoint {i + 1} has no altitude"
+        if raw.get("actions"):
+            w["actions"] = raw["actions"]      # checked by app/attachments/mission.prepare
     pos = getattr(getattr(tel, "snapshot", None), "position", None)
     lat, lng = getattr(pos, "latitude_deg", None), getattr(pos, "longitude_deg", None)
     if not isinstance(lat, (int, float)) or not isinstance(lng, (int, float)) or (lat == 0 and lng == 0):
-        return None
+        return wps, None
     for i, w in enumerate(wps):
         d = _haversine_m({"lat": lat, "lng": lng}, w)
         if d > MAX_LEG_FROM_DRONE_M:
-            return f"Waypoint {i + 1} is {d / 1000:.0f} km from the drone"
-    return None
+            return [], f"Waypoint {i + 1} is {d / 1000:.0f} km from the drone"
+    return wps, None
 
 
 def _haversine_m(a: dict, b: dict) -> float:

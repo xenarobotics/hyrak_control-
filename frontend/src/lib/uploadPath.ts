@@ -13,13 +13,25 @@ export type UploadWp = {
 }
 
 // Bearing (true heading, deg, 0=N clockwise) between two WGS-84 points.
-function computeBearing(lat1: number, lng1: number, lat2: number, lng2: number): number {
+export function computeBearing(lat1: number, lng1: number, lat2: number, lng2: number): number {
     const φ1 = (lat1 * Math.PI) / 180
     const φ2 = (lat2 * Math.PI) / 180
     const Δλ = ((lng2 - lng1) * Math.PI) / 180
     const y = Math.sin(Δλ) * Math.cos(φ2)
     const x = Math.cos(φ1) * Math.sin(φ2) - Math.sin(φ1) * Math.cos(φ2) * Math.cos(Δλ)
     return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360
+}
+
+// Auto heading: each point faces the next one, so arc tangents are covered by
+// the intermediate Bezier steps. The last point, and a point with the next one
+// right on top of it, keep the heading the drone arrived with.
+function faceTravel(path: UploadWp[]): UploadWp[] {
+    let yaw: number | null = null
+    return path.map((p, i) => {
+        const next = path[i + 1]
+        if (next && (next.lat !== p.lat || next.lng !== p.lng)) yaw = computeBearing(p.lat, p.lng, next.lat, next.lng)
+        return { ...p, yaw: yaw ?? p.yaw }
+    })
 }
 
 // Converts a waypoint list with turn radii into a dense list of intermediate
@@ -40,9 +52,11 @@ export function expandWaypointsWithTurnRadius(allWaypoints: Waypoint[], autoHead
         ...(wp.actions?.length ? { actions: wp.actions.map(a => ({ ...a })) } : {}),
     })
 
+    const faced = (path: UploadWp[]) => autoHeading ? faceTravel(path) : path
+
     // No expansion needed if < 3 points or no turn radii set
     if (waypoints.length < 3 || !waypoints.some(w => (w.turnRadius ?? 0) > 0)) {
-        return waypoints.map(flat)
+        return faced(waypoints.map(flat))
     }
 
     const cLat = waypoints.reduce((s, w) => s + w.lat, 0) / waypoints.length
@@ -112,14 +126,5 @@ export function expandWaypointsWithTurnRadius(allWaypoints: Waypoint[], autoHead
 
     result.push(flat(waypoints[waypoints.length - 1]))
 
-    // Auto-heading: bearing from each expanded point toward the next, so arc
-    // tangents are naturally accounted for by the intermediate Bezier steps.
-    if (autoHeading && result.length >= 2) {
-        for (let i = 0; i < result.length - 1; i++) {
-            result[i].yaw = computeBearing(result[i].lat, result[i].lng, result[i + 1].lat, result[i + 1].lng)
-        }
-        result[result.length - 1].yaw = result[result.length - 2].yaw!
-    }
-
-    return result
+    return faced(result)
 }

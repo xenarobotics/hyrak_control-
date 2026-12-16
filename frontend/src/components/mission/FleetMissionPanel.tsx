@@ -137,7 +137,7 @@ export default function FleetMissionPanel({ leftOffset }: { leftOffset: string }
                     ? { waypoints: st.waypoints }
                     : st.plans[key]
                 if (plan && plan.waypoints.length > 0) {
-                    useMissionStore.getState().markPlanUploaded(key, planSignature(plan.waypoints))
+                    useMissionStore.getState().markPlanUploaded(key, planSignature(plan.waypoints, st))
                 }
             } else if (data.msg) {
                 setFeedback(`${drones[data.drone_id]?.name ?? `Drone ${data.drone_id}`}: ${data.msg}`)
@@ -187,7 +187,7 @@ export default function FleetMissionPanel({ leftOffset }: { leftOffset: string }
     const uploadedIds = planned
         .filter(d => {
             const plan = planFor(d.id)!
-            return uploadedSignatures[planKeyForDrone(d.id)] === planSignature(plan.waypoints)
+            return uploadedSignatures[planKeyForDrone(d.id)] === planSignature(plan.waypoints, { terrainFollow, autoHeading })
         })
         .map(d => d.id)
     const anyUploading = Object.values(uploadStates).some(s => s === 'uploading')
@@ -321,7 +321,7 @@ export default function FleetMissionPanel({ leftOffset }: { leftOffset: string }
                                 const plan = planFor(d.id)
                                 const wpCount = plan?.waypoints.length ?? 0
                                 const uploaded = wpCount > 0 &&
-                                    uploadedSignatures[planKeyForDrone(d.id)] === planSignature(plan!.waypoints)
+                                    uploadedSignatures[planKeyForDrone(d.id)] === planSignature(plan!.waypoints, { terrainFollow, autoHeading })
                                 const st = uploadStates[d.id] ?? 'idle'
                                 const tel = d.telemetry
                                 const isActive = d.id === activeDroneId

@@ -745,6 +745,7 @@ async def create_zone(actor: AuthUser, *, name: str, zone_class: str, geometry: 
     if zone_class not in ZONE_CLASSES:
         raise Refused(400, "zone_class must be green/orange/red")
     _bad_area(geometry, "geometry")
+    _check_band(floor_m, ceiling_m)
     ms = await _fresh_memberships(actor)
     tree = await _tree(store)
     layer = layer or "regulatory"
@@ -760,6 +761,12 @@ async def create_zone(actor: AuthUser, *, name: str, zone_class: str, geometry: 
                        target_id=out.id, detail={"name": out.name, "zone_class": zone_class,
                                                  "layer": layer}, ip=ip)
     return out.to_feature()
+
+
+def _check_band(floor_m, ceiling_m) -> None:
+    """Such a zone matches no altitude: drawn on the map, guarding nothing."""
+    if ceiling_m is not None and ceiling_m <= (floor_m or 0.0):
+        raise Refused(400, "The ceiling must be above the floor")
 
 
 async def patch_zone(actor: AuthUser, zone_id: str, fields: dict, *, ip: str) -> dict:
@@ -785,6 +792,7 @@ async def patch_zone(actor: AuthUser, zone_id: str, fields: dict, *, ip: str) ->
                         "permission_required")}
     if not changes:
         return z.to_feature()
+    _check_band(changes.get("floor_m", z.floor_m), changes.get("ceiling_m", z.ceiling_m))
     # Permits first: if they cannot be superseded the edit is refused, so a
     # stricter zone is never saved while permits approved against the old
     # one still count. (Superseded and then a failed zone write leaves the

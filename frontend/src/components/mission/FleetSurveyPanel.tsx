@@ -65,7 +65,7 @@ export default function FleetSurveyPanel() {
           ? { waypoints: st.waypoints }
           : st.plans[key]
         if (plan && plan.waypoints.length > 0) {
-          st.markPlanUploaded(key, planSignature(plan.waypoints))
+          st.markPlanUploaded(key, planSignature(plan.waypoints, { terrainFollow: false, autoHeading: false }))
         }
       }
     }
