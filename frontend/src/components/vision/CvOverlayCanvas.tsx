@@ -280,7 +280,7 @@ function drawHumanTracking(ctx: CanvasRenderingContext2D, r: CVResult, W: number
         const label = fl > PHASE_SWEEP ? `HOVERING  #${selectedId}`
             : fl > PHASE_HOLD ? `SWEEPING  #${selectedId}`
                 : `SEARCHING  #${selectedId}`
-        drawBadge(ctx, label, W - 220, 28, C.search)
+        drawBadge(ctx, label, W - 220, Math.max(28, H * 0.2), C.search)
     }
 }
 

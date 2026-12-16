@@ -798,6 +798,13 @@ def register_swarm_events(sio, session_manager: SessionManager):
                 "drone_id": drone_id, "ok": False, "msg": "No waypoints provided",
             }, to=sid)
             return
+        from app.planner.service import upload_problem
+        problem = upload_problem(waypoints, tel)
+        if problem:
+            await sio.emit("swarm_mission_upload_result", {
+                "drone_id": drone_id, "ok": False, "msg": problem,
+            }, to=sid)
+            return
 
         # Same airspace rules as single-drone uploads (permits.gate_upload):
         # red blocks unless this drone holds an approved, in-window permit for

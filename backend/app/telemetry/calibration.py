@@ -313,6 +313,8 @@ class CalibrationSession:
             return True
 
         if ev.kind == "failed":
+            if s.phase == "cancelled":
+                return False    # PX4 reports the pilot's own cancel as a failure too
             s.phase = "failed"
             # PX4's airspeed failure line only names the sensor ("calibration
             # failed: airspeed"); the reason was in the line before it.

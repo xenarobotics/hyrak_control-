@@ -154,8 +154,12 @@ def clean_waypoints(raw) -> list[dict]:
             raise ValueError(f"waypoint {i + 1} has a non-finite number")
         if not (-90.0 <= lat <= 90.0 and -180.0 <= lng <= 180.0):
             raise ValueError(f"waypoint {i + 1} is outside lat/lng range")
-        if not (-100.0 <= alt <= 1000.0) or not (0.0 <= speed <= 50.0) or not (0.0 <= hold <= 3600.0):
-            raise ValueError(f"waypoint {i + 1}: altitude, speed or hold time out of range")
+        if not (-100.0 <= alt <= 1000.0):
+            raise ValueError(f"waypoint {i + 1}: altitude must be between -100 and 1000 m")
+        if not (0.0 <= speed <= 50.0):
+            raise ValueError(f"waypoint {i + 1}: speed must be between 0 and 50 m/s")
+        if not (0.0 <= hold <= 3600.0):
+            raise ValueError(f"waypoint {i + 1}: hold time must be between 0 and 3600 s")
         typ = w.get("type") if w.get("type") in _WP_TYPES else "waypoint"
         yaw = w.get("yaw")
         try:
@@ -170,6 +174,28 @@ def clean_waypoints(raw) -> list[dict]:
         out.append({"lat": lat, "lng": lng, "altitude": alt, "speed": speed,
                     "hold_time": hold, "type": typ, "yaw": yaw, "turn_radius": turn})
     return out
+
+
+MAX_LEG_FROM_DRONE_M = 100_000.0
+
+
+def upload_problem(waypoints, tel=None) -> str | None:
+    """Why this list must not go to a drone, or None. The same limits as a
+    saved plan, plus a distance check against where the drone is: the upload
+    used to take latitude 991 and heights of 99999 m."""
+    try:
+        wps = clean_waypoints(waypoints)
+    except ValueError as e:
+        return str(e)[:1].upper() + str(e)[1:]
+    pos = getattr(getattr(tel, "snapshot", None), "position", None)
+    lat, lng = getattr(pos, "latitude_deg", None), getattr(pos, "longitude_deg", None)
+    if not isinstance(lat, (int, float)) or not isinstance(lng, (int, float)) or (lat == 0 and lng == 0):
+        return None
+    for i, w in enumerate(wps):
+        d = _haversine_m({"lat": lat, "lng": lng}, w)
+        if d > MAX_LEG_FROM_DRONE_M:
+            return f"Waypoint {i + 1} is {d / 1000:.0f} km from the drone"
+    return None
 
 
 def _haversine_m(a: dict, b: dict) -> float:

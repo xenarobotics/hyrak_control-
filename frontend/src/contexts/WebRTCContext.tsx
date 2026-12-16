@@ -81,8 +81,15 @@ export function WebRTCProvider({ children }: { children: ReactNode }) {
         if (isStreaming) setPending(false)
     }, [isStreaming])
 
+    // What the pilot asked for, kept through socket drops: set by a start,
+    // cleared by their own stop and by a start that failed.
+    const wantedRef = useRef(false)
     useEffect(() => {
-        if (lastError) setPending(false)
+        if (!lastError) return
+        setPending(false)
+        // Ended or refused while the server was reachable: that is final until
+        // the pilot starts it again. Only a dropped socket is worth resuming.
+        if (getSocket().connected) wantedRef.current = false
     }, [lastError])
 
     // Backstop. The server gives up on an absent uplink after 25s, and a
@@ -126,9 +133,6 @@ export function WebRTCProvider({ children }: { children: ReactNode }) {
 
     // One body for start and restart: the only difference is which
     // useWebRTC entry point gets the (possibly null) local stream.
-    // What the pilot asked for, kept through drops: set by a start, cleared
-    // only by their own stop.
-    const wantedRef = useRef(false)
     const runStream = useCallback(async (go: (s: MediaStream | null) => Promise<void>, force = false) => {
         if ((isLoading || pending) && !force) return
         wantedRef.current = true
@@ -171,12 +175,13 @@ export function WebRTCProvider({ children }: { children: ReactNode }) {
             // the first device, so the first Start is one click and not two.
             let camId = selectedCameraId
             if (!camId) camId = (await scanCameras())[0]?.deviceId ?? ''
-            if (!camId) { setPending(false); return }
+            if (!camId) { wantedRef.current = false; setPending(false); return }
             setRtspCameraError(null)
             const stream = await startCamera(camId)
             if (stream) {
                 await go(stream)
             } else {
+                wantedRef.current = false
                 setPending(false)
                 setRtspCameraError('The camera did not open. Check that no other app is using it.')
             }

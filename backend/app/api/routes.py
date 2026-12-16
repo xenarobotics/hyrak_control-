@@ -11,7 +11,7 @@ from datetime import datetime
 from typing import List
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, ValidationError, field_validator
+from pydantic import BaseModel, ValidationError, field_validator, model_validator
 import cv2
 import numpy as np
 from app.auth.deps import require_admin, require_operator, require_signed_in, require_viewer
@@ -65,6 +65,13 @@ class ZoneNumbers(_Nums):
         if v is not None and not (math.isfinite(v) and -500.0 <= v <= 10000.0):
             raise ValueError("must be a finite altitude in metres (-500..10000)")
         return v
+
+    @model_validator(mode="after")
+    def _some_height(self):
+        # Such a zone matches no altitude: drawn on the map, guarding nothing.
+        if self.ceiling_m is not None and self.ceiling_m <= (self.floor_m or 0.0):
+            raise ValueError("the ceiling must be above the floor")
+        return self
 
 
 class ProfileNumbers(_Nums):

@@ -59,7 +59,12 @@ def register_config_events(sio, session_manager) -> None:
         try:
             items = await logs.list_logs(tel)
         except Exception as e:
-            await sio.emit("log_list_result", {"ok": False, "error": f"The drone did not list its logs ({e or 'timed out'})"}, to=sid)
+            # PX4 with an empty log folder answers nothing, which looks the
+            # same as a lost reply.
+            quiet = isinstance(e, TimeoutError) or "TIMEOUT" in str(e).upper()
+            await sio.emit("log_list_result", {"ok": False, "error":
+                "No logs came back. The drone may have none yet, or the link is slow: try again."
+                if quiet else f"The drone did not list its logs ({e})"}, to=sid)
             return
         await sio.emit("log_list_result", {"ok": True, "logs": items}, to=sid)
 

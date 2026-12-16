@@ -196,7 +196,9 @@ class VisionWorkerPool:
 
         except Exception as e:
             logger.error(f"❌ Failed to load {mode.value} for {session_id[:8]}: {e}")
-            self._last_error[session_id] = str(e) or e.__class__.__name__
+            self._last_error[session_id] = (
+                "the server's graphics memory is full. Stop another model, then try again"
+                if "out of memory" in str(e).lower() else str(e) or e.__class__.__name__)
             return False
         finally:
             self._loading[session_id] = False

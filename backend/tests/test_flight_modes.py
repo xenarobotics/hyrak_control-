@@ -237,3 +237,68 @@ def test_offboard_is_not_offered_in_the_menu():
     src = (Path(__file__).resolve().parents[2]
            / "frontend" / "src" / "lib" / "flightModes.ts").read_text()
     assert "value: 'OFFBOARD'" not in src
+
+
+@pytest.mark.asyncio
+async def test_a_newer_command_wins_over_a_waiting_resend():
+    """Return did not take; the pilot pressed Hold while it waited. The
+    resend must not fly the drone home over that Hold."""
+    import asyncio
+    t = _manager(reports="TAKEOFF")
+
+    async def rtl():
+        t._drone.action.calls.append("rtl")
+    t._drone.action.return_to_launch = rtl
+    job = asyncio.create_task(t.set_flight_mode("RETURN"))
+    await asyncio.sleep(0.2)
+    t._claim_next_mode_change()          # what every newer command does first
+    t._snapshot.flight_mode.mode = "HOLD"
+    assert await job is False
+    assert t._drone.action.calls.count("rtl") == 1
+
+
+def test_upload_refuses_impossible_waypoints():
+    from types import SimpleNamespace as N
+    from app.planner.service import upload_problem
+    ok = {"lat": 17.6, "lng": 78.1, "altitude": 20}
+    tel = N(snapshot=N(position=N(latitude_deg=17.6, longitude_deg=78.1)))
+    assert upload_problem([ok], tel) is None
+    assert upload_problem([{**ok, "altitude": -20}], tel) is None      # below a hilltop home
+    for bad in ({"altitude": 99999}, {"lat": 991}, {"lat": None}, {"lat": -33.0}, {"speed": 500}):
+        assert upload_problem([{**ok, **bad}], tel), bad
+
+
+@pytest.mark.asyncio
+async def test_terrain_follow_is_never_swapped_for_heights_above_home():
+    t = _manager()
+
+    async def refuse(items):
+        raise RuntimeError("UNSUPPORTED")
+    sent = []
+
+    async def standard(wps):
+        sent.append(wps)
+    t._drone.mission_raw = type("Raw", (), {"upload_mission": staticmethod(refuse)})()
+    t._upload_standard_mission = standard
+    ok, msg = await t.upload_mission([{"lat": 1.0, "lng": 1.0, "altitude": 20}], terrain_follow=True)
+    assert ok is False and "Terrain follow off" in msg and sent == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("action, ok, ends", [
+    ("hold", True, True), ("land", True, True), ("hold", False, False), ("set_altitude", True, False)])
+async def test_an_accepted_hold_or_land_ends_the_follow_and_says_so(action, ok, ends):
+    from types import SimpleNamespace as N
+    from app.events.telemetry_events import end_follow_after
+    sent, ended = [], []
+    state = {"s": {"tracking": True}}
+    analyzer = N(_client_state=state, set_tracking=lambda sid, on: state[sid].update(tracking=on))
+
+    class Sio:
+        async def emit(self, event, payload=None, to=None):
+            sent.append((event, payload))
+    tel = N(end_offboard_bookkeeping=lambda: ended.append(1))
+    got = await end_follow_after(Sio(), N(session_id="s"), tel, analyzer,
+                                 {"action": action, "ok": ok}, "sock")
+    assert got is ends and state["s"]["tracking"] is (not ends) and bool(ended) is ends
+    assert (("tracking_status", {"active": False}) in sent) is ends

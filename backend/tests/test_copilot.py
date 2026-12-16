@@ -747,7 +747,10 @@ async def follow_setup(rig, monkeypatch, boxes):
     from app.copilot import vision
     await on(rig)
     st = service.state("sess-1")
-    st.frame, st.frame_t = np.zeros((720, 1280, 3), dtype=np.uint8), time.monotonic()
+    # What arrives live is an av.VideoFrame, which has no .shape.
+    from av import VideoFrame
+    st.frame = VideoFrame.from_ndarray(np.zeros((720, 1280, 3), dtype=np.uint8), format="bgr24")
+    st.frame_t = time.monotonic()
     feed(rig, [{"id": 7, "box": [100, 100, 200, 300]}, {"id": 9, "box": [400, 100, 500, 300]}])
     vision.slot.set_for_tests(object())
     monkeypatch.setattr(vision, "ground", lambda frame, phrase: boxes)

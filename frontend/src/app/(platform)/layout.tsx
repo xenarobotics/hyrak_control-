@@ -68,11 +68,13 @@ function DroneConnection() {
 // (lib/workspaceSwitch): stop the stream and release the drone link first,
 // so nothing keeps feeding the old session while the socket reconnects.
 function WorkspaceSwitchTeardown() {
-    const { isStreaming, stopStream } = useWebRTCContext()
-    const live = useRef({ isStreaming, stopStream })
-    useEffect(() => { live.current = { isStreaming, stopStream } }, [isStreaming, stopStream])
+    const { stopStream } = useWebRTCContext()
+    const live = useRef({ stopStream })
+    useEffect(() => { live.current = { stopStream } }, [stopStream])
     useEffect(() => onWorkspaceSwitch(async () => {
-        if (live.current.isStreaming) live.current.stopStream()
+        // Always, also with no picture up: it ends the wish to have one, so a
+        // camera never reopens by itself in the other workspace.
+        live.current.stopStream()
         const st = useDroneStore.getState()
         if (st.mode !== 'manual-control') {
             getSocket().emit('set_analysis_mode', { mode: 'manual-control' })

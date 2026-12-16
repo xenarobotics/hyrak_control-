@@ -1472,7 +1472,9 @@ async def find_target(session, skill: str, target: str, msg_id: Optional[str]) -
                     "Describe who you mean instead.")
             await say(sid, text, msg_id=msg_id, status="refused")
             return text
-        h, w = st.frame.shape[:2]
+        # A live frame is an av.VideoFrame (width, height), not an array.
+        f = st.frame
+        w, h = (f.width, f.height) if hasattr(f, "to_ndarray") else f.shape[1::-1]
         label = f"{tr['kind']} {n}"
         cand = {"index": 1, "label": label, "score": 1.0, "track_id": n,
                 "box": [round(float(v), 1) for v in tr["box"]], "frame_w": w, "frame_h": h}

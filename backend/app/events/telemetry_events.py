@@ -56,6 +56,30 @@ def _crowd_analyzers():
     return (CrowdManager, TrafficManager)
 
 
+#: Actions that take the drone out of a follow once it accepts them.
+_ENDS_FOLLOW = frozenset({
+    "hold", "land", "return", "emergency_stop", "disarm", "set_mode", "pause_mission",
+    "start_mission", "arm_and_start_mission", "restart_mission", "arm_and_restart_mission",
+    "rtl_home", "goto_custom_rtl",
+})
+
+
+async def end_follow_after(sio, session, tel, analyzer, result: dict, sid) -> bool:
+    """Hold, Land and the rest end an AI follow. The drone obeyed, but the
+    tracker stayed armed and the panel went on saying "Following"
+    (2026-12-16). True when a follow was ended."""
+    if not result.get("ok") or result.get("action") not in _ENDS_FOLLOW:
+        return False
+    state = (getattr(analyzer, "_client_state", None) or {}).get(session.session_id) or {}
+    if not state.get("tracking") or not hasattr(analyzer, "set_tracking"):
+        return False
+    analyzer.set_tracking(session.session_id, False)
+    tel.end_offboard_bookkeeping()
+    await sio.emit("tracking_status", {"active": False}, to=sid)
+    await sio.emit("vehicle_tracking_status", {"active": False}, to=sid)
+    return True
+
+
 async def execute_drone_action(tel, action: str, data: dict) -> dict:
     """Execute a named action on a TelemetryManager. Returns the result dict."""
     result = await _execute_drone_action(tel, action, data)
@@ -337,6 +361,10 @@ async def upload_mission_for(session, tel, data: dict) -> dict:
 
     if not waypoints:
         return {"ok": False, "msg": "No waypoints provided"}
+    from app.planner.service import upload_problem
+    problem = upload_problem(waypoints, tel)
+    if problem:
+        return {"ok": False, "msg": problem}
 
     # ── Zone validation before anything reaches the drone ────────
     # Red blocks unless an approved, in-window permit of the drone's
@@ -943,6 +971,9 @@ def register_telemetry_events(sio, session_manager: SessionManager, vision_pool=
             return
         action = data.get("action", "")
         result = await run_guarded_action(sio, session, tel, action, data, sid)
+        if vision_pool:
+            await end_follow_after(sio, session, tel,
+                                   vision_pool.get_for_session(session.session_id), result, sid)
         await sio.emit("action_result", result, to=sid)
 
 

@@ -1207,6 +1207,10 @@ class TelemetryManager:
             )
             items = []
             for item in result.mission_items:
+                # A fresh PX4 hands back one empty item at 0,0. Not a place to
+                # fly to, and offering it put a waypoint in the sea.
+                if abs(_num(item.latitude_deg)) < 1e-6 and abs(_num(item.longitude_deg)) < 1e-6:
+                    continue
                 cmd = 'waypoint'
                 if item.vehicle_action == MissionItem.VehicleAction.TAKEOFF:
                     cmd = 'takeoff'
@@ -2187,6 +2191,9 @@ class TelemetryManager:
         landed late.
         """
         self._offboard_release_until = time.monotonic() + self._OFFBOARD_RELEASE_WINDOW_S
+        # Every command that moves the mode passes here, so a waiting resend
+        # (set_flight_mode) can tell that a newer command has been given.
+        self._mode_command_no = getattr(self, "_mode_command_no", 0) + 1
 
     def _check_offboard_departure(self, mode_name: str) -> None:
         """Did the aircraft just leave Offboard, and was it us who asked?"""
@@ -2216,6 +2223,17 @@ class TelemetryManager:
                 self._on_pilot_override(mode_name)
             except Exception as e:
                 logger.error(f"Pilot-override callback failed: {e}")
+
+    def end_offboard_bookkeeping(self) -> None:
+        """An accepted Hold, Land or Return has taken the drone out of
+        Offboard. Forget the session without offboard.stop(), which would
+        command HOLD over that Land or Return."""
+        self._offboard_active = False
+        self._snapshot.offboard_active = False
+        self._offboard_hold_alt = None
+        self._last_velocity_cmd_t = 0.0
+        self._last_sp = None
+        self._offboard_stale = False
 
     def _clear_pilot_override(self) -> None:
         if self._pilot_override_mode is None:
@@ -2852,6 +2870,7 @@ class TelemetryManager:
         import time as _time
         sent = _time.monotonic()
         before = self._snapshot.flight_mode.mode
+        command_no = getattr(self, "_mode_command_no", 0)
         self.last_action_error = None
         try:
             # Proven plugin paths first - these ACK, so a refusal is reported
@@ -2894,9 +2913,12 @@ class TelemetryManager:
             # PX4 acknowledged it, then finished its own takeoff or mission
             # item in the same moment and put itself in HOLD (a Return pressed
             # as the climb ended, 2026-12-16). Ask once more, but only from
-            # the mode it was in or that HOLD: any other mode is the pilot's
-            # own switch and is left alone.
-            if self._snapshot.flight_mode.mode in (before, "HOLD"):
+            # the mode it was in, or the HOLD a takeoff or mission ends in:
+            # any other mode is the pilot's own switch and is left alone. A
+            # newer command (Hold pressed during the wait) also wins.
+            now = self._snapshot.flight_mode.mode
+            ended = now == "HOLD" and before in ("TAKEOFF", "MISSION")
+            if (now == before or ended) and command_no == getattr(self, "_mode_command_no", 0):
                 try:
                     await getattr(self._drone.action, self._RESEND_ONCE[mode])()
                     logger.info(f"Mode {mode} did not take - sent again")
@@ -3163,15 +3185,14 @@ class TelemetryManager:
             )
         except Exception as e:
             if 'UNSUPPORTED' in str(e).upper():
-                # PX4 SITL (and some older firmware) reject mission_raw uploads.
-                # Fall back to the high-level mission API which always works.
-                logger.warning(
-                    f"mission_raw.upload_mission UNSUPPORTED, "
-                    f"falling back to standard mission API: {e}"
-                )
-                await self._upload_standard_mission(waypoints)
-            else:
-                raise
+                # Never fall back to heights above home here: that flew a
+                # different path than the one asked for, into rising ground,
+                # while the page said terrain follow was on (2026-12-16).
+                raise RuntimeError(
+                    "this flight controller does not take terrain-follow missions. "
+                    "Turn Terrain follow off to send it with heights above home"
+                ) from e
+            raise
 
     @property
     def is_connected(self) -> bool:
