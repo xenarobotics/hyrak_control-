@@ -1,8 +1,11 @@
 'use client'
 
-import { useEffect, useRef, useCallback, useState, useMemo } from 'react'
+import { useEffect, useRef, useState, useMemo } from 'react'
 import { hostScale, isHandheld } from '@/lib/embed'
 import { attachTouchGestures } from '@/lib/map3dGestures'
+import { DroneLayer, groundAt } from '@/lib/map3dDrone'
+import { tapWaypoint } from '@/lib/tapWaypoint'
+import { PLAN_FIT_EVENT } from '@/lib/planning'
 import { markerPicture, RouteLayer, tagPicture, type LatLngAlt } from '@/lib/map3dRoute'
 import { useMissionStore } from '@/store/mission'
 import { useDroneStore } from '@/store/drone'
@@ -99,50 +102,6 @@ function buildSmoothCoords(
   }
 }
 
-// ── Drone canvas billboard ──────────────────────────────────────────────────
-
-let dronePicture: string | null = null
-function droneImage(): string {
-  if (dronePicture) return dronePicture
-  const c = document.createElement('canvas')
-  c.width = 112; c.height = 112
-  const ctx = c.getContext('2d')!
-  ctx.scale(2, 2)
-
-  // Outer ring
-  ctx.beginPath()
-  ctx.arc(28, 28, 26, 0, Math.PI * 2)
-  ctx.strokeStyle = 'rgba(239,68,68,0.3)'
-  ctx.lineWidth = 1.5
-  ctx.stroke()
-
-  // Heading arrow - always drawn pointing canvas-up; actual world-heading
-  // rotation is applied via billboard.rotation in preUpdate every frame so
-  // the arrow stays world-aligned even as the user orbits the globe.
-  ctx.save()
-  ctx.translate(28, 28)
-  ctx.fillStyle = '#f87171'
-  ctx.beginPath()
-  ctx.moveTo(0, -25)
-  ctx.lineTo(-8, -6)
-  ctx.lineTo(0, -12)
-  ctx.lineTo(8, -6)
-  ctx.closePath()
-  ctx.fill()
-  ctx.restore()
-
-  // Center circle
-  ctx.beginPath()
-  ctx.arc(28, 28, 10, 0, Math.PI * 2)
-  ctx.fillStyle = '#dc2626'
-  ctx.fill()
-  ctx.strokeStyle = 'white'
-  ctx.lineWidth = 2.5
-  ctx.stroke()
-
-  return (dronePicture = c.toDataURL())
-}
-
 // ── Altitude tag over a drone ──────────────────────────────────────────────
 // A picture like the waypoints' tags: Cesium's own label text does not show
 // here. Whole metres above 10 m, so there are few different pictures.
@@ -174,28 +133,26 @@ function setTag(Cesium: typeof CesiumNS, ref: TagRef, viewer: CesiumNS.Viewer,
 
 // ── Component ───────────────────────────────────────────────────────────────
 
-// readOnly: a flight view (Command window) - no waypoint add/drag/select.
 /**
- * Fly so a ground point sits in the middle of the view: about 400 m above
- * it, looking 45 degrees down, north up. The ground height comes from the
- * full-detail terrain first - right after the viewer opens, the globe only
+ * The camera so a ground point sits in the middle of the view: about 400 m
+ * above it, looking 45 degrees down, north up. The ground height comes from
+ * the full-detail terrain first - right after the viewer opens, the globe only
  * holds coarse tiles that can read hundreds of metres low, which put the
  * camera underground (a view of nothing but stars).
  */
-function flyToPoint(Cesium: typeof CesiumNS, viewer: CesiumNS.Viewer, lng: number, lat: number, duration: number) {
-  const fly = (ground: number | undefined) => {
-    if (viewer.isDestroyed()) return
-    viewer.camera.flyToBoundingSphere(
-      new Cesium.BoundingSphere(Cesium.Cartesian3.fromDegrees(lng, lat, ground ?? 0), 0),
-      // Height unknown: stand far enough back to clear high ground anywhere.
-      { offset: new Cesium.HeadingPitchRange(0, Cesium.Math.toRadians(-45), ground == null ? 6000 : 570), duration },
-    )
-  }
-  Cesium.sampleTerrainMostDetailed(viewer.scene.terrainProvider, [Cesium.Cartographic.fromDegrees(lng, lat)])
-    .then(([c]) => fly(Number.isFinite(c?.height) ? c.height : undefined))
-    .catch(() => fly(undefined))
+async function showPoint(Cesium: typeof CesiumNS, viewer: CesiumNS.Viewer, lng: number, lat: number, seconds = 0) {
+  const ground = await groundAt(Cesium, viewer, lng, lat)
+  if (viewer.isDestroyed()) return
+  const spot = new Cesium.BoundingSphere(Cesium.Cartesian3.fromDegrees(lng, lat, ground ?? 0), 0)
+  // Height unknown: stand far enough back to clear high ground anywhere.
+  const offset = new Cesium.HeadingPitchRange(0, Cesium.Math.toRadians(-45), ground === undefined ? 6000 : 570)
+  if (seconds) { viewer.camera.flyToBoundingSphere(spot, { offset, duration: seconds }); return }
+  viewer.camera.viewBoundingSphere(spot, offset)
+  viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY)      // free the camera again
+  viewer.scene.requestRender()
 }
 
+// readOnly: a flight view (Command window) - no waypoint add/drag/select.
 export default function MissionMap3D({ readOnly = false, showNav = true, navStyle }: {
   readOnly?: boolean
   /** On-screen zoom / rotate / tilt controls (off for a small corner picture). */
@@ -213,36 +170,22 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
   const routeRef        = useRef<RouteLayer | null>(null)
   const svEntitiesRef   = useRef<CesiumNS.Entity[]>([])
   const surveyEntityRef = useRef<CesiumNS.Entity | null>(null)
-  const droneEntityRef  = useRef<CesiumNS.Entity | null>(null)
-  const droneTagRef     = useRef<CesiumNS.Entity | null>(null)
+  const droneRef        = useRef<DroneLayer | null>(null)
   const fleetTagsRef    = useRef<Map<number, TagRef>>(new Map())
   const fleetEntitiesRef = useRef<Map<number, CesiumNS.Entity>>(new Map())
   const handlerRef      = useRef<CesiumNS.ScreenSpaceEventHandler | null>(null)
-  // Removes the chase-cam preUpdate listener; set once the viewer is built.
-  const chaseCleanupRef = useRef<(() => void) | null>(null)
   // Removes the window/canvas listeners the pointer handling adds.
   const inputCleanupRef = useRef<(() => void) | null>(null)
   // Pauses the chase cam like a gesture does (used by the on-screen controls).
   const pauseFollowRef  = useRef<(() => void) | null>(null)
+  // The map has its opening view, or the user has moved it: leave it there.
   const flewRef         = useRef(false)
   const draggingIdRef   = useRef<string | null>(null)
-  // Chase-cam state - refs so the preUpdate listener always reads current values
+  // Read by the camera every frame, so refs and not state.
   const followDroneRef  = useRef(false)
-  const droneHeadingRef = useRef(0)
-  // dronePosRef: lat/lng/absAlt for the chase cam - uses absolute_altitude_m
-  // (WGS84/MSL from PX4, same datum as Cesium's Cartesian3.fromDegrees height)
-  // so the camera is never placed underground at inland sites.
-  const dronePosRef = useRef<{ lng: number; lat: number; relAlt: number; absAlt: number } | null>(null)
-  // Chase-cam spherical offset relative to drone (in drone-heading-relative frame).
-  // Defaults: 80 m behind drone, 25° above horizontal. Updated when Follow is
-  // activated so the user can pre-position the camera and then click Follow to
-  // lock that exact perspective. Scroll adjusts range while following.
+  // Chase distance: behind the drone and above it. Scroll changes it.
   const followOffsetRef = useRef({ behindM: 30, upM: 10 })
-  // Smooth camera state - EMA-interpolated values written every frame
   const camModeRef       = useRef<'follow' | 'perspective'>('follow')
-  const camSmoothPosRef  = useRef<CesiumNS.Cartesian3 | null>(null)   // Cartesian3 camera ECEF pos, null = uninitialised
-  const camSmoothLookRef = useRef<CesiumNS.Cartesian3 | null>(null)   // Cartesian3 look-target ECEF, null = uninitialised
-  const perspOffsetRef   = useRef<CesiumNS.Cartesian3 | null>(null)   // ECEF offset from drone to camera
   const userInteractingRef  = useRef(false)        // true while user is orbiting
   const inactivityTimerRef  = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -268,7 +211,6 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
 
   const cameraMode          = useMissionStore(s => s.cameraMode)
   const rawWaypoints        = useMissionStore(s => s.waypoints)
-  const getRtlWaypoint      = useMissionStore(s => s.getRtlWaypoint)
   const rtlPosition         = useMissionStore(s => s.rtlPosition)
   const homePosition        = useMissionStore(s => s.homePosition)
   const selectedId          = useMissionStore(s => s.selectedId)
@@ -296,25 +238,13 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
   // Keep the chase-cam ref in sync with store so the preUpdate listener (init
   // closure) always reads the current value without a stale-closure problem.
   useEffect(() => { followDroneRef.current = followDrone }, [followDrone])
-  useEffect(() => {
-    camModeRef.current = cameraMode
-    // Reset relevant smooth state so the new mode starts from current position
-    if (cameraMode === 'perspective') {
-      perspOffsetRef.current = null       // capture offset on next frame
-    } else {
-      camSmoothPosRef.current  = null
-      camSmoothLookRef.current = null
-    }
-  }, [cameraMode])
+  useEffect(() => { camModeRef.current = cameraMode }, [cameraMode])
 
   // Reset smooth state whenever Follow is toggled on; clear timer on toggle off.
   useEffect(() => {
     if (followDrone) {
       useMissionStore.getState().setCameraMode('follow')  // always start in chase mode
       followOffsetRef.current = { behindM: 30, upM: 10 }
-      camSmoothPosRef.current = null
-      camSmoothLookRef.current = null
-      perspOffsetRef.current  = null
       userInteractingRef.current = false
       if (inactivityTimerRef.current) clearTimeout(inactivityTimerRef.current)
     } else {
@@ -480,6 +410,14 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
 
       if (destroyed) return
 
+      // Opening view: the plan, else the drone, placed while the cover is still
+      // up. No flight: it started under the ground and rose slowly.
+      const first = useMissionStore.getState().waypoints[0]
+      const fix = useDroneStore.getState().telemetry?.position
+      const start = first ?? (fix?.latitude_deg ? { lng: fix.longitude_deg, lat: fix.latitude_deg } : null)
+      if (start) flewRef.current = true
+      const opening = start ? showPoint(Cesium, viewer, start.lng, start.lat) : Promise.resolve()
+
       // ── Esri roads + place labels overlay (Cesium 1.138+ API: add ImageryLayer directly)
       for (const url of HYBRID_LABEL_TILES) {
         viewer.imageryLayers.add(
@@ -557,12 +495,10 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
         if (inactivityTimerRef.current) clearTimeout(inactivityTimerRef.current)
         inactivityTimerRef.current = setTimeout(() => {
           userInteractingRef.current = false
-          camSmoothPosRef.current  = null
-          camSmoothLookRef.current = null
-          perspOffsetRef.current   = null
+          if (!viewer.isDestroyed()) viewer.scene.requestRender()
         }, 3000)
       }
-      pauseFollowRef.current = () => { if (followDroneRef.current) startInactivityTimer() }
+      pauseFollowRef.current = () => { flewRef.current = true; if (followDroneRef.current) startInactivityTimer() }
 
       // A press that moves further than this is a pan (or a waypoint drag),
       // never a click: releasing after panning must not drop a waypoint.
@@ -585,6 +521,7 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
         onSecondFinger: () => {
           finishDrag(false)
           press = null
+          flewRef.current = true
           if (followDroneRef.current) startInactivityTimer()
         },
         onMove: () => { if (followDroneRef.current) startInactivityTimer() },
@@ -635,6 +572,7 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
       handler.setInputAction((down: CesiumNS.ScreenSpaceEventHandler.PositionedEvent) => {
         press = { x: down.position.x, y: down.position.y }
         pressMoved = false
+        flewRef.current = true
         if (followDroneRef.current) startInactivityTimer()
         const id = readOnlyRef.current || touch.spoiled() ? null : route.hit(down.position.x, down.position.y, reach())
         const from = id && route.positionOf(id), on = id && route.screenOf(id)
@@ -701,171 +639,28 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
         if (store.surveyMode) {
           store.addSurveyPoint(lat, lng)
         } else {
-          store.addWaypoint(lat, lng)
+          tapWaypoint(lat, lng)
         }
       }, Cesium.ScreenSpaceEventType.LEFT_UP)
 
-      // ── Chase-cam: runs every frame via preUpdate ──────────────────────
-      // Positions the camera behind and above the drone, oriented
-      // to follow the drone's heading. Called every frame so the chase stays
-      // smooth between telemetry ticks. Any mouse interaction releases it.
-      // Reuse a single ConstantProperty for rotation instead of allocating
-      // a new one every frame - setValue updates it in-place with no GC churn.
-      let droneRotationProp: CesiumNS.ConstantProperty | null = null
-      const chaseCamHandler = () => {
-        // Keep the heading arrow world-aligned every frame. billboard.rotation
-        // is in screen space (CCW positive), so we offset by camera.heading
-        // to cancel out the camera's own yaw before applying drone heading.
-        if (droneEntityRef.current?.billboard) {
-          const rotRad = viewer.camera.heading - Cesium.Math.toRadians(droneHeadingRef.current)
-          if (!droneRotationProp) {
-            droneRotationProp = new Cesium.ConstantProperty(rotRad)
-            droneEntityRef.current.billboard.rotation = droneRotationProp
-          } else {
-            droneRotationProp.setValue(rotRad)
-          }
-        }
-
-        if (!followDroneRef.current || !dronePosRef.current) return
-
-        const dp = dronePosRef.current
-        // globe.getHeight() samples the same terrain dataset that
-        // HeightReference.RELATIVE_TO_GROUND uses for the drone billboard - both
-        // go through the same DEM. This guarantees the camera is placed at the
-        // same absolute height as the rendered drone entity, regardless of whether
-        // PX4 has sent home_alt yet (which caused the underground-camera bug at
-        // elevated sites like Hyderabad where absAlt=0 before home is set).
-        const droneCarto = Cesium.Cartographic.fromDegrees(dp.lng, dp.lat)
-        const surfaceAlt = viewer.scene.globe.getHeight(droneCarto)
-          ?? Math.max(dp.absAlt - dp.relAlt, 0)   // fallback: infer from PX4 if terrain not yet loaded
-        const droneAbsPos = Cesium.Cartesian3.fromDegrees(dp.lng, dp.lat, surfaceAlt + dp.relAlt)
-
-        if (camModeRef.current === 'follow') {
-          // ── Follow / Chase mode - body-frame camera ─────────────────────
-          //
-          // All positioning is done in the drone's local ENU frame (East-North-Up)
-          // at the drone's ECEF position, then transformed to world ECEF.
-          // This avoids Euler-angle gimbal lock and never inverts the horizon.
-          //
-          // Aircraft body axes in ENU (heading measured CW from North):
-          //   Forward: (sin H,  cos H, 0)
-          //   Right:   (cos H, -sin H, 0)
-          //   Up:      (0,      0,     1)
-          //
-          // Camera is placed behindM in the −forward direction and upM in +up,
-          // then looks 20 m ahead of the drone (not at the drone center).
-          const headingRad = Cesium.Math.toRadians(droneHeadingRef.current)
-          const sinH = Math.sin(headingRad)
-          const cosH = Math.cos(headingRad)
-          const { behindM, upM } = followOffsetRef.current
-
-          // Local ENU frame at drone's ECEF position
-          const enuToEcef = Cesium.Transforms.eastNorthUpToFixedFrame(droneAbsPos)
-
-          // Camera offset in ENU: behind = −forward, above = +Z
-          const camOffsetENU = new Cesium.Cartesian3(-sinH * behindM, -cosH * behindM, upM)
-          // multiplyByPoint applies translation + rotation → gives absolute ECEF position
-          const targetCamPos = Cesium.Matrix4.multiplyByPoint(enuToEcef, camOffsetENU, new Cesium.Cartesian3())
-
-          // Look-at target: 20 m ahead in drone's forward direction
-          const lookOffsetENU = new Cesium.Cartesian3(sinH * 20, cosH * 20, 0)
-          const targetLookPos = Cesium.Matrix4.multiplyByPoint(enuToEcef, lookOffsetENU, new Cesium.Cartesian3())
-
-          // Initialise smooth state on first frame
-          if (!camSmoothPosRef.current) {
-            camSmoothPosRef.current  = Cesium.Cartesian3.clone(targetCamPos)
-            camSmoothLookRef.current = Cesium.Cartesian3.clone(targetLookPos)
-          }
-
-          const smoothPos = camSmoothPosRef.current
-          const smoothLook = camSmoothLookRef.current ?? Cesium.Cartesian3.clone(targetLookPos)
-          camSmoothLookRef.current = smoothLook
-          if (!userInteractingRef.current) {
-            // EMA-smooth camera position and look target (α=0.08 ≈ 200 ms lag at 60 fps)
-            Cesium.Cartesian3.lerp(smoothPos,  targetCamPos,  0.08, smoothPos)
-            Cesium.Cartesian3.lerp(smoothLook, targetLookPos, 0.08, smoothLook)
-
-            // Direction vector: from camera toward look target
-            const direction = Cesium.Cartesian3.subtract(
-              smoothLook,
-              smoothPos,
-              new Cesium.Cartesian3(),
-            )
-            Cesium.Cartesian3.normalize(direction, direction)
-
-            // Up vector: ENU +Z (radial outward from Earth center at drone position).
-            // Using ENU up - not body up - keeps the horizon level regardless of
-            // drone pitch/roll and prevents any camera inversion.
-            const upECEF = Cesium.Matrix4.multiplyByPointAsVector(
-              enuToEcef,
-              new Cesium.Cartesian3(0, 0, 1),
-              new Cesium.Cartesian3(),
-            )
-            Cesium.Cartesian3.normalize(upECEF, upECEF)
-
-            // setView with direction+up avoids all Euler-angle heading/pitch/roll
-            // ambiguity - Cesium computes right = cross(direction, up) internally.
-            viewer.camera.setView({
-              destination: camSmoothPosRef.current,
-              orientation: { direction, up: upECEF },
-            })
-          }
-        } else {
-          // ── Perspective / Orbit mode ────────────────────────────────────
-          // Camera translates with the drone while preserving whatever
-          // heading/pitch/roll the user has set. When the user is orbiting,
-          // we track the offset live so resuming translate uses the new angle.
-          if (userInteractingRef.current) {
-            perspOffsetRef.current = Cesium.Cartesian3.subtract(
-              viewer.camera.position,
-              droneAbsPos,
-              perspOffsetRef.current ?? new Cesium.Cartesian3(),
-            )
-            camSmoothPosRef.current = Cesium.Cartesian3.clone(viewer.camera.position)
-            return
-          }
-
-          if (!perspOffsetRef.current) {
-            perspOffsetRef.current = Cesium.Cartesian3.subtract(
-              viewer.camera.position,
-              droneAbsPos,
-              new Cesium.Cartesian3(),
-            )
-            camSmoothPosRef.current = Cesium.Cartesian3.clone(viewer.camera.position)
-          }
-
-          const offset = perspOffsetRef.current
-          const smoothPos = camSmoothPosRef.current ?? Cesium.Cartesian3.clone(viewer.camera.position)
-          camSmoothPosRef.current = smoothPos
-          const targetPos = Cesium.Cartesian3.add(
-            droneAbsPos,
-            offset,
-            new Cesium.Cartesian3(),
-          )
-          Cesium.Cartesian3.lerp(smoothPos, targetPos, 0.10, smoothPos)
-          // Preserve user's current orientation: read heading/pitch/roll then
-          // re-apply at the new position via setView so the camera frame stays
-          // valid (direct .position assignment leaves direction/up undefined).
-          viewer.camera.setView({
-            destination: smoothPos,
-            orientation: {
-              heading: viewer.camera.heading,
-              pitch:   viewer.camera.pitch,
-              roll:    viewer.camera.roll,
-            },
-          })
-        }
-      }
-      viewer.scene.preUpdate.addEventListener(chaseCamHandler)
+      // ── The drone, and the camera that follows it (lib/map3dDrone.ts) ──
+      droneRef.current = new DroneLayer(Cesium, viewer, {
+        ui,
+        follow: () => followDroneRef.current ? camModeRef.current : null,
+        paused: () => userInteractingRef.current,
+        offset: () => followOffsetRef.current,
+      })
 
       // Middle/right drag also temporarily pauses follow; user re-engages by
       // letting the inactivity timer fire or pressing the Follow button again.
       handler.setInputAction(() => {
         orbitPress = true
+        flewRef.current = true
         if (followDroneRef.current) startInactivityTimer()
       }, Cesium.ScreenSpaceEventType.MIDDLE_DOWN)
       handler.setInputAction(() => {
         orbitPress = true
+        flewRef.current = true
         if (followDroneRef.current) startInactivityTimer()
       }, Cesium.ScreenSpaceEventType.RIGHT_DOWN)
       handler.setInputAction(() => { orbitPress = false }, Cesium.ScreenSpaceEventType.MIDDLE_UP)
@@ -874,6 +669,7 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
       // following. When NOT in follow mode, Cesium's own WHEEL handler (on a
       // separate ScreenSpaceEventHandler) handles zoom normally.
       handler.setInputAction((delta: number) => {
+        flewRef.current = true
         if (followDroneRef.current) {
           // delta > 0: wheel forward (zoom in) → shrink range; < 0: zoom out
           const cur = followOffsetRef.current
@@ -881,9 +677,9 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
         }
       }, Cesium.ScreenSpaceEventType.WHEEL)
 
+      await opening                     // behind the cover: the map appears in its place
+      if (destroyed) return
       setViewerReady(true)
-      // Store the chaseCamHandler removal callback for cleanup
-      chaseCleanupRef.current = () => viewer.scene.preUpdate.removeEventListener(chaseCamHandler)
       setNavViewer(viewer)
       // DEV ONLY, like __hyrakSocket: lets a test read the camera.
       if (process.env.NODE_ENV !== 'production') (window as unknown as Record<string, unknown>).__hyrakMap3D = viewer
@@ -893,13 +689,13 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
       destroyed = true
       if (lightHeartbeat) window.clearInterval(lightHeartbeat)
       if (inactivityTimerRef.current) clearTimeout(inactivityTimerRef.current)
-      chaseCleanupRef.current?.()
-      chaseCleanupRef.current = null
       inputCleanupRef.current?.()
       inputCleanupRef.current = null
       pauseFollowRef.current = null
       setNavViewer(null)
       handlerRef.current?.destroy()
+      droneRef.current?.destroy()
+      droneRef.current = null
       routeRef.current?.destroy()
       routeRef.current = null
       viewerRef.current?.destroy()
@@ -907,8 +703,6 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
       CesiumRef.current = null
       svEntitiesRef.current = []
       surveyEntityRef.current = null
-      droneEntityRef.current = null
-      droneTagRef.current = null
       fleetEntitiesRef.current.clear()
       fleetTagsRef.current.clear()
       flewRef.current = false
@@ -926,18 +720,12 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
     routeRef.current?.update({
       waypoints, selectedId, terrainFollow, currentIndex: missionCurrentIndex,
       // The return point is not part of the path: the drone goes there only
-      // when Return is used.
-      rtl: waypoints.length > 0 ? getRtlWaypoint() : null,
+      // when Return is used. Unmoved, it is the take-off point: no second marker.
+      rtl: waypoints.length > 0 ? rtlPosition : null,
       home: homePosition, ...buildSmoothCoords(waypoints),
     })
 
-    // Fly to first waypoint if not done yet
-    if (waypoints.length > 0 && !flewRef.current) {
-      flewRef.current = true
-      const wp0 = waypoints[0]
-      flyToPoint(Cesium, viewer, wp0.lng, wp0.lat, 2)
-    }
-  }, [waypoints, selectedId, missionCurrentIndex, terrainFollow, viewerReady, rtlPosition, homePosition, getRtlWaypoint])
+  }, [waypoints, selectedId, missionCurrentIndex, terrainFollow, viewerReady, rtlPosition, homePosition])
 
   // ── Survey polygon ───────────────────────────────────────────────────────
   useEffect(() => {
@@ -966,6 +754,7 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
           ),
           material: new Cesium.Color(0.66, 0.33, 0.97, 0.18),
           heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+          classificationType: Cesium.ClassificationType.TERRAIN,
         },
       })
     }
@@ -977,6 +766,7 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
         polyline: {
           positions: ring.map(p => Cesium.Cartesian3.fromDegrees(p.lng, p.lat)),
           width: 4 * uiSize(), clampToGround: true,
+          classificationType: Cesium.ClassificationType.TERRAIN,      // not up the walls of buildings
           material: new Cesium.PolylineDashMaterialProperty({
             color: Cesium.Color.fromCssColorString('#c084fc'), gapColor: Cesium.Color.fromCssColorString('#3b0764').withAlpha(0.7), dashLength: 18 * uiSize(),
           }),
@@ -1001,64 +791,33 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
     viewer.scene.requestRender()
   }, [surveyPolygon, surveyMode, viewerReady])
 
-  // ── Drone live position ──────────────────────────────────────────────────
-  const updateDrone = useCallback(() => {
-    const viewer = viewerRef.current
-    const Cesium = CesiumRef.current
-    if (!viewer || !Cesium) return
-
-    const dronePos = telemetry?.position
-    if (!dronePos || dronePos.latitude_deg === 0) return
-
-    const ui = uiSize()
-    const heading = telemetry?.heading_deg ?? 0
-    const relAlt  = dronePos.relative_altitude_m ?? 0
-    droneHeadingRef.current = heading
-    dronePosRef.current = {
-      lng: dronePos.longitude_deg,
-      lat: dronePos.latitude_deg,
-      relAlt,
-      absAlt: dronePos.absolute_altitude_m ?? 0,
+  // ── Plan opened or replaced: bring it into view ──────────────────────────
+  useEffect(() => {
+    const fit = () => {
+      const viewer = viewerRef.current, Cesium = CesiumRef.current
+      const wp = useMissionStore.getState().waypoints[0]
+      if (viewer && Cesium && wp) void showPoint(Cesium, viewer, wp.lng, wp.lat, 1.2)
     }
+    window.addEventListener(PLAN_FIT_EVENT, fit)
+    return () => window.removeEventListener(PLAN_FIT_EVENT, fit)
+  }, [])
 
-    // Same height convention as waypoints/path: meters above local terrain
-    // (AGL), not absolute MSL - keeps the drone aligned with the rendered
-    // terrain mesh regardless of geoid/ellipsoid offset at this location.
-    const position = Cesium.Cartesian3.fromDegrees(
-      dronePos.longitude_deg,
-      dronePos.latitude_deg,
-      relAlt,
-    )
-
-    if (droneEntityRef.current) {
-      const ent = droneEntityRef.current
-      ent.position = new Cesium.ConstantPositionProperty(position)
-      setTag(Cesium, droneTagRef, viewer, position, heightTag(relAlt), 40)
-    } else {
-      droneEntityRef.current = viewer.entities.add({
-        position,
-        billboard: {
-          image: droneImage(),
-          width: 56 * ui,
-          height: 56 * ui,
-          heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
-          disableDepthTestDistance: Number.POSITIVE_INFINITY,
-        },
-      })
-
-      setTag(Cesium, droneTagRef, viewer, position, heightTag(relAlt), 40)
-
-      // Fly to drone if no waypoints yet.
-      // Height must be above terrain - use globe.getHeight so sites at elevated
-      // altitude (e.g. Hyderabad ≈ 525 m) don't land the camera underground.
-      if (!flewRef.current && useMissionStore.getState().waypoints.length === 0) {
-        flewRef.current = true
-        flyToPoint(Cesium, viewer, dronePos.longitude_deg, dronePos.latitude_deg, 1.5)
-      }
+  // ── Drone live position ──────────────────────────────────────────────────
+  // Heights are metres above the ground under the drone, like the waypoints'.
+  useEffect(() => {
+    const viewer = viewerRef.current, Cesium = CesiumRef.current
+    const p = telemetry?.position
+    if (!viewer || !Cesium || !p || p.latitude_deg === 0) return
+    droneRef.current?.push({
+      lat: p.latitude_deg, lng: p.longitude_deg, rel: p.relative_altitude_m ?? 0,
+      heading: telemetry?.heading_deg ?? 0, abs: p.absolute_altitude_m ?? 0,
+    })
+    // The drone turned up on an empty map nobody has moved yet: go there.
+    if (viewerReady && !flewRef.current) {
+      flewRef.current = true
+      void showPoint(Cesium, viewer, p.longitude_deg, p.latitude_deg)
     }
   }, [telemetry, viewerReady])
-
-  useEffect(() => { updateDrone() }, [updateDrone])
 
   // ── Fleet drone positions (swarm mode) ───────────────────────────────────
   useEffect(() => {

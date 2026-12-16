@@ -73,6 +73,8 @@ interface MissionStore {
   future: PlanStep[]
   // Set when the plan kept in the browser had to be repaired on load.
   planNotice: string | null
+  // The plan startPlan just made, for the page to say so.
+  startedPlan: Waypoint[] | null
   plans: Record<string, DronePlan>   // banked plans for non-active drones
   activePlanKey: string              // which drone the working set belongs to
   uploadedSignatures: Record<string, string>  // planKey → signature last uploaded OK
@@ -98,6 +100,10 @@ interface MissionStore {
 
   // Actions
   addWaypoint: (lat: number, lng: number, type?: WaypointType) => void
+  /** Starts an empty plan: take-off at `from`, then `to`. One step to undo. */
+  startPlan: (from: LatLng, to: LatLng | null) => void
+  /** Moves the take-off point, or puts one in front of the plan. */
+  setTakeoff: (at: LatLng) => void
   removeWaypoint: (id: string) => void
   updateWaypoint: (id: string, patch: Partial<Waypoint>) => void
   selectWaypoint: (id: string | null) => void
@@ -159,6 +165,20 @@ const edit = (change: (s: MissionStore) => Partial<MissionStore>, whole = false)
   })
 }
 
+interface LatLng { lat: number; lng: number }
+
+const newWaypoint = (s: MissionStore, at: LatLng, type: WaypointType): Waypoint => ({
+  id: uid(),
+  lat: Math.round(at.lat * 1e7) / 1e7,
+  lng: Math.round(at.lng * 1e7) / 1e7,
+  altitude: s.defaultAltitude,
+  speed: s.defaultSpeed,
+  holdTime: 0,
+  type,
+  yaw: null,
+  turnRadius: 0,
+})
+
 const travel = (from: 'past' | 'future', to: 'past' | 'future'): boolean => {
   const s = useMissionStore.getState()
   const step = s[from].at(-1)
@@ -193,6 +213,7 @@ export const useMissionStore = create<MissionStore>()(persist((set, get) => ({
   past: [],
   future: [],
   planNotice: null,
+  startedPlan: null,
   plans: {},
   activePlanKey: PRIMARY_PLAN_KEY,
   uploadedSignatures: {},
@@ -250,18 +271,22 @@ export const useMissionStore = create<MissionStore>()(persist((set, get) => ({
 
   addWaypoint: (lat, lng, type = 'waypoint') =>
     edit(s => {
-      const wp: Waypoint = {
-        id: uid(),
-        lat: Math.round(lat * 1e7) / 1e7,
-        lng: Math.round(lng * 1e7) / 1e7,
-        altitude: s.defaultAltitude,
-        speed: s.defaultSpeed,
-        holdTime: 0,
-        type,
-        yaw: null,
-        turnRadius: 0,
-      }
+      const wp = newWaypoint(s, { lat, lng }, type)
       return { waypoints: [...s.waypoints, wp], selectedId: wp.id }
+    }),
+
+  startPlan: (from, to) =>
+    edit(s => {
+      const waypoints = [newWaypoint(s, from, 'takeoff'), ...(to ? [newWaypoint(s, to, 'waypoint')] : [])]
+      return { waypoints, startedPlan: waypoints, selectedId: waypoints[waypoints.length - 1].id }
+    }),
+
+  setTakeoff: at =>
+    edit(s => {
+      const [first, ...rest] = s.waypoints
+      const fresh = newWaypoint(s, at, 'takeoff')
+      if (first?.type === 'takeoff') return { waypoints: [{ ...first, lat: fresh.lat, lng: fresh.lng }, ...rest] }
+      return { waypoints: [fresh, ...s.waypoints], selectedId: fresh.id }
     }),
 
   removeWaypoint: id =>

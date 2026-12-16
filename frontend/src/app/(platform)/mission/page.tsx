@@ -138,8 +138,7 @@ export default function MissionPage() {
   const setCameraMode          = useMissionStore(s => s.setCameraMode)
   const clearMission     = useMissionStore(s => s.clearMission)
   const importWaypoints  = useMissionStore(s => s.importWaypoints)
-  const addWaypoint      = useMissionStore(s => s.addWaypoint)
-  const updateWaypoint   = useMissionStore(s => s.updateWaypoint)
+  const setTakeoff       = useMissionStore(s => s.setTakeoff)
   const defaultAlt       = useMissionStore(s => s.defaultAltitude)
   const setDefaultAlt    = useMissionStore(s => s.setDefaultAltitude)
   const defaultSpd       = useMissionStore(s => s.defaultSpeed)
@@ -245,7 +244,12 @@ export default function MissionPage() {
   // Close popovers on outside click
   useEffect(() => {
     if (!showSettings && !showCamDropdown && !showLayers) return
-    const close = () => { setShowSettings(false); setShowCamDropdown(false); setShowLayers(false) }
+    const close = (e: MouseEvent) => {
+      // React's stopPropagation does not reach this listener. Closing on the
+      // press removed a menu before the click on its own item could land.
+      if (e.target instanceof Element && e.target.closest('[role="toolbar"]')) return
+      setShowSettings(false); setShowCamDropdown(false); setShowLayers(false)
+    }
     document.addEventListener('mousedown', close)
     return () => document.removeEventListener('mousedown', close)
   }, [showSettings, showCamDropdown, showLayers])
@@ -396,6 +400,11 @@ export default function MissionPage() {
   useEffect(() => useDroneStore.subscribe((now, before) => {
     if (now.telemetryStatus !== 'error' || !now.telemetryError) return
     if (before.telemetryStatus !== 'error' || before.telemetryError !== now.telemetryError) setUploadError(now.telemetryError)
+  }), [])
+
+  // The first tap also set the take-off point: say so.
+  useEffect(() => useMissionStore.subscribe((now, before) => {
+    if (now.startedPlan && now.startedPlan !== before.startedPlan) setNotice({ text: 'Take-off point set where the drone is.', undo: now.startedPlan })
   }), [])
 
   // The plan kept in this browser had to be repaired: say so, until closed.
@@ -956,16 +965,7 @@ export default function MissionPage() {
                     icon={<Navigation size={14} />}
                     label="Takeoff here"
                     tip="Put the takeoff waypoint at the drone's position"
-                    onClick={() => {
-                      const lat = telemetry!.position!.latitude_deg
-                      const lng = telemetry!.position!.longitude_deg
-                      const existing = waypoints[0]
-                      if (existing?.type === 'takeoff') {
-                        updateWaypoint(existing.id, { lat: Math.round(lat * 1e7) / 1e7, lng: Math.round(lng * 1e7) / 1e7 })
-                      } else {
-                        addWaypoint(lat, lng, 'takeoff')
-                      }
-                    }}
+                    onClick={() => setTakeoff({ lat: telemetry.position.latitude_deg, lng: telemetry.position.longitude_deg })}
                   />
                 )}
                 {!readOnly && <SurveyPlanner />}
@@ -1243,7 +1243,7 @@ export default function MissionPage() {
         <div className={`absolute ${toolbarTop} z-[2000] flex items-start pointer-events-none transition-[left,right] duration-200`}
           style={{ left: leftOff, right: rightOff }}>
           <div role="toolbar" aria-label="Map"
-            className={cn(OVERLAY, 'pointer-events-auto relative flex flex-wrap items-center gap-0.5 p-1 rounded-full shadow-[var(--app-shadow)] max-w-full')}
+            className={cn(OVERLAY, 'pointer-events-auto relative flex flex-wrap items-center gap-0.5 p-1 rounded-[20px] shadow-[var(--app-shadow)] max-w-full')}
             onMouseDown={e => e.stopPropagation()}>
             <button onClick={() => setLeftOpen(o => !o)}
               className={cn(ovBtn(false), 'hidden md:inline-flex w-8 px-0')}

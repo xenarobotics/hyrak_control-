@@ -16,7 +16,7 @@ import {
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 
-import { useMissionStore, useRtlWaypoint, planKeyForDrone } from '@/store/mission'
+import { useMissionStore, planKeyForDrone } from '@/store/mission'
 import { useDroneStore } from '@/store/drone'
 import { useSwarmStore } from '@/store/swarm'
 import { MAP_LAYERS, WP_META } from '@/types/mission'
@@ -26,6 +26,8 @@ import { authHeaders } from '@/lib/auth'
 import { useAccess } from '@/hooks/useAccess'
 import { useResolvedDroneId } from '@/lib/droneId'
 import { PLAN_FIT_EVENT } from '@/lib/planning'
+import { droneMarkerSvg } from '@/lib/droneMarker'
+import { tapWaypoint } from '@/lib/tapWaypoint'
 import { visibleInterval } from '@/lib/poll'
 import { getHazards, getObstaclesAndPath, addHazard, type KnownHazard, type LiveObstacle, type LatLng } from '@/lib/avoidance'
 import { ZONE_COLORS, zoneRings, type ZoneFeature } from '@/components/admin/zones'
@@ -235,13 +237,13 @@ const destIcon = L.divIcon({
   iconSize: [26, 26], iconAnchor: [13, 24],
 })
 
-// The return point is usually waypoint 1 or home, so the tag never sits ON
-// the point: a dot marks the spot and the label hangs up and to the right,
+// Shown only once the return point has been moved. It can still share a spot
+// with a waypoint, so the tag never sits ON the point: a dot marks the spot and the label hangs up and to the right,
 // clear of a 34px selected waypoint. Deep violet so white text passes
 // (#7e22ce: 6.4:1).
 const rtlIcon = L.divIcon({
   className: '',
-  html: `<div style="position:relative;width:60px;height:40px;pointer-events:none;">
+  html: `<div style="position:relative;width:80px;height:40px;pointer-events:none;">
     <span style="position:absolute;left:0;bottom:0;width:8px;height:8px;margin:0 0 -4px -4px;border-radius:50%;
       background:#7e22ce;border:1.5px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.35);"></span>
     <span style="position:absolute;left:3px;bottom:3px;width:16px;height:1.5px;background:#7e22ce;
@@ -249,47 +251,19 @@ const rtlIcon = L.divIcon({
     <span style="position:absolute;left:16px;top:0;height:22px;padding:0 7px;border-radius:6px;
       background:#7e22ce;border:2px solid #fff;display:flex;align-items:center;
       box-shadow:0 2px 6px rgba(0,0,0,.3);
-      font-size:12px;font-weight:800;color:#fff;font-family:${MARKER_FONT};">RTL</span>
+      font-size:12px;font-weight:800;color:#fff;font-family:${MARKER_FONT};">Return</span>
   </div>`,
-  iconSize: [60, 40],
+  iconSize: [80, 40],
   iconAnchor: [0, 40],
 })
 
-// Red, matching the 3D view's drone billboard exactly - drone position should
-// look the same regardless of which view you're in.
+// The same marker as the 3D view (lib/droneMarker).
 function makeDroneIcon(heading: number): L.DivIcon {
   return L.divIcon({
     className: '',
-    html: `<div style="
-      width:52px;height:52px;position:relative;
-      display:flex;align-items:center;justify-content:center;
-    ">
-      <div style="
-        position:absolute;width:52px;height:52px;
-        transform:rotate(${heading}deg);
-        display:flex;align-items:flex-start;justify-content:center;
-      ">
-        <div style="
-          width:0;height:0;
-          border-left:7px solid transparent;
-          border-right:7px solid transparent;
-          border-bottom:13px solid #f87171;
-          margin-top:1px;
-        "></div>
-      </div>
-      <div style="
-        width:20px;height:20px;border-radius:50%;
-        background:#dc2626;border:2.5px solid #fff;
-        box-shadow:0 0 14px rgba(239,68,68,.6);
-        position:relative;z-index:1;
-      "></div>
-      <div style="
-        position:absolute;width:36px;height:36px;border-radius:50%;
-        border:1.5px solid rgba(239,68,68,.35);
-      "></div>
-    </div>`,
-    iconSize: [52, 52],
-    iconAnchor: [26, 26],
+    html: `<div><div style="transform:rotate(${heading}deg)">${droneMarkerSvg(54)}</div></div>`,
+    iconSize: [54, 54],
+    iconAnchor: [27, 27],
   })
 }
 
@@ -380,7 +354,6 @@ function buildSmoothPath2D(waypoints: Waypoint[]): [number, number][] {
 // ── Map click handler ───────────────────────────────────────────────────────
 
 function ClickHandler({ pinMode, onPin }: { pinMode: boolean; onPin: (lat: number, lng: number) => void }) {
-  const addWaypoint    = useMissionStore(s => s.addWaypoint)
   const surveyMode     = useMissionStore(s => s.surveyMode)
   const addSurveyPoint = useMissionStore(s => s.addSurveyPoint)
 
@@ -391,7 +364,7 @@ function ClickHandler({ pinMode, onPin }: { pinMode: boolean; onPin: (lat: numbe
       } else if (surveyMode) {
         addSurveyPoint(e.latlng.lat, e.latlng.lng)
       } else {
-        addWaypoint(e.latlng.lat, e.latlng.lng)
+        tapWaypoint(e.latlng.lat, e.latlng.lng)
       }
     },
   })
@@ -605,7 +578,7 @@ export default function MissionMap({ readOnly = false, follow = false, compact =
   // store) - never part of the orderable/flown path. Defensive filter in case
   // older persisted data still has a legacy 'rtl' type entry.
   const waypoints = useMemo(() => rawWaypoints.filter(w => w.type !== 'rtl'), [rawWaypoints])
-  const rtlWp = useRtlWaypoint()
+  const rtlPosition = useMissionStore(s => s.rtlPosition)
 
   const layerDef = MAP_LAYERS.find(l => l.key === mapLayer) ?? MAP_LAYERS[0]
   const dronePos = telemetry?.position
@@ -819,9 +792,9 @@ export default function MissionMap({ readOnly = false, follow = false, compact =
         <Marker position={[homePosition.lat, homePosition.lng]} icon={homeIcon} />
       )}
 
-      {/* RTL marker - where the drone goes when RTL is triggered */}
-      {waypoints.length > 0 && (
-        <Marker position={[rtlWp.lat, rtlWp.lng]} icon={rtlIcon} />
+      {/* Return point, once moved. Unmoved, it is the take-off point. */}
+      {waypoints.length > 0 && rtlPosition && (
+        <Marker position={[rtlPosition.lat, rtlPosition.lng]} icon={rtlIcon} />
       )}
 
       {/* AI detections placed on the ground (app/mapdetect) */}

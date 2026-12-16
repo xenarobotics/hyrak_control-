@@ -88,7 +88,7 @@ export function tagPicture(text: string, ui: number) {
 
 /** Like the 2D map: a dot on the spot, the tag up and to the right of it. */
 function returnPicture(ui: number) {
-  const w = 66 * ui, h = 46 * ui
+  const w = 86 * ui, h = 46 * ui
   const canvas = picture(`r|${ui}`, w, h, c => {
     c.scale(ui, ui)
     c.strokeStyle = '#fff'; c.lineWidth = 3.5; c.beginPath(); c.moveTo(6, 40); c.lineTo(22, 24); c.stroke()
@@ -96,11 +96,11 @@ function returnPicture(ui: number) {
     c.beginPath(); c.arc(6, 40, 5, 0, Math.PI * 2); c.fillStyle = '#fff'; c.fill()
     c.beginPath(); c.arc(6, 40, 3.5, 0, Math.PI * 2); c.fillStyle = '#7e22ce'; c.fill()
     c.shadowColor = 'rgba(0,0,0,.4)'; c.shadowBlur = 5
-    c.beginPath(); c.roundRect(19, 3, 43, 23, 7); c.fillStyle = '#fff'; c.fill()
+    c.beginPath(); c.roundRect(19, 3, 63, 23, 7); c.fillStyle = '#fff'; c.fill()
     c.shadowColor = 'transparent'
-    c.beginPath(); c.roundRect(21, 5, 39, 19, 5); c.fillStyle = '#7e22ce'; c.fill()
+    c.beginPath(); c.roundRect(21, 5, 59, 19, 5); c.fillStyle = '#7e22ce'; c.fill()
     c.fillStyle = '#fff'; c.font = `800 12px ${bodyFont()}`; c.textAlign = 'center'; c.textBaseline = 'middle'
-    c.fillText('RTL', 40.5, 15)
+    c.fillText('Return', 50.5, 15)
   })
   return { id: `r|${ui}`, canvas, w, h }
 }
@@ -403,7 +403,7 @@ export class RouteLayer {
     const discs: { x: number; y: number; r: number }[] = []
     const boxes: { x: number; y: number; w: number; h: number }[] = []
     const rtl = this.rtlPos && this.screen(this.rtlPos)
-    if (rtl) boxes.push({ x: rtl.x + 13 * ui, y: rtl.y - 37 * ui, w: 43 * ui, h: 23 * ui })
+    if (rtl) boxes.push({ x: rtl.x + 13 * ui, y: rtl.y - 37 * ui, w: 63 * ui, h: 23 * ui })
     const first = [...this.placed].reverse()
     const seen = first.map(p => ({ p, s: this.screen(p.pos), rank: this.rank(p.wp, p.n) }))
     for (const { p, s, rank } of seen) {
