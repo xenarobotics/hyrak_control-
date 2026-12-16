@@ -74,8 +74,8 @@ export function OSDBar({ className }: { className?: string }) {
             <Readout icon={<Home size={13} />} label="Home" value={t ? t.home_distance_m.toFixed(0) : null} unit="m"
                 title="Distance to home" />
             <Readout icon={<Battery size={13} />} label="Battery" value={t ? `${t.battery.remaining_percent.toFixed(0)}%` : null}
-                unit={t ? `${t.battery.voltage_v.toFixed(1)} V` : undefined} tone={t ? batteryTone(t.battery.remaining_percent) : undefined}
-                placeholderUnit="%" title="Battery" />
+                tone={t ? batteryTone(t.battery.remaining_percent) : undefined}
+                placeholderUnit="%" title={t ? `Battery, ${t.battery.voltage_v.toFixed(1)} V` : 'Battery'} />
         </div>
     )
 }

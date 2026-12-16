@@ -68,8 +68,7 @@ export function useAuthGate(gate: Gate = 'viewer'): GateState {
             if (!passes(gate, user)) {
                 // Signed in, but this page is above the account: back to the
                 // live app, or to /account for an account with no live access.
-                window.location.assign(!hasLiveAccess(user) ? '/account'
-                    : isCustomer(user) ? '/command' : '/fly')
+                window.location.assign(!hasLiveAccess(user) ? '/account' : '/fly')
                 return
             }
             setState('ok')

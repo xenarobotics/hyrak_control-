@@ -16,6 +16,9 @@ const nextConfig: NextConfig = {
   turbopack: {},
   // Allow external hostnames to reach the dev server (e.g. Cloudflare Tunnel)
   allowedDevOrigins: ['dev.xenarobotics.com'],
+  // Fly and Command are one page since 2026-12: old links and bookmarks to
+  // /command land on it, query string (the handheld's embed flags) included.
+  redirects: async () => [{ source: '/command', destination: '/fly', permanent: false }],
   ...(edge ? {
     output: 'standalone' as const,
     distDir: '.next-edge',

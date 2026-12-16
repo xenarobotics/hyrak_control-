@@ -68,7 +68,7 @@ function ModelChips() {
     return (
         <div className="flex flex-wrap gap-1.5">
             <Chip label="Speech" state={st(!!ready.stt, ['stt', 'speech', 'whisper'])}
-                hint="Speech to text (Whisper on the HYRAK server). Loads on first use." />
+                hint="Speech to text (Whisper on the Hyrak server). Loads on first use." />
             <Chip label="Vision" state={st(!!ready.vision, ['vision', 'florence'])}
                 hint="Finds and describes things in the camera picture (Florence-2). Loads on first use." />
             <Chip label={`Planner: ${claude ? 'Claude' : 'Basic'}`} state={st(true, ['planner', 'claude'])}
@@ -138,7 +138,7 @@ function MessageRow({ m }: { m: CopilotMessage }) {
     return (
         <div className={cn('flex flex-col gap-1.5 animate-in fade-in-0 slide-in-from-bottom-1 duration-200 motion-reduce:animate-none',
             pilot ? 'items-end' : 'items-start')}>
-            <span className="text-[12px] font-semibold text-app-text-muted px-1">{pilot ? 'You' : 'HYRAK'}</span>
+            <span className="text-[12px] font-semibold text-app-text-muted px-1">{pilot ? 'You' : 'Hyrak'}</span>
             {(m.text || thinking) && (
                 <div className={cn('max-w-[88%] rounded-[12px] px-3 py-2 text-[14px] leading-snug break-words',
                     pilot ? 'bg-app-accent-soft border border-[color-mix(in_srgb,var(--app-accent)_35%,transparent)] text-app-text rounded-br-[4px]'
@@ -251,7 +251,7 @@ function OffState() {
                 <AudioLines size={22} /></span>
             <p className="text-[14px] font-bold text-app-text">Fly by voice</p>
             <p className="text-[13px] text-app-text-muted max-w-[290px]">
-                Ask HYRAK to hold, land, follow a person or car, count what it sees or survey an area.
+                Ask Hyrak to hold, land, follow a person or car, count what it sees or survey an area.
                 Plans that move the drone wait for your confirm.</p>
             <button onClick={() => setCopilotEnabled(true)}
                 className={cn('h-10 px-4 rounded-md bg-app-accent text-[var(--app-accent-ink)] text-[14px] font-bold hover:brightness-110 transition-[filter,transform] duration-[140ms] active:scale-[.98]', FOCUS)}>
@@ -277,10 +277,12 @@ export function CopilotPanel() {
                 <div className="flex items-center gap-2">
                     <AudioLines size={16} className="text-app-text-muted" />
                     <span className="text-[16px] font-bold text-app-text">Copilot</span>
-                    <span className="ml-auto text-[13px] font-semibold text-app-text-muted">{shownOn ? 'On' : 'Off'}</span>
-                    <Switch on={shownOn} pending={pending !== null} onClick={() => setCopilotEnabled(!shownOn)} />
+                    {/* Off and empty, the big button below is the one way in. */}
+                    {(shownOn || hasMessages) && <span className="ml-auto">
+                        <Switch on={shownOn} pending={pending !== null} onClick={() => setCopilotEnabled(!shownOn)} />
+                    </span>}
                 </div>
-                <ModelChips />
+                {shownOn && <ModelChips />}
             </div>
             <TaskBar />
             <FollowMeChip />

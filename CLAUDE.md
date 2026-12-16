@@ -22,7 +22,7 @@ Users sign in (roles viewer / operator / admin, see `docs/AUTH.md` and
 | Path | What |
 |---|---|
 | `backend/` | Python 3.11, FastAPI + python-socketio + aiortc + MAVSDK, port 8001. Package `app/`: `server.py` (factory), `main.py` (uvicorn, `reload=True` on `app/`), `auth/`, `api/`, `events/` (socket handlers), `sessions/`, `telemetry/`, `webrtc/`, `vision/` (+ `modules/`, `model_cache.py`), `avoidance/`, `fleet/`, `tasks/`, `planner/`, `flights/`, `zones/`, `permits/`, `reconstruction/`, `db/`. Alembic in `backend/alembic/`. Tests in `backend/tests/`. |
-| `frontend/` | Next.js (App Router), React, Zustand, socket.io-client, port 3000. Routes under `src/app/(platform)/`: command, fly, mission, deliveries, modules, telemetry, settings; plus `/login`, `/admin`. |
+| `frontend/` | Next.js (App Router), React, Zustand, socket.io-client, port 3000. Routes under `src/app/(platform)/`: fly (`/command` redirects to it), mission, deliveries, modules, telemetry, settings; plus `/login`, `/admin`. |
 | `desktop/` | Electron 44 shell that loads the live site and adds 9 native bridges (UDP, TCP, serial, RTSP, ffmpeg/GStreamer video, receiver). See `desktop/README.md`. |
 | `simulation/` | PX4 + Gazebo launchers (`hyrak_sim.sh`, `swarm*.sh`), worlds, depth bench. |
 | `sitl_relay/`, `air_unit_relay/` | Optional local WebSocket relays (origin-locked). |

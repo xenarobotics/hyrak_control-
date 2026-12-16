@@ -609,7 +609,7 @@ export default function AdminPage() {
                 <ConsoleThemeToggle />
             </>}
             actions={
-                <a href="/command" className="hy-pill">
+                <a href="/fly" className="hy-pill">
                     <ArrowLeft size={14} aria-hidden /> <span className="max-sm:hidden">Back to the app</span><span className="sm:hidden">App</span>
                 </a>
             }>

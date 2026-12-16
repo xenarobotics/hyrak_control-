@@ -45,7 +45,7 @@ const TUNING: { key: keyof AvoidanceParams; label: string; unit: string; step: n
       hint: 'Extra keep-out around every obstacle. Depth underestimates range, so err wide.' },
     { key: 'speed_cap_m_s', label: 'Speed cap', unit: 'm/s', step: 0.5, min: 1, max: 12,
       hint: 'Cruise while avoidance is on. Slower buys the camera reaction time.' },
-    { key: 'hold_to_return_s', label: 'Hold, then RTL', unit: 's', step: 5, min: 5, max: 120,
+    { key: 'hold_to_return_s', label: 'Return after', unit: 's', step: 5, min: 5, max: 120,
       hint: 'Holding with no path this long -> return to launch.' },
     { key: 'local_clearance_m', label: 'Steer gap', unit: 'm', step: 0.05, min: 0.3, max: 8,
       hint: 'Distance the local planner keeps from every obstacle while it steers (body + margin).' },
@@ -58,9 +58,9 @@ const TUNING: { key: keyof AvoidanceParams; label: string; unit: string; step: n
 // What the loop may do on its own. The ladder is always reroute -> hold ->
 // return; the choice is how far down it may go.
 const RESPONSES: { value: string; label: string; flags: Partial<AvoidanceParams> }[] = [
-    { value: 'reroute-hold-rtl', label: 'Reroute, else hold, then RTL', flags: { allow_reroute: 1, allow_return: 1 } },
-    { value: 'reroute-hold',     label: 'Reroute, else hold (never RTL)', flags: { allow_reroute: 1, allow_return: 0 } },
-    { value: 'hold-rtl',         label: 'Hold, then RTL (never reroute)', flags: { allow_reroute: 0, allow_return: 1 } },
+    { value: 'reroute-hold-rtl', label: 'Reroute, hold, return', flags: { allow_reroute: 1, allow_return: 1 } },
+    { value: 'reroute-hold',     label: 'Reroute, hold', flags: { allow_reroute: 1, allow_return: 0 } },
+    { value: 'hold-rtl',         label: 'Hold, return', flags: { allow_reroute: 0, allow_return: 1 } },
     { value: 'hold',             label: 'Hold only', flags: { allow_reroute: 0, allow_return: 0 } },
 ]
 function responseOf(p?: AvoidanceParams): string {
@@ -201,7 +201,7 @@ export function AvoidancePanel() {
                 <div className="flex flex-col">
                     <span className="text-[14px] font-semibold text-app-text">Detection</span>
                     <span className="text-[13px] text-app-text-muted">
-                        Senses in the background, any tab
+                        Looks for obstacles
                     </span>
                 </div>
                 <Switch on={!!status?.enabled} onClick={toggleDetection} disabled={busy} why="Saving"
@@ -251,36 +251,37 @@ export function AvoidancePanel() {
                 </div>
             )}
 
-            {/* what it sees and knows */}
-            <div className="flex flex-col gap-1">
+            {/* what it sees and knows: only while it is sensing. With detection
+                off the rows read "clear", which is not something it knows. */}
+            {status?.enabled && <div className="flex flex-col gap-1">
                 {status?.enabled && status.bench?.suggested && (
-                    <div role="note" className="rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-[12px] leading-snug">
+                    <div role="note" className="rounded-[10px] border border-app-warn bg-app-warn-soft px-2.5 py-2 text-[13px] leading-snug text-app-text">
                         <p className="font-semibold">This video is from a camera on your computer</p>
                         <p className="mt-0.5 opacity-90">
                             Camera avoidance on a drone measures distance from the ground below it, which this camera never sees, so nothing is detected.
                             For a desk test, turn on the bench test: it uses the camera as-is at about {p?.bench_cam_height_m ?? 1} m height. Do not use it on a real flight.
                         </p>
-                        <button type="button" className={cn('mt-1.5 rounded border border-amber-500/60 px-2 py-1 font-semibold', FOCUS)}
+                        <button type="button" className="hy-pill mt-2"
                             onClick={() => { if (droneId) void setParams(droneId, { use_range_sensor: 0, mono_bench: 1 }).then(setStatus).catch(() => {}) }}>
                             Turn on bench test
                         </button>
                     </div>
                 )}
-                <Row label="Camera" value={camOk ? 'feeding' : status?.enabled ? 'No video' : 'Off'}
+                <Row label="Camera" value={camOk ? 'Feeding' : status?.enabled ? 'No video' : 'Off'}
                     tone={camOk ? 'ok' : status?.enabled ? 'warn' : undefined}
                     hint="Depth observations arriving from this session's video. Connect the camera before takeoff." />
-                <Row label="Destination" value={goal ? `${goal[0].toFixed(5)}, ${goal[1].toFixed(5)}` : 'unknown - upload a mission'}
+                <Row label="Destination" value={goal ? `${goal[0].toFixed(5)}, ${goal[1].toFixed(5)}` : 'Upload a mission'}
                     tone={goal ? undefined : 'warn'}
                     hint="Without a destination it can only hold, never route around." />
                 <Row label="Nearest ahead"
-                    value={`${nearest !== null ? `${nearest.toFixed(1)} m` : 'clear'}${status?.obstacle_count ? `  (${status.obstacle_count} tracked)` : ''}`}
+                    value={`${nearest !== null ? `${nearest.toFixed(1)} m`  : 'Clear'}${status?.obstacle_count ? `  (${status.obstacle_count} tracked)` : ''}`}
                     tone={nearest !== null && nearest < (p?.reaction_distance_m ?? 12) ? 'warn' : undefined} />
                 {status?.enabled && (
                     <Row label="Sensor"
-                        value={status.sensor_mode === 'range' ? 'depth camera (measured range)'
+                        value={status.sensor_mode === 'range' ? 'Depth camera, measured'
                             : status.sensor_mode === 'mono'
-                                ? `camera (estimated${status.mono_calibration?.error_pct_p50 != null ? `, ground-fit err ${status.mono_calibration.error_pct_p50}%` : ', not calibrated yet'})`
-                                : 'none'}
+                                ? `Camera, estimated${status.mono_calibration?.error_pct_p50 != null ? ` (${status.mono_calibration.error_pct_p50}% error)` : ', not calibrated'}`
+                                : 'None'}
                         tone={status.sensor_mode === 'range' ? 'ok' : status.sensor_mode === 'mono' ? 'warn' : undefined}
                         hint={`What the map is built from. Camera-only: senses above ${p?.mono_min_alt_m ?? 8} m, capped at ${p?.mono_speed_cap_m_s ?? 1.5} m/s. Pose ${status.pose_rate_hz ?? 0} Hz.`} />
                 )}
@@ -293,7 +294,7 @@ export function AvoidancePanel() {
                     <Row label="Speed" value={`${status.recommended_speed_m_s.toFixed(1)} m/s`}
                         hint="What the governor is asking of the aircraft right now." />
                 )}
-            </div>
+            </div>}
 
             {/* tuning */}
             <button onClick={() => setShowTuning(v => !v)} aria-expanded={showTuning}

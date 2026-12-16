@@ -35,14 +35,14 @@ import { onWorkspaceSwitch } from '@/lib/workspaceSwitch'
 // then staff tools, then the foot (console, settings, account). One
 // interface for everyone; there is no Normal / Dev split any more.
 const NAV = [
-    { href: '/command',   label: 'Fly',     icon: Navigation },
+    { href: '/fly',       label: 'Fly',     icon: Navigation },
     { href: '/mission',   label: 'Plan',    icon: Map },
     { href: '/modules',   label: 'AI',      icon: Sparkles },
     { href: '/telemetry', label: 'Vehicle', icon: Wrench },
 ]
 // Staff-only rail items. None for now:
 // - Fleet moved into Fly (2026-12-13): the swarm switch and fleet list sit in
-//   Fly's Setup tab and the map shows the fleet. The old page stays at /fly.
+//   Fly's Setup tab and the map shows the fleet.
 // - Deliveries is hidden (owner, 2026-12-13): it becomes a custom build for
 //   specific customers and returns after the redesign. Its route stays.
 const NAV_STAFF: { href: string; label: string; icon: typeof Navigation }[] = []
@@ -50,7 +50,7 @@ const NAV_STAFF: { href: string; label: string; icon: typeof Navigation }[] = []
 // Pages a customer-only account never opens (docs/ACCESS_MODEL.md section
 // 8a): HYRAK's deliveries. The Mission tab is every customer's since phase
 // 2b (their own workspace's plans and permits, section 8b).
-const STAFF_ONLY_PATHS = ['/deliveries', '/fly']
+const STAFF_ONLY_PATHS = ['/deliveries']
 const isStaffOnlyPath = (path: string) => STAFF_ONLY_PATHS.some(p => path === p || path.startsWith(p + '/'))
 
 // Mount socket ONCE at layout level - persists across all tab navigation
@@ -90,7 +90,7 @@ function StaffOnlyPathGuard() {
     const pathname = usePathname()
     const router = useRouter()
     const blocked = isCustomer && isStaffOnlyPath(pathname)
-    useEffect(() => { if (blocked) router.replace('/command') }, [blocked, router])
+    useEffect(() => { if (blocked) router.replace('/fly') }, [blocked, router])
     return null
 }
 
@@ -284,13 +284,13 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
     // RTL, Land and Kill, is never hidden by it. Normal mode keeps its own
     // plain shell: the bar shows on Fly there, and Normal mode's Command
     // (SimpleCommand) has its own controls.
-    const onFly = ['/fly', '/command'].some(p => pathname === p || pathname.startsWith(p + '/'))
+    const onFly = pathname === '/fly' || pathname.startsWith('/fly/')
     // Fly fills the window edge to edge; the other spaces keep a margin.
     // A host shell (the handheld) draws the navigation and status bar itself.
     const { embed } = useEmbed()
     // The inline boot script knows nothing of the host's scale; apply it
     // once the page knows it is embedded.
-    const fullBleed = ['/command', '/mission'].some(p => pathname === p || pathname.startsWith(p + '/'))
+    const fullBleed = ['/fly', '/mission'].some(p => pathname === p || pathname.startsWith(p + '/'))
 
     if (gate !== 'ok') {
         return (
@@ -318,7 +318,7 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
                     <div className="flex min-h-0 min-w-0 flex-col flex-1 overflow-hidden">
                         {/* Fly always keeps its bar: the safety actions never leave the
                             flying screen, whatever a host shell asks for. */}
-                        {mounted && (!embed || pathname === '/command' || pathname.startsWith('/command/')) && <StatusBar details={statusBarOn} />}
+                        {mounted && (!embed || onFly) && <StatusBar details={statusBarOn} />}
                         <ZoneBanner />
                         <CommandRefusalBanner />
                         <TakeoverBanner />

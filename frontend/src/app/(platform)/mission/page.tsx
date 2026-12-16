@@ -1010,7 +1010,7 @@ export default function MissionPage() {
               {isCustomer ? (
                 // Customers connect their own drone (radio / desktop relay)
                 // from the link controls on the Fly / Command view.
-                <Link href="/command" className={cn(BTN, 'h-8')} title="Connect a drone on the Command tab">
+                <Link href="/fly" className={cn(BTN, 'h-8')} title="Connect a drone on Fly">
                   Connect a drone
                 </Link>
               ) : (

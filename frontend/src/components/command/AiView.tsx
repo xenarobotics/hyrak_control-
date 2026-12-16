@@ -29,7 +29,7 @@ import { useAttachVideo } from '@/hooks/useAttachVideo'
 import { useServerFeed } from '@/lib/serverHevcFeed'
 
 /** `onPickModule`: shown as the way out of the empty state while no module
- *  runs (Command opens its AI drawer). */
+ *  runs (Fly opens its AI tab, which lists the models). */
 export function AiView({ onPickModule }: { onPickModule?: () => void } = {}) {
     const { localStream, remoteStream, isStreaming, overlayActive } = useWebRTCContext()
     const mode = useDroneStore(s => s.mode)
@@ -79,12 +79,12 @@ export function AiView({ onPickModule }: { onPickModule?: () => void } = {}) {
                     <span className="max-sm:hidden flex size-12 items-center justify-center rounded-full bg-app-surface text-app-text-muted border border-app-border">
                         <Bot size={22} strokeWidth={1.75} />
                     </span>
-                    <p className="text-[14px] font-semibold text-app-text">No AI module running</p>
-                    <p className="max-sm:hidden text-[13px] text-app-text-muted max-w-xs">The processed feed shows what a module sees, with its results drawn on.</p>
+                    <p className="text-[14px] font-semibold text-app-text">No AI model running</p>
+                    <p className="max-sm:hidden text-[13px] text-app-text-muted max-w-xs">This view shows what a model sees, with its results drawn on.</p>
                     {onPickModule && (
                         <button onClick={onPickModule}
                             className="h-9 px-4 inline-flex items-center gap-1.5 rounded-md text-[13px] font-bold bg-app-accent text-[var(--app-accent-ink)] hover:brightness-110 transition-[filter,transform] duration-[140ms] active:scale-[.98] outline-none focus-visible:ring-2 focus-visible:ring-app-accent focus-visible:ring-offset-2 focus-visible:ring-offset-app-bg">
-                            <Bot size={15} /> Pick a module
+                            <Bot size={15} /> Pick a model
                         </button>
                     )}
                 </div>

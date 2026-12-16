@@ -63,7 +63,7 @@ export default function AccountPage() {
     // The "next release" notice is only for an account that truly has no
     // viewable workspace; anyone with live access gets the way back instead.
     const live = !!user && hasLiveAccess(user, workspaces)
-    const appHref = user && isCustomer(user) ? '/command' : '/fly'
+    const appHref = '/fly'
     const part = PARTS.find(p => p.id === partId) ?? PARTS[0]
 
     const items: FrameItem[] = PARTS.map(({ id, label, icon }) => ({

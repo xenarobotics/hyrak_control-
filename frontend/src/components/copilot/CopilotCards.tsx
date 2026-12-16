@@ -58,7 +58,7 @@ function PreviewToggle() {
     const on = useCopilotStore(s => s.showPreview)
     const set = useCopilotStore(s => s.setShowPreview)
     return (
-        <button onClick={() => set(!on)} aria-pressed={on} title="Draw the planned route on the Command map"
+        <button onClick={() => set(!on)} aria-pressed={on} title="Draw the planned route on Fly's map"
             className={cn('h-8 px-2.5 rounded-md border flex items-center gap-1.5 text-[12px] font-semibold transition-colors duration-[140ms]', FOCUS,
                 on ? 'border-app-magenta bg-app-magenta-soft text-app-text' : 'border-app-border-strong text-app-text-muted hover:text-app-text')}>
             <MapPinned size={14} className={on ? 'text-app-magenta' : undefined} />

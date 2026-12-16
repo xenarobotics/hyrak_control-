@@ -21,7 +21,10 @@ import { useHydrated } from '@/hooks/useClientValue'
 import { FOCUS, DISABLED } from './flightStyles'
 import { WhyDisabled } from './WhyDisabled'
 
-export function DroneControls() {
+/** `barsHaveBasics`: on Fly the top bar has the mode and the action bar has
+ *  arm and take off, so for a single drone only the rest is shown here. A
+ *  swarm group keeps everything: the bars do not address ticked drones. */
+export function DroneControls({ barsHaveBasics = false }: { barsHaveBasics?: boolean }) {
     const mounted = useHydrated()
     const [takeoffAlt, setTakeoffAlt] = useState(5)
 
@@ -41,6 +44,7 @@ export function DroneControls() {
         ? selectedIds.filter(id => drones[id]?.connected)
         : []
     const isGroup = groupTargets.length > 0
+    const basics = !barsHaveBasics || swarmEnabled
 
     const modePending = pendingAction?.action === 'set_mode'
 
@@ -101,7 +105,7 @@ export function DroneControls() {
     const modeReason = linkReason ?? (modePending ? 'Switching mode' : null)
 
     if (!mounted) {
-        return <div className="space-y-3 min-h-[175px]" />
+        return <div className={cn('space-y-3', basics && 'min-h-[175px]')} />
     }
 
     const ACTION = cn(
@@ -132,7 +136,7 @@ export function DroneControls() {
                 was a separate chip, and only if you knew POSCTL and HOLD are
                 different things. The control that sets the mode is the one
                 place a refusal or a substitution has to be visible. */}
-            <div className="flex items-end gap-2">
+            {basics && <div className="flex items-end gap-2">
                 <div className="flex-1 min-w-0">
                     <label className="block text-[13px] font-semibold text-app-text-muted mb-1">
                         Mode
@@ -196,7 +200,7 @@ export function DroneControls() {
                         <span className="text-[12px] text-app-text-muted">m</span>
                     </div>
                 </div>
-            </div>
+            </div>}
 
             {/* PX4 refuses a mode whose conditions are not met and says nothing
                 about it over the wire that MAVSDK surfaces, so the backend
@@ -267,7 +271,7 @@ export function DroneControls() {
                 flight. Hold, RTL and Land live in the status bar for a single
                 drone; a swarm group keeps its own row below, because those
                 go to every ticked drone. */}
-            <div className="grid grid-cols-2 gap-2">
+            {basics && <div className="grid grid-cols-2 gap-2">
                 <WhyDisabled reason={armReason}>
                     <Button
                         size="sm"
@@ -301,7 +305,7 @@ export function DroneControls() {
                         <PlaneTakeoff size={15} /> Take off
                     </Button>
                 </WhyDisabled>
-            </div>
+            </div>}
 
             {/* Group disarm is its own button - group members can be in mixed
                 armed states, so arm/disarm can't share one toggle */}
@@ -343,7 +347,7 @@ export function DroneControls() {
             )}
 
             {/* One readable line saying why everything above is greyed out. */}
-            {linkReason && (
+            {basics && linkReason && (
                 <p className="text-[13px] text-app-text-muted">{linkReason}</p>
             )}
 

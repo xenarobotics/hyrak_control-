@@ -375,7 +375,7 @@ export function DeviceSelector({ layout = 'stack' }: { layout?: 'stack' | 'strip
                                 ? `${rfFanout} is the uplink port - a copy of the downlink sent there goes straight back into the aircraft. Use another port, or 0.`
                                 : rfFanout > 0
                                 ? `Copy of the downlink sent to udp:${rfFanout} - point QGC's UDP link at that port instead of ${getRfDownlinkPort()} (only one program can own a port). Downlink only: QGC can read params and download the mission, but cannot command the aircraft through this.`
-                                : `0 = off. Set a port (e.g. ${getRfDownlinkPort() + 2}) to let QGroundControl watch the same telemetry alongside HYRAK.`}
+                                : `0 = off. Set a port (e.g. ${getRfDownlinkPort() + 2}) to let QGroundControl watch the same telemetry alongside Hyrak.`}
                         </p>
                     </>
                 )}
@@ -408,7 +408,7 @@ export function DeviceSelector({ layout = 'stack' }: { layout?: 'stack' | 'strip
                 )}
                 {sitlNeedsDesktop && (
                     <p className="mt-1.5 text-[13px] text-app-text-muted leading-snug">
-                        SITL requires the HYRAK desktop app - <Link href="/" className="underline font-semibold text-app-accent rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-accent">download it here</Link>, then connect to the PX4 SITL running on your machine.
+                        SITL needs the Hyrak desktop app - <Link href="/" className="underline font-semibold text-app-accent rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-accent">download it here</Link>, then connect to the PX4 SITL running on your machine.
                     </p>
                 )}
             </div>
@@ -443,7 +443,7 @@ export function DeviceSelector({ layout = 'stack' }: { layout?: 'stack' | 'strip
             ) : viewOnly ? (
                 <ViewOnlyNote />
             ) : (
-                <WhyDisabled reason={isConnecting ? 'Connecting' : sitlNeedsDesktop ? 'SITL needs the HYRAK desktop app' : null}>
+                <WhyDisabled reason={isConnecting ? 'Connecting' : sitlNeedsDesktop ? 'SITL needs the Hyrak desktop app' : null}>
                     <Button
                         size="sm"
                         className={cn('w-full h-9 rounded-md text-[14px] font-bold gap-2 bg-app-accent text-[var(--app-accent-ink)] hover:bg-app-accent hover:brightness-110', FOCUS, DISABLED)}
