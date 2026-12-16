@@ -1,11 +1,13 @@
 'use client'
 
 import { useEffect, useRef, useCallback, useState, useMemo } from 'react'
-import { isHandheld } from '@/lib/embed'
+import { hostScale, isHandheld } from '@/lib/embed'
+import { attachTouchGestures } from '@/lib/map3dGestures'
+import { markerPicture, RouteLayer, tagPicture, type LatLngAlt } from '@/lib/map3dRoute'
 import { useMissionStore } from '@/store/mission'
 import { useDroneStore } from '@/store/drone'
 import { useSwarmStore } from '@/store/swarm'
-import { WP_META, HYBRID_LABEL_TILES } from '@/types/mission'
+import { HYBRID_LABEL_TILES } from '@/types/mission'
 import type { Waypoint } from '@/types/mission'
 import type * as CesiumNS from 'cesium'
 import { Map3DNavControls } from '@/components/mission/Map3DNavControls'
@@ -17,6 +19,10 @@ function spaceColour(theme: string): string {
   return theme === 'light' ? '#C9D6E3' : theme === 'midnight' ? '#0B0D11' : theme === 'hyrak' ? '#0F0F11' : '#12171E'
 }
 
+/** The map is drawn 1:1 on the handheld's dense panel (devicePixelRatio 1),
+ *  so everything on it is drawn larger there by the host's scale. */
+const uiSize = () => isHandheld() ? hostScale() : 1
+
 // ── Bezier smooth-path ──────────────────────────────────────────────────────
 
 interface Pt2 { x: number; y: number }
@@ -24,11 +30,12 @@ interface Pt2 { x: number; y: number }
 function buildSmoothCoords(
   waypoints: Waypoint[],
   segsPerCurve = 12,
-): { lat: number; lng: number; alt: number }[] {
-  if (waypoints.length < 2) return waypoints.map(w => ({ lat: w.lat, lng: w.lng, alt: w.altitude }))
-  if (!waypoints.some(w => (w.turnRadius ?? 0) > 0)) {
-    return waypoints.map(w => ({ lat: w.lat, lng: w.lng, alt: w.altitude }))
+): { path: LatLngAlt[]; at: number[] } {
+  // `at`: the index in the path where each waypoint is passed.
+  if (waypoints.length < 2 || !waypoints.some(w => (w.turnRadius ?? 0) > 0)) {
+    return { path: waypoints.map(w => ({ lat: w.lat, lng: w.lng, alt: w.altitude })), at: waypoints.map((_, i) => i) }
   }
+  const at = [0]
 
   const cLat = waypoints.reduce((s, w) => s + w.lat, 0) / waypoints.length
   const cLng = waypoints.reduce((s, w) => s + w.lng, 0) / waypoints.length
@@ -46,13 +53,13 @@ function buildSmoothCoords(
   for (let i = 1; i < pts.length - 1; i++) {
     const prev = pts[i - 1], curr = pts[i], next = pts[i + 1]
     const r = waypoints[i].turnRadius ?? 0
-    if (r <= 0) { result.push({ ...curr, alt: waypoints[i].altitude }); continue }
+    if (r <= 0) { at.push(result.length); result.push({ ...curr, alt: waypoints[i].altitude }); continue }
 
     const toPrev = { x: prev.x - curr.x, y: prev.y - curr.y }
     const toNext = { x: next.x - curr.x, y: next.y - curr.y }
     const lenP = Math.hypot(toPrev.x, toPrev.y)
     const lenN = Math.hypot(toNext.x, toNext.y)
-    if (lenP === 0 || lenN === 0) { result.push({ ...curr, alt: waypoints[i].altitude }); continue }
+    if (lenP === 0 || lenN === 0) { at.push(result.length); result.push({ ...curr, alt: waypoints[i].altitude }); continue }
 
     const maxR = Math.min(lenP * 0.4, lenN * 0.4, r)
     const uP = { x: toPrev.x / lenP, y: toPrev.y / lenP }
@@ -73,6 +80,7 @@ function buildSmoothCoords(
     const altS = a1 + (a0 - a1) * (maxR / lenP)
     const altE = a1 + (a2 - a1) * (maxR / lenN)
 
+    at.push(result.length + segsPerCurve / 2)
     for (let s = 0; s <= segsPerCurve; s++) {
       const t = s / segsPerCurve, it = 1 - t
       result.push({
@@ -83,87 +91,23 @@ function buildSmoothCoords(
     }
   }
 
+  at.push(result.length)
   result.push({ ...pts[pts.length - 1], alt: waypoints[waypoints.length - 1].altitude })
-  return result.map(p => ({
-    lng: cLng + p.x / mPerLng,
-    lat: cLat + p.y / mPerLat,
-    alt: p.alt,
-  }))
-}
-
-// Inserts evenly-spaced points along each straight segment so terrain-follow
-// can sample real ground height continuously between waypoints, not just at
-// the waypoints themselves. Without this, a straight segment between two far
-// apart waypoints is just one Cesium line between two points -- it can't bend
-// to hug a hill in between since there's nothing sampled there. Capped per
-// segment so a very long leg can't blow up the sample count.
-function densify(
-  points: { lat: number; lng: number; alt: number }[],
-  metersPerSample = 25,
-  maxPerSegment = 25,
-): { lat: number; lng: number; alt: number }[] {
-  if (points.length < 2) return points
-  const out: typeof points = [points[0]]
-  const mPerLat = 111_320
-  for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1], b = points[i]
-    const mPerLng = 111_320 * Math.cos((((a.lat + b.lat) / 2) * Math.PI) / 180)
-    const distM = Math.hypot((b.lat - a.lat) * mPerLat, (b.lng - a.lng) * mPerLng)
-    const n = Math.min(maxPerSegment, Math.max(1, Math.round(distM / metersPerSample)))
-    for (let s = 1; s <= n; s++) {
-      const t = s / n
-      out.push({
-        lat: a.lat + (b.lat - a.lat) * t,
-        lng: a.lng + (b.lng - a.lng) * t,
-        alt: a.alt + (b.alt - a.alt) * t,
-      })
-    }
+  return {
+    path: result.map(p => ({ lng: cLng + p.x / mPerLng, lat: cLat + p.y / mPerLat, alt: p.alt })),
+    at,
   }
-  return out
-}
-
-// ── Waypoint numbered-circle billboard ─────────────────────────────────────
-// Single canvas element per waypoint replaces the old point + floating label
-// + black-background-box combination (which showed three separate visual
-// elements per marker). Number is drawn inside the coloured circle.
-function makeWaypointCanvas(num: number, colorHex: string, size: number): HTMLCanvasElement {
-  const c = document.createElement('canvas')
-  c.width = size; c.height = size
-  const ctx = c.getContext('2d')!
-  const r = size / 2
-
-  // Subtle drop-shadow for legibility over terrain
-  ctx.shadowColor = 'rgba(0,0,0,0.55)'
-  ctx.shadowBlur = 4
-
-  // Filled circle
-  ctx.beginPath()
-  ctx.arc(r, r, r - 1.5, 0, Math.PI * 2)
-  ctx.fillStyle = colorHex
-  ctx.fill()
-
-  // White border ring
-  ctx.shadowBlur = 0
-  ctx.strokeStyle = '#fff'
-  ctx.lineWidth = 2
-  ctx.stroke()
-
-  // Waypoint number centred inside circle
-  ctx.fillStyle = '#fff'
-  ctx.font = `800 ${size <= 28 ? 12 : 14}px ${bodyFont()}`
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillText(String(num), r, r + 0.5)
-
-  return c
 }
 
 // ── Drone canvas billboard ──────────────────────────────────────────────────
 
-function makeDroneCanvas(): HTMLCanvasElement {
+let dronePicture: string | null = null
+function droneImage(): string {
+  if (dronePicture) return dronePicture
   const c = document.createElement('canvas')
-  c.width = 56; c.height = 56
+  c.width = 112; c.height = 112
   const ctx = c.getContext('2d')!
+  ctx.scale(2, 2)
 
   // Outer ring
   ctx.beginPath()
@@ -196,7 +140,36 @@ function makeDroneCanvas(): HTMLCanvasElement {
   ctx.lineWidth = 2.5
   ctx.stroke()
 
-  return c
+  return (dronePicture = c.toDataURL())
+}
+
+// ── Altitude tag over a drone ──────────────────────────────────────────────
+// A picture like the waypoints' tags: Cesium's own label text does not show
+// here. Whole metres above 10 m, so there are few different pictures.
+
+const heightTag = (m: number) => `${Math.abs(m) < 10 ? m.toFixed(1) : Math.round(m)} m`
+
+interface TagRef { current: CesiumNS.Entity | null }
+function setTag(Cesium: typeof CesiumNS, ref: TagRef, viewer: CesiumNS.Viewer,
+  position: CesiumNS.Cartesian3, text: string, up: number) {
+  if (!ref.current) {
+    ref.current = viewer.entities.add({
+      position,
+      billboard: {
+        pixelOffset: new Cesium.Cartesian2(0, -up * uiSize()),
+        heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
+        disableDepthTestDistance: Number.POSITIVE_INFINITY,
+      },
+    })
+  }
+  ref.current.position = new Cesium.ConstantPositionProperty(position)
+  const b = ref.current.billboard
+  if (!b || ref.current.name === text) return
+  ref.current.name = text
+  const pic = tagPicture(text, uiSize())
+  b.image = new Cesium.ConstantProperty(pic.canvas.toDataURL())
+  b.width = new Cesium.ConstantProperty(pic.w)
+  b.height = new Cesium.ConstantProperty(pic.h)
 }
 
 // ── Component ───────────────────────────────────────────────────────────────
@@ -237,13 +210,12 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
   const containerRef    = useRef<HTMLDivElement>(null)
   const viewerRef       = useRef<CesiumNS.Viewer | null>(null)
   const CesiumRef       = useRef<typeof CesiumNS | null>(null)
-  const wpEntitiesRef   = useRef<Map<string, CesiumNS.Entity>>(new Map())
-  const rtlEntityRef    = useRef<CesiumNS.Entity | null>(null)
+  const routeRef        = useRef<RouteLayer | null>(null)
   const svEntitiesRef   = useRef<CesiumNS.Entity[]>([])
-  const pathEntityRef   = useRef<CesiumNS.Entity | null>(null)
-  const completedPathEntityRef = useRef<CesiumNS.Entity | null>(null)
   const surveyEntityRef = useRef<CesiumNS.Entity | null>(null)
   const droneEntityRef  = useRef<CesiumNS.Entity | null>(null)
+  const droneTagRef     = useRef<CesiumNS.Entity | null>(null)
+  const fleetTagsRef    = useRef<Map<number, TagRef>>(new Map())
   const fleetEntitiesRef = useRef<Map<number, CesiumNS.Entity>>(new Map())
   const handlerRef      = useRef<CesiumNS.ScreenSpaceEventHandler | null>(null)
   // Removes the chase-cam preUpdate listener; set once the viewer is built.
@@ -254,10 +226,6 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
   const pauseFollowRef  = useRef<(() => void) | null>(null)
   const flewRef         = useRef(false)
   const draggingIdRef   = useRef<string | null>(null)
-  const terrainReadyRef = useRef(false)
-  const pathGenRef      = useRef(0)
-  const pathSyncRef     = useRef<(() => void) | null>(null)
-  const tileSettleTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   // Chase-cam state - refs so the preUpdate listener always reads current values
   const followDroneRef  = useRef(false)
   const droneHeadingRef = useRef(0)
@@ -302,6 +270,7 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
   const rawWaypoints        = useMissionStore(s => s.waypoints)
   const getRtlWaypoint      = useMissionStore(s => s.getRtlWaypoint)
   const rtlPosition         = useMissionStore(s => s.rtlPosition)
+  const homePosition        = useMissionStore(s => s.homePosition)
   const selectedId          = useMissionStore(s => s.selectedId)
   const surveyPolygon       = useMissionStore(s => s.surveyPolygon)
   const surveyMode          = useMissionStore(s => s.surveyMode)
@@ -504,7 +473,6 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
             )
         if (!destroyed) {
           viewer.scene.terrainProvider = terrain
-          terrainReadyRef.current = true
         }
       } catch (e) {
         console.warn('Terrain provider failed:', e)
@@ -554,18 +522,19 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
       // ── Camera gestures ─────────────────────────────────────────────────
       // One mapping for mouse, trackpad and touch:
       //   drag (one finger)                  pan
-      //   scroll / pinch                     zoom
-      //   right-drag, Ctrl/Shift+drag,       rotate (sideways) and tilt (up/down)
-      //   two-finger drag on touch
+      //   scroll                             zoom
+      //   right-drag, Ctrl/Shift+drag        rotate (sideways) and tilt (up/down)
+      //   two fingers                        zoom, rotate, move or tilt
+      //                                      (lib/map3dGestures.ts)
       // Cesium's defaults put zoom on right-drag and rotate on middle-drag or
       // Ctrl only, which a trackpad cannot reach; the on-screen controls
       // (NavControls below) cover every gesture with a tap as well.
       const ctl = viewer.scene.screenSpaceCameraController
       const CET = Cesium.CameraEventType
       const MOD = Cesium.KeyboardEventModifier
-      ctl.zoomEventTypes = [CET.WHEEL, CET.PINCH]
+      ctl.zoomEventTypes = [CET.WHEEL]
       ctl.tiltEventTypes = [
-        CET.RIGHT_DRAG, CET.MIDDLE_DRAG, CET.PINCH,
+        CET.RIGHT_DRAG, CET.MIDDLE_DRAG,
         { eventType: CET.LEFT_DRAG, modifier: MOD.CTRL },
         { eventType: CET.LEFT_DRAG, modifier: MOD.SHIFT },
       ]
@@ -597,24 +566,35 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
 
       // A press that moves further than this is a pan (or a waypoint drag),
       // never a click: releasing after panning must not drop a waypoint.
-      const TAP_PX = 8
+      // A finger wobbles more than a mouse.
+      const ui = uiSize()
+      const tapPx = () => touch.isTouch() ? 17 * ui : 8
+      const reach = () => touch.isTouch() ? 30 * ui : 19 * ui
       let press: { x: number; y: number } | null = null
       let pressMoved = false
-      let pinched = false
       // A right or middle button is held (rotate/tilt drag in progress).
       let orbitPress = false
-      // Where the dragged waypoint was before the drag, to put it back when
-      // the drag is cancelled (a second finger lands).
-      let dragFrom: CesiumNS.Cartesian3 | null = null
+      // The dragged waypoint: the spot it was grabbed at, and where it is now.
+      let grab: { dx: number; dy: number; from: CesiumNS.Cartesian3; now: CesiumNS.Cartesian3 | null } | null = null
+
+      const route = new RouteLayer(Cesium, viewer, ui)
+      routeRef.current = route
+      const touch = attachTouchGestures(Cesium, viewer, containerRef.current!, {
+        scale: ui,
+        // A second finger: whatever the first one was doing is called off.
+        onSecondFinger: () => {
+          finishDrag(false)
+          press = null
+          if (followDroneRef.current) startInactivityTimer()
+        },
+        onMove: () => { if (followDroneRef.current) startInactivityTimer() },
+      })
 
       const setCameraInputs = (on: boolean) => {
         ctl.enableRotate = on
         ctl.enableTranslate = on
         ctl.enableTilt = on
       }
-      const dragEntity = () => draggingIdRef.current
-        ? viewer.entities.getById(`wp-${draggingIdRef.current}`) : undefined
-
       // Ends a waypoint drag however the press finished: commits the new spot
       // when the pointer moved, otherwise it was a tap and selects the
       // waypoint. Always hands the camera back, so a waypoint can never leave
@@ -623,23 +603,18 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
       const finishDrag = (commit: boolean) => {
         const id = draggingIdRef.current
         if (!id) return
-        const entity = dragEntity()
-        if (commit && pressMoved && entity) {
-          const pos = entity.position?.getValue(viewer.clock.currentTime)
-          if (pos) {
-            const carto = Cesium.Cartographic.fromCartesian(pos)
-            useMissionStore.getState().updateWaypoint(id, {
-              lat: Math.round(Cesium.Math.toDegrees(carto.latitude) * 1e7) / 1e7,
-              lng: Math.round(Cesium.Math.toDegrees(carto.longitude) * 1e7) / 1e7,
-            })
-          }
-        } else if (commit) {
-          useMissionStore.getState().selectWaypoint(id)
-        } else if (entity && dragFrom) {
-          entity.position = new Cesium.ConstantPositionProperty(dragFrom)
+        if (commit && pressMoved && grab?.now) {
+          const carto = Cesium.Cartographic.fromCartesian(grab.now)
+          useMissionStore.getState().updateWaypoint(id, {
+            lat: Math.round(Cesium.Math.toDegrees(carto.latitude) * 1e7) / 1e7,
+            lng: Math.round(Cesium.Math.toDegrees(carto.longitude) * 1e7) / 1e7,
+          })
+        } else {
+          route.preview(id, null)
+          if (commit && !pressMoved) useMissionStore.getState().selectWaypoint(id)
         }
         draggingIdRef.current = null
-        dragFrom = null
+        grab = null
         setCameraInputs(true)
         canvas.style.cursor = ''
       }
@@ -653,18 +628,19 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
         window.removeEventListener('pointercancel', onWindowCancel)
         window.removeEventListener('blur', onWindowCancel)
         canvas.removeEventListener('contextmenu', noMenu)
+        touch.detach()
       }
 
       // LEFT_DOWN: pause follow temporarily; arm a waypoint drag if pressed on one.
       handler.setInputAction((down: CesiumNS.ScreenSpaceEventHandler.PositionedEvent) => {
         press = { x: down.position.x, y: down.position.y }
         pressMoved = false
-        pinched = false
         if (followDroneRef.current) startInactivityTimer()
-        const picked = readOnlyRef.current ? null : viewer.scene.pick(down.position)
-        if (picked?.id?._id?.startsWith?.('wp-')) {
-          draggingIdRef.current = picked.id._id.replace('wp-', '')
-          dragFrom = dragEntity()?.position?.getValue(viewer.clock.currentTime) ?? null
+        const id = readOnlyRef.current || touch.spoiled() ? null : route.hit(down.position.x, down.position.y, reach())
+        const from = id && route.positionOf(id), on = id && route.screenOf(id)
+        if (id && from && on) {
+          draggingIdRef.current = id
+          grab = { dx: on.x - down.position.x, dy: on.y - down.position.y, from, now: null }
           setCameraInputs(false)
         }
       }, Cesium.ScreenSpaceEventType.LEFT_DOWN)
@@ -674,17 +650,22 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
       handler.setInputAction((move: CesiumNS.ScreenSpaceEventHandler.MotionEvent) => {
         if (orbitPress && followDroneRef.current) startInactivityTimer()
         if (press) {
-          if (!pressMoved && Math.hypot(move.endPosition.x - press.x, move.endPosition.y - press.y) > TAP_PX) {
+          if (!pressMoved && Math.hypot(move.endPosition.x - press.x, move.endPosition.y - press.y) > tapPx()) {
             pressMoved = true
           }
           if (followDroneRef.current) startInactivityTimer()
           if (!draggingIdRef.current || !pressMoved) return
           canvas.style.cursor = 'grabbing'
-          const cart = viewer.scene.pickPosition(move.endPosition)
-            ?? viewer.camera.pickEllipsoid(move.endPosition, Cesium.Ellipsoid.WGS84)
-          if (!cart) return
-          const entity = dragEntity()
-          if (entity) entity.position = new Cesium.ConstantPositionProperty(cart)
+          // Slide it level, at its own height, so it stays under the pointer.
+          const ray = grab && viewer.camera.getPickRay(new Cesium.Cartesian2(move.endPosition.x + grab.dx, move.endPosition.y + grab.dy))
+          if (!grab || !ray) return
+          const up = Cesium.Cartesian3.normalize(grab.from, new Cesium.Cartesian3())
+          const spot = Cesium.IntersectionTests.rayPlane(ray, Cesium.Plane.fromPointNormal(grab.from, up))
+          // Toward the horizon a pixel is kilometres: stop there.
+          if (!spot || Cesium.Cartesian3.distance(spot, viewer.camera.positionWC)
+              > 8 * Cesium.Cartesian3.distance(grab.from, viewer.camera.positionWC)) return
+          grab.now = spot
+          route.preview(draggingIdRef.current, spot)
           return
         }
         // Hover: show that waypoints can be grabbed (picking is throttled).
@@ -692,24 +673,21 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
         const now = performance.now()
         if (now - lastHover < 80) return
         lastHover = now
-        const picked = viewer.scene.pick(move.endPosition)
-        canvas.style.cursor = picked?.id?._id?.startsWith?.('wp-') ? 'grab' : ''
+        canvas.style.cursor = route.hit(move.endPosition.x, move.endPosition.y, reach()) ? 'grab' : ''
       }, Cesium.ScreenSpaceEventType.MOUSE_MOVE)
 
       // LEFT_UP: end a drag, or click to select / add.
       handler.setInputAction((up: CesiumNS.ScreenSpaceEventHandler.PositionedEvent) => {
-        const wasPan = pressMoved || pinched
+        // No press: a second finger called it off. Cesium sends this LEFT_UP
+        // for the first finger the moment the second one lands.
+        const tapped = press !== null && !pressMoved && !touch.spoiled()
         press = null
         if (draggingIdRef.current) { finishDrag(true); return }
-        if (wasPan) return
+        if (!tapped) return
 
         // Regular click - select or add waypoint
         if (readOnlyRef.current) return
         const picked = viewer.scene.pick(up.position)
-        if (picked?.id?._id?.startsWith?.('wp-')) {
-          useMissionStore.getState().selectWaypoint(picked.id._id.replace('wp-', ''))
-          return
-        }
         if (picked?.id?._id?.startsWith?.('sv-')) return // survey vertex click
 
         const store = useMissionStore.getState()
@@ -726,30 +704,6 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
           store.addWaypoint(lat, lng)
         }
       }, Cesium.ScreenSpaceEventType.LEFT_UP)
-
-      // Touch: a second finger turns the press into a pinch (zoom / rotate /
-      // tilt). Cancel any waypoint drag and give the camera back.
-      handler.setInputAction(() => {
-        pinched = true
-        finishDrag(false)
-        if (followDroneRef.current) startInactivityTimer()
-      }, Cesium.ScreenSpaceEventType.PINCH_START)
-      handler.setInputAction(() => {
-        if (followDroneRef.current) startInactivityTimer()
-      }, Cesium.ScreenSpaceEventType.PINCH_MOVE)
-      handler.setInputAction(() => { press = null }, Cesium.ScreenSpaceEventType.PINCH_END)
-
-      // Markers re-sample terrain live every frame (heightReference), but the
-      // path line is a one-shot bake. Right after a fly-to, the higher-detail
-      // tiles for the new view are still streaming in, so that one-shot bake
-      // can be a bit off from where the (continuously-refining) markers settle
-      // -- looking like the line doesn't quite meet the dots until something
-      // else happens to force a re-sync. Re-bake once the tile queue drains.
-      viewer.scene.globe.tileLoadProgressEvent.addEventListener((queued: number) => {
-        if (queued !== 0) return
-        if (tileSettleTimer.current) clearTimeout(tileSettleTimer.current)
-        tileSettleTimer.current = setTimeout(() => pathSyncRef.current?.(), 300)
-      })
 
       // ── Chase-cam: runs every frame via preUpdate ──────────────────────
       // Positions the camera behind and above the drone, oriented
@@ -931,12 +885,13 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
       // Store the chaseCamHandler removal callback for cleanup
       chaseCleanupRef.current = () => viewer.scene.preUpdate.removeEventListener(chaseCamHandler)
       setNavViewer(viewer)
+      // DEV ONLY, like __hyrakSocket: lets a test read the camera.
+      if (process.env.NODE_ENV !== 'production') (window as unknown as Record<string, unknown>).__hyrakMap3D = viewer
     })
 
     return () => {
       destroyed = true
       if (lightHeartbeat) window.clearInterval(lightHeartbeat)
-      if (tileSettleTimer.current) clearTimeout(tileSettleTimer.current)
       if (inactivityTimerRef.current) clearTimeout(inactivityTimerRef.current)
       chaseCleanupRef.current?.()
       chaseCleanupRef.current = null
@@ -945,18 +900,17 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
       pauseFollowRef.current = null
       setNavViewer(null)
       handlerRef.current?.destroy()
+      routeRef.current?.destroy()
+      routeRef.current = null
       viewerRef.current?.destroy()
       viewerRef.current = null
       CesiumRef.current = null
-      wpEntitiesRef.current.clear()
       svEntitiesRef.current = []
-      pathEntityRef.current = null
-      completedPathEntityRef.current = null
       surveyEntityRef.current = null
       droneEntityRef.current = null
-      rtlEntityRef.current = null
+      droneTagRef.current = null
       fleetEntitiesRef.current.clear()
-      pathSyncRef.current = null
+      fleetTagsRef.current.clear()
       flewRef.current = false
       draggingIdRef.current = null
       setViewerReady(false)
@@ -969,197 +923,13 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
     const Cesium = CesiumRef.current
     if (!viewer || !Cesium) return
 
-    const currentIds = new Set(waypoints.map(w => w.id))
-
-    // Remove deleted waypoint entities
-    for (const [id, entity] of wpEntitiesRef.current) {
-      if (!currentIds.has(id)) {
-        viewer.entities.remove(entity)
-        wpEntitiesRef.current.delete(id)
-      }
-    }
-
-    // Add/update waypoint entities - single numbered-circle billboard per point,
-    // no separate label entity and no floating black background box.
-    waypoints.forEach((wp, i) => {
-      const isCurrent  = i === missionCurrentIndex
-      const isSelected = wp.id === selectedId
-      const colorHex   = isCurrent ? '#22c55e' : (WP_META[wp.type as keyof typeof WP_META]?.color ?? '#3b82f6')
-      // Larger circle for the active or selected waypoint so it stands out
-      const size       = (isSelected || isCurrent) ? 36 : 28
-      // Height above the LOCAL ground at this exact point (RELATIVE_TO_GROUND
-      // below samples terrain automatically) - always the configured altitude,
-      // never zeroed. Terrain-follow vs. not is a path-shape distinction
-      // (flat baseline vs. contour-hugging), not a "drop markers to the floor" one.
-      const alt        = wp.altitude
-
-      if (wpEntitiesRef.current.has(wp.id)) {
-        const entity = wpEntitiesRef.current.get(wp.id)!
-        entity.position = new Cesium.ConstantPositionProperty(Cesium.Cartesian3.fromDegrees(wp.lng, wp.lat, alt))
-        if (entity.billboard) {
-          entity.billboard.image = new Cesium.ConstantProperty(makeWaypointCanvas(i + 1, colorHex, size))
-          entity.billboard.width = new Cesium.ConstantProperty(size)
-          entity.billboard.height = new Cesium.ConstantProperty(size)
-        }
-      } else {
-        const entity = viewer.entities.add({
-          id: `wp-${wp.id}`,
-          position: Cesium.Cartesian3.fromDegrees(wp.lng, wp.lat, alt),
-          billboard: {
-            image: makeWaypointCanvas(i + 1, colorHex, size),
-            width: size,
-            height: size,
-            heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
-            disableDepthTestDistance: Number.POSITIVE_INFINITY,
-            // CENTER keeps the circle centred on the waypoint coordinate so the
-            // path line visually passes through the middle of each marker.
-            verticalOrigin: Cesium.VerticalOrigin.CENTER,
-          },
-        })
-        wpEntitiesRef.current.set(wp.id, entity)
-      }
+    routeRef.current?.update({
+      waypoints, selectedId, terrainFollow, currentIndex: missionCurrentIndex,
+      // The return point is not part of the path: the drone goes there only
+      // when Return is used.
+      rtl: waypoints.length > 0 ? getRtlWaypoint() : null,
+      home: homePosition, ...buildSmoothCoords(waypoints),
     })
-
-    // ── RTL marker ──────────────────────────────────────────────────────────
-    // Separate from the mission entities above - RTL is not part of the
-    // flown path, just the point the drone goes to when triggered.
-    if (waypoints.length > 0) {
-      const rtl = getRtlWaypoint()
-      const rtlColor = Cesium.Color.fromCssColorString('#a855f7')
-      if (rtlEntityRef.current) {
-        rtlEntityRef.current.position = new Cesium.ConstantPositionProperty(Cesium.Cartesian3.fromDegrees(rtl.lng, rtl.lat, rtl.altitude))
-      } else {
-        rtlEntityRef.current = viewer.entities.add({
-          id: 'rtl-marker',
-          position: Cesium.Cartesian3.fromDegrees(rtl.lng, rtl.lat, rtl.altitude),
-          point: {
-            pixelSize: 13,
-            color: rtlColor,
-            outlineColor: Cesium.Color.WHITE,
-            outlineWidth: 2.5,
-            heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
-            disableDepthTestDistance: Number.POSITIVE_INFINITY,
-          },
-          label: {
-            text: 'RTL',
-            font: `bold 13px ${bodyFont()}`,
-            fillColor: Cesium.Color.WHITE,
-            style: Cesium.LabelStyle.FILL_AND_OUTLINE,
-            outlineColor: Cesium.Color.BLACK,
-            outlineWidth: 2,
-            pixelOffset: new Cesium.Cartesian2(0, -22),
-            heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
-            disableDepthTestDistance: Number.POSITIVE_INFINITY,
-            showBackground: true,
-            backgroundColor: new Cesium.Color(0.66, 0.33, 0.97, 0.55),
-          },
-        })
-      }
-    } else if (rtlEntityRef.current) {
-      viewer.entities.remove(rtlEntityRef.current)
-      rtlEntityRef.current = null
-    }
-
-    // ── Mission path ───────────────────────────────────────────────────────
-    // Waypoint markers use heightReference RELATIVE_TO_GROUND (Cesium samples
-    // terrain under them automatically). A plain polyline has no such option,
-    // so its z must be baked in as an absolute height - every point here is
-    // its OWN sampled ground height + altitude, exactly matching how the
-    // markers are positioned, so the line always passes through the dots
-    // (the previous version anchored every point to waypoint[0]'s ground
-    // height alone, which is fine on flat ground but badly wrong on a slope -
-    // points far from waypoint 0 floated at the wrong absolute height).
-    //   - terrain-follow ON:  densified with extra sample points along each
-    //     leg so the line actually hugs the ground between waypoints too,
-    //     not just at the waypoints themselves.
-    //   - terrain-follow OFF: only the real waypoints/curve points are
-    //     sampled - still exact at every waypoint, but no extra bump-chasing
-    //     in between, matching how MAV_FRAME_GLOBAL_RELATIVE_ALT actually
-    //     flies (interpolated between waypoint altitudes, not terrain).
-    // Mirrors the 2D map: remaining route in blue/cyan, flown legs solid green
-    // - same split, same colors, so switching views doesn't change the story.
-    pathGenRef.current += 1
-    const myGen = pathGenRef.current
-
-    const commitSegment = (
-      entityRef: { current: CesiumNS.Entity | null },
-      segmentWaypoints: Waypoint[],
-      color: CesiumNS.Color,
-      glow: boolean,
-      useDensify: boolean,
-    ) => {
-      const viewer = viewerRef.current
-      const Cesium = CesiumRef.current
-      if (!viewer || !Cesium) return
-
-      if (segmentWaypoints.length < 2) {
-        if (entityRef.current) {
-          viewer.entities.remove(entityRef.current)
-          entityRef.current = null
-        }
-        return
-      }
-
-      const smooth = buildSmoothCoords(segmentWaypoints)
-      const samplePoints = useDensify ? densify(smooth) : smooth
-
-      const cartographics = samplePoints.map(p => Cesium.Cartographic.fromDegrees(p.lng, p.lat))
-      Cesium.sampleTerrainMostDetailed(viewer.scene.terrainProvider, cartographics)
-        .then((sampled: CesiumNS.Cartographic[]) => commit(sampled.map(c => c.height ?? 0)))
-        .catch(() => commit(samplePoints.map(() => 0)))
-
-      // An arrow (not a hoisted declaration) so the viewer/Cesium narrowing
-      // above carries into it.
-      const commit = (groundHeights: number[]) => {
-        if (pathGenRef.current !== myGen) return // superseded by a newer update
-        // +0.3 m above the sampled terrain prevents z-fighting with the terrain
-        // mesh surface, which causes the line to flicker in/out at low altitude.
-        // 0.3 m is imperceptible from any normal viewing distance.
-        const positions = samplePoints.map((p, i) =>
-          Cesium.Cartesian3.fromDegrees(p.lng, p.lat, (groundHeights[i] ?? 0) + p.alt + 0.3)
-        )
-        const old = entityRef.current
-        entityRef.current = viewer.entities.add({
-          polyline: {
-            positions: new Cesium.ConstantProperty(positions),
-            width: glow ? 4 : 4,
-            material: glow
-              ? new Cesium.PolylineGlowMaterialProperty({ color, glowPower: 0.28, taperPower: 1.0 })
-              : new Cesium.ColorMaterialProperty(color),
-            // Higher alpha so the path stays clearly readable even when it passes
-            // behind buildings or terrain (Cesium renders this material for
-            // occluded segments instead of hiding them entirely).
-            depthFailMaterial: new Cesium.ColorMaterialProperty(color.withAlpha(0.65)),
-          },
-        })
-        if (old) viewer.entities.remove(old) // swap after the new line is in, no flicker
-      }
-    }
-
-    const runPathSync = () => {
-      const pathColor = terrainFollow
-        ? new Cesium.Color(0.13, 0.83, 0.93, 1.0)   // cyan - terrain-follow (adapts)
-        : new Cesium.Color(0.37, 0.64, 0.98, 1.0)   // blue - fixed altitude (doesn't adapt)
-      const completedColor = new Cesium.Color(0.13, 0.77, 0.37, 1.0) // solid bold green
-
-      if (missionCurrentIndex < 0) {
-        // No active mission - full planned path only
-        commitSegment(pathEntityRef, waypoints, pathColor, true, terrainFollow)
-        commitSegment(completedPathEntityRef, [], completedColor, false, false)
-      } else {
-        const remaining = waypoints.slice(Math.max(0, missionCurrentIndex))
-        const completed = waypoints.slice(0, Math.min(missionCurrentIndex + 1, waypoints.length))
-        commitSegment(pathEntityRef, remaining, pathColor, true, terrainFollow)
-        commitSegment(completedPathEntityRef, missionCurrentIndex >= 1 ? completed : [], completedColor, false, false)
-      }
-    }
-
-    // Re-run with the latest closure once more detailed terrain tiles finish
-    // loading (see the tileLoadProgressEvent listener below) - fixes the line
-    // looking detached from the waypoint dots right after a fresh fly-to,
-    // before the higher-detail tiles for this exact view have arrived.
-    pathSyncRef.current = runPathSync
-    runPathSync()
 
     // Fly to first waypoint if not done yet
     if (waypoints.length > 0 && !flewRef.current) {
@@ -1167,7 +937,7 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
       const wp0 = waypoints[0]
       flyToPoint(Cesium, viewer, wp0.lng, wp0.lat, 2)
     }
-  }, [waypoints, selectedId, missionCurrentIndex, terrainFollow, viewerReady, rtlPosition])
+  }, [waypoints, selectedId, missionCurrentIndex, terrainFollow, viewerReady, rtlPosition, homePosition, getRtlWaypoint])
 
   // ── Survey polygon ───────────────────────────────────────────────────────
   useEffect(() => {
@@ -1195,38 +965,40 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
             )
           ),
           material: new Cesium.Color(0.66, 0.33, 0.97, 0.18),
-          outline: true,
-          outlineColor: new Cesium.Color(0.66, 0.33, 0.97, 0.9),
-          outlineWidth: 2,
           heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
         },
       })
     }
 
-    // Survey vertex markers
+    // Its edge, on the ground (a polygon on terrain cannot draw its own).
+    if (surveyPolygon.length >= 2) {
+      const ring = surveyPolygon.length >= 3 ? [...surveyPolygon, surveyPolygon[0]] : surveyPolygon
+      svEntitiesRef.current.push(viewer.entities.add({
+        polyline: {
+          positions: ring.map(p => Cesium.Cartesian3.fromDegrees(p.lng, p.lat)),
+          width: 4 * uiSize(), clampToGround: true,
+          material: new Cesium.PolylineDashMaterialProperty({
+            color: Cesium.Color.fromCssColorString('#c084fc'), gapColor: Cesium.Color.fromCssColorString('#3b0764').withAlpha(0.7), dashLength: 18 * uiSize(),
+          }),
+        },
+      }))
+    }
+
+    // Survey corners, numbered like the waypoints
     surveyPolygon.forEach((p: { lat: number; lng: number }, i: number) => {
+      const pic = markerPicture(String(i + 1), '#a855f7', 'normal', uiSize())
       const entity = viewer.entities.add({
         id: `sv-${i}`,
-        position: Cesium.Cartesian3.fromDegrees(p.lng, p.lat, 5),
-        point: {
-          pixelSize: 10,
-          color: new Cesium.Color(0.66, 0.33, 0.97, 1.0),
-          outlineColor: Cesium.Color.WHITE,
-          outlineWidth: 2,
-          heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
-          disableDepthTestDistance: Number.POSITIVE_INFINITY,
-        },
-        label: {
-          text: String(i + 1),
-          font: `bold 12px ${bodyFont()}`,
-          fillColor: Cesium.Color.WHITE,
-          pixelOffset: new Cesium.Cartesian2(0, -16),
+        position: Cesium.Cartesian3.fromDegrees(p.lng, p.lat, 1),
+        billboard: {
+          image: pic.canvas.toDataURL(), width: pic.size, height: pic.size,
           heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
           disableDepthTestDistance: Number.POSITIVE_INFINITY,
         },
       })
       svEntitiesRef.current.push(entity)
     })
+    viewer.scene.requestRender()
   }, [surveyPolygon, surveyMode, viewerReady])
 
   // ── Drone live position ──────────────────────────────────────────────────
@@ -1238,6 +1010,7 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
     const dronePos = telemetry?.position
     if (!dronePos || dronePos.latitude_deg === 0) return
 
+    const ui = uiSize()
     const heading = telemetry?.heading_deg ?? 0
     const relAlt  = dronePos.relative_altitude_m ?? 0
     droneHeadingRef.current = heading
@@ -1260,32 +1033,20 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
     if (droneEntityRef.current) {
       const ent = droneEntityRef.current
       ent.position = new Cesium.ConstantPositionProperty(position)
-      if (ent.billboard) ent.billboard.image = new Cesium.ConstantProperty(makeDroneCanvas())
-      if (ent.label) ent.label.text = new Cesium.ConstantProperty(`${relAlt.toFixed(1)} m`)
+      setTag(Cesium, droneTagRef, viewer, position, heightTag(relAlt), 40)
     } else {
       droneEntityRef.current = viewer.entities.add({
         position,
         billboard: {
-          image: makeDroneCanvas(),
-          width: 56,
-          height: 56,
-          heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
-          disableDepthTestDistance: Number.POSITIVE_INFINITY,
-        },
-        label: {
-          text: `${relAlt.toFixed(1)} m`,
-          font: `bold 13px ${bodyFont()}`,
-          fillColor: Cesium.Color.WHITE,
-          style: Cesium.LabelStyle.FILL_AND_OUTLINE,
-          outlineColor: Cesium.Color.BLACK,
-          outlineWidth: 2,
-          pixelOffset: new Cesium.Cartesian2(0, -42),
-          showBackground: true,
-          backgroundColor: new Cesium.Color(0, 0, 0, 0.6),
+          image: droneImage(),
+          width: 56 * ui,
+          height: 56 * ui,
           heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
           disableDepthTestDistance: Number.POSITIVE_INFINITY,
         },
       })
+
+      setTag(Cesium, droneTagRef, viewer, position, heightTag(relAlt), 40)
 
       // Fly to drone if no waypoints yet.
       // Height must be above terrain - use globe.getHeight so sites at elevated
@@ -1310,7 +1071,9 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
       for (const entity of fleetEntitiesRef.current.values()) {
         viewer.entities.remove(entity)
       }
+      for (const t of fleetTagsRef.current.values()) if (t.current) viewer.entities.remove(t.current)
       fleetEntitiesRef.current.clear()
+      fleetTagsRef.current.clear()
       return
     }
 
@@ -1321,6 +1084,9 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
       if (!currentIds.has(id)) {
         viewer.entities.remove(entity)
         fleetEntitiesRef.current.delete(id)
+        const tag = fleetTagsRef.current.get(id)?.current
+        if (tag) viewer.entities.remove(tag)
+        fleetTagsRef.current.delete(id)
       }
     }
 
@@ -1333,14 +1099,13 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
       const position = Cesium.Cartesian3.fromDegrees(
         pos.longitude_deg, pos.latitude_deg, pos.relative_altitude_m ?? 0
       )
-      const altText  = `${(pos.relative_altitude_m ?? 0).toFixed(1)} m`
+      let tag = fleetTagsRef.current.get(drone.id)
+      if (!tag) fleetTagsRef.current.set(drone.id, tag = { current: null })
+      setTag(Cesium, tag, viewer, position, `${drone.name}  ${heightTag(pos.relative_altitude_m ?? 0)}`, 24)
 
       if (fleetEntitiesRef.current.has(drone.id)) {
         const entity = fleetEntitiesRef.current.get(drone.id)!
         entity.position = new Cesium.ConstantPositionProperty(position)
-        if (entity.label) {
-          entity.label.text = new Cesium.ConstantProperty(`${drone.name}\n${altText}`)
-        }
       } else {
         const entity = viewer.entities.add({
           id: `fleet-${drone.id}`,
@@ -1350,19 +1115,6 @@ export default function MissionMap3D({ readOnly = false, showNav = true, navStyl
             color,
             outlineColor: Cesium.Color.WHITE,
             outlineWidth: 2.5,
-            heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
-            disableDepthTestDistance: Number.POSITIVE_INFINITY,
-          },
-          label: {
-            text: `${drone.name}\n${altText}`,
-            font: `bold 12px ${bodyFont()}`,
-            fillColor: Cesium.Color.WHITE,
-            style: Cesium.LabelStyle.FILL_AND_OUTLINE,
-            outlineColor: Cesium.Color.BLACK,
-            outlineWidth: 2,
-            pixelOffset: new Cesium.Cartesian2(0, -24),
-            showBackground: true,
-            backgroundColor: new Cesium.Color(0, 0, 0, 0.55),
             heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
             disableDepthTestDistance: Number.POSITIVE_INFINITY,
           },

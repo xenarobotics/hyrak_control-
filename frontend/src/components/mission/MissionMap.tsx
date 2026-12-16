@@ -620,9 +620,14 @@ export default function MissionMap({ readOnly = false, follow = false, compact =
 
   // During an active mission: split the smooth path into completed (green) and remaining (blue)
   const completedPath = useMemo(() => {
-    if (missionCurrentIndex < 1 || waypoints.length < 2) return []
-    const count = Math.min(missionCurrentIndex + 1, waypoints.length)
-    return buildSmoothPath2D(waypoints.slice(0, count))
+    if (missionCurrentIndex < 2 || waypoints.length < 2) return []
+    return buildSmoothPath2D(waypoints.slice(0, Math.min(missionCurrentIndex, waypoints.length)))
+  }, [waypoints, missionCurrentIndex])
+
+  // The leg being flown now: the index is the waypoint the drone is going to.
+  const currentLeg = useMemo(() => {
+    const a = waypoints[missionCurrentIndex - 1], b = waypoints[missionCurrentIndex]
+    return a && b ? [a, b].map(w => [w.lat, w.lng] as [number, number]) : []
   }, [waypoints, missionCurrentIndex])
 
   const remainingPath = useMemo(() => {
@@ -791,8 +796,14 @@ export default function MissionMap({ readOnly = false, follow = false, compact =
       {/* Active mission: completed legs - solid, bold, fully-opaque green (no
           glow underlayer here, unlike the planned/remaining path - elapsed
           progress should read as solid and certain, not stylistic) */}
-      {missionCurrentIndex >= 1 && completedPath.length >= 2 && (
+      {completedPath.length >= 2 && (
         <Polyline positions={completedPath} pathOptions={{ color: '#22c55e', weight: 5, opacity: 1 }} />
+      )}
+      {currentLeg.length === 2 && (
+        <>
+          <Polyline positions={currentLeg} pathOptions={{ color: terrainFollow ? '#22d3ee' : '#3b82f6', weight: 9, opacity: 1 }} />
+          <Polyline positions={currentLeg} pathOptions={{ color: '#ffffff', weight: 4, opacity: 1 }} />
+        </>
       )}
 
       {/* Drone position trail (fading ghost path) */}

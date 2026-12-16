@@ -4,13 +4,13 @@
  * On-screen camera controls for the 3D map: compass (tap for north up),
  * zoom, rotate and tilt. Each button works with a tap (one step) or held
  * (keeps going), so touch screens and trackpads get every gesture a mouse
- * has. Moves orbit the point at the centre of the view, the same point
- * right-drag and two-finger drag turn around.
+ * has. Moves orbit the point at the centre of the view.
  */
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Plus, Minus, RotateCcw, RotateCw, ChevronsUp, ChevronsDown, Navigation2 } from 'lucide-react'
 import type * as CesiumNS from 'cesium'
 import { FOCUS_OVERLAY } from '@/components/mission/ui'
+import { PITCH_MAX, PITCH_MIN, RANGE_MAX, RANGE_MIN } from '@/lib/map3dGestures'
 
 type CesiumModule = typeof CesiumNS
 
@@ -18,12 +18,6 @@ type CesiumModule = typeof CesiumNS
 const TURN_RAD = 0.025       // ~90 degrees a second
 const TILT_RAD = 0.016       // ~55 degrees a second
 const ZOOM_STEP = 0.035      // ~8x closer a second
-// Pitch limits: straight down, and a little above the horizon so the camera
-// never ends up looking at the sky or under the ground.
-const PITCH_MIN = -Math.PI / 2 + 0.001
-const PITCH_MAX = -0.12
-const RANGE_MIN = 8
-const RANGE_MAX = 25_000_000
 
 /** The ground point at the centre of the view, if the view centre hits the globe. */
 function centreTarget(Cesium: CesiumModule, viewer: CesiumNS.Viewer): CesiumNS.Cartesian3 | undefined {
@@ -124,7 +118,7 @@ export function Map3DNavControls({ Cesium, viewer, onUse, style }: {
     <div className="absolute z-[5] flex flex-col items-center gap-2 select-none" style={style}
       onPointerDown={e => e.stopPropagation()}>
       <button type="button" onClick={() => { onUse?.(); northUp(Cesium, viewer) }}
-        aria-label="Turn north up" title={'North up\n\nDrag: move   Scroll or pinch: zoom\nRight-drag, Ctrl+drag or two fingers: rotate and tilt'}
+        aria-label="Turn north up" title={'North up\n\nDrag: move   Scroll or pinch: zoom\nRight-drag or Ctrl+drag: rotate and tilt\nTwo fingers: twist to rotate, up or down together to tilt'}
         className={`${panel} w-9 h-9 flex items-center justify-center hover:bg-overlay-text/10 transition-colors duration-[120ms] ${FOCUS_OVERLAY}`}>
         <Navigation2 size={15} style={{ color: 'var(--overlay-danger)', transform: `rotate(${-headingDeg}deg)`, transition: 'transform 80ms linear' }}
           fill="currentColor" />
