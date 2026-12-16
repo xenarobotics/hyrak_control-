@@ -19,6 +19,7 @@ import {
 import { CopilotCardView } from './CopilotCards'
 import { PushToTalkButton, MicExplain, MicPicker } from './PushToTalk'
 import { FollowMeChip } from './FollowMeSharer'
+import { useSuggestions } from './suggestions'
 
 // ── header ───────────────────────────────────────────────────────────────
 
@@ -163,10 +164,20 @@ function MessageRow({ m }: { m: CopilotMessage }) {
     )
 }
 
-const EXAMPLES = [
-    'Follow the man in the red shirt', 'Count the people', 'What do you see?',
-    'Go up 10 metres', 'Orbit here at 20 metres radius', 'Battery?',
-]
+function Suggestions({ onPick, strip }: { onPick: (t: string) => void; strip?: boolean }) {
+    const list = useSuggestions()
+    if (list.length === 0) return null
+    return (
+        <div role="group" aria-label="Suggestions"
+            className={cn('flex gap-1.5', strip ? 'shrink-0 overflow-x-auto py-0.5 [scrollbar-width:none]' : 'flex-wrap justify-center')}>
+            {list.map(t => (
+                <button key={t} type="button" onClick={() => onPick(t)} title="Put this in the text box"
+                    className={cn('h-9 shrink-0 whitespace-nowrap rounded-full border border-app-border-strong px-3 text-[13px] font-semibold text-app-text hover:bg-app-surface-2 transition-colors duration-[140ms]', FOCUS)}>
+                    {t}</button>
+            ))}
+        </div>
+    )
+}
 
 function Conversation({ onExample }: { onExample: (t: string) => void }) {
     const messages = useCopilotStore(s => s.messages)
@@ -191,13 +202,7 @@ function Conversation({ onExample }: { onExample: (t: string) => void }) {
                 <div className="my-auto flex flex-col items-center gap-3 py-4 text-center">
                     <p className="text-[13px] text-app-text-muted max-w-[280px]">
                         Hold the button and speak, or type below. Anything that moves the drone shows a plan to confirm first.</p>
-                    <div className="flex flex-wrap justify-center gap-1.5">
-                        {EXAMPLES.map(e => (
-                            <button key={e} onClick={() => onExample(e)} title="Put this in the text box"
-                                className={cn('h-8 px-2.5 rounded-full border border-app-border text-[12px] font-semibold text-app-text-muted hover:text-app-text hover:border-app-border-strong transition-colors duration-[140ms]', FOCUS)}>
-                                {e}</button>
-                        ))}
-                    </div>
+                    <Suggestions onPick={onExample} />
                 </div>
             ) : messages.map(m => <MessageRow key={m.id} m={m} />)}
         </div>
@@ -289,6 +294,7 @@ export function CopilotPanel() {
             {!enabled && !hasMessages ? <OffState /> : (
                 <Conversation onExample={t => { setText(t); inputRef.current?.focus() }} />
             )}
+            {enabled && hasMessages && <Suggestions strip onPick={t => { setText(t); inputRef.current?.focus() }} />}
             {(enabled || hasMessages) && <Composer text={text} setText={setText} inputRef={inputRef} />}
         </div>
     )

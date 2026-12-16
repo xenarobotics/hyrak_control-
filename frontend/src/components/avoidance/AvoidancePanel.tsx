@@ -1,10 +1,9 @@
 'use client'
 
-// The Fly-tab obstacle-avoidance control. Detection and control are two
-// deliberate steps: DETECTION turns on sensing (advisory - it detects and
-// shows, commands nothing), ARM then allows the cloud to actually take
-// control. Arm is a two-tap confirm because it hands an aircraft to the
-// avoidance loop. Below the switches: what the loop can see and knows
+// The Fly-tab obstacle-avoidance control: Off, Warn only, Steer. Warn turns
+// on sensing (it detects and shows, commands nothing); Steer also allows the
+// cloud to take control, and is a two-tap confirm because it hands an
+// aircraft to the avoidance loop. Below the choice: what the loop can see and knows
 // (camera feeding? destination known?), the tuning that decides how early
 // and how wide it dodges, and the last things it did.
 import { useCallback, useEffect, useState } from 'react'
@@ -69,20 +68,44 @@ function responseOf(p?: AvoidanceParams): string {
     return r && t ? 'reroute-hold-rtl' : r ? 'reroute-hold' : t ? 'hold-rtl' : 'hold'
 }
 
-type Toggle = { on: boolean; onClick: () => void; disabled?: boolean; title: string; why?: string | null; onTone?: 'accent' | 'warn' | 'danger' }
-const ON_BG = { accent: 'bg-app-accent border-app-accent', warn: 'bg-app-warn border-app-warn', danger: 'bg-app-danger border-app-danger' }
+type Level = 'off' | 'warn' | 'steer'
+const LEVELS: { value: Level; label: string; line: string }[] = [
+    { value: 'off', label: 'Off', line: 'Not looking for obstacles.' },
+    { value: 'warn', label: 'Warn only', line: 'Shows obstacles. Never moves the drone.' },
+    { value: 'steer', label: 'Steer', line: 'Moves the drone away from obstacles by itself.' },
+]
+const LEVEL_ON: Record<Level, string> = {
+    off: 'bg-[hsl(var(--app-raised))] text-app-text shadow-sm',
+    warn: 'bg-app-accent text-[var(--app-accent-ink)]',
+    steer: 'bg-app-danger text-[hsl(var(--app-bg))]',
+}
 
-function Switch({ on, onClick, disabled, title, why, onTone = 'accent' }: Toggle) {
+function LevelPicker({ level, confirming, busy, onPick }: {
+    level: Level; confirming: boolean; busy: boolean; onPick: (l: Level) => void
+}) {
+    const onKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+        const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
+        if (!step) return
+        // Arrows move focus only: a choice here can hand over the aircraft.
+        e.preventDefault()
+        const all = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('button')]
+        const i = all.indexOf(document.activeElement as HTMLButtonElement)
+        all[(i + step + all.length) % all.length]?.focus()
+    }
     return (
-        <WhyDisabled reason={disabled ? (why ?? 'Busy') : null} className="shrink-0">
-            <button onClick={onClick} disabled={disabled} role="switch" aria-checked={on} title={disabled ? undefined : title} aria-label={title}
-                className={cn('relative w-11 h-6 rounded-full transition-colors duration-[var(--dur)] shrink-0 border after:absolute after:-inset-1.5',
-                    'disabled:cursor-not-allowed disabled:opacity-60', FOCUS,
-                    on ? ON_BG[onTone] : 'bg-app-surface-2 border-app-border-strong')}>
-                <span className={cn('absolute left-0 top-1/2 -translate-y-1/2 w-[18px] h-[18px] rounded-full shadow-md transition-transform duration-[var(--dur)]',
-                    on ? 'translate-x-[21px] bg-[hsl(var(--app-raised))]' : 'translate-x-[2px] bg-app-text-muted')} />
-            </button>
-        </WhyDisabled>
+        <div role="radiogroup" aria-label="Obstacle avoidance" aria-busy={busy} onKeyDown={onKey}
+            className="grid grid-cols-3 gap-1 rounded-[12px] bg-app-surface-2 p-1">
+            {LEVELS.map(l => {
+                const on = l.value === level, ask = l.value === 'steer' && confirming
+                return (
+                    <button key={l.value} type="button" role="radio" aria-checked={on} disabled={busy} onClick={() => onPick(l.value)}
+                        className={cn('h-10 rounded-[9px] text-[14px] font-bold transition-colors duration-[140ms] disabled:cursor-progress', FOCUS,
+                            ask ? 'bg-app-warn text-[hsl(var(--app-bg))]' : on ? LEVEL_ON[l.value] : 'text-app-text-muted enabled:hover:text-app-text')}>
+                        {ask ? 'Confirm' : l.label}
+                    </button>
+                )
+            })}
+        </div>
     )
 }
 
@@ -109,6 +132,7 @@ export function AvoidancePanel() {
     const [showTuning, setShowTuning] = useState(false)
     const [draft, setDraft] = useState<Partial<AvoidanceParams>>({})
     const [note, setNote] = useState<string | null>(null)
+    const [failed, setFailed] = useState<string | null>(null)
 
     const refresh = useCallback(async () => {
         if (!droneId) return
@@ -125,26 +149,38 @@ export function AvoidancePanel() {
         return visibleInterval(refresh, 1500)
     }, [droneId, refresh])
 
-    const toggleDetection = useCallback(async () => {
-        if (!droneId || busy) return
-        setBusy(true)
-        try { setStatus(await setEnabled(droneId, !status?.enabled)) }
-        finally { setBusy(false); setConfirmArm(false) }
-    }, [droneId, busy, status?.enabled])
-
-    const arm = useCallback(async () => {
-        if (!droneId || busy) return
-        if (status?.armed) { setBusy(true); try { setStatus(await setArmed(droneId, false)) } finally { setBusy(false) }; return }
-        if (!confirmArm) { setConfirmArm(true); setTimeout(() => setConfirmArm(false), 4000); return }
-        setBusy(true)
-        try { setStatus(await setArmed(droneId, true)) }
-        finally { setBusy(false); setConfirmArm(false) }
-    }, [droneId, busy, status?.armed, confirmArm])
+    // One choice, two server switches: Warn is detection alone, Steer is
+    // detection plus permission to command. Going up to Steer is the only
+    // step that hands over an aircraft, so it alone takes a second tap;
+    // every step down acts at once.
+    const level: Level = status?.armed ? 'steer' : status?.enabled ? 'warn' : 'off'
+    const choose = useCallback(async (next: Level) => {
+        if (!droneId || busy || !status) return
+        if (next === level) { setConfirmArm(false); return }
+        if (next === 'steer' && !confirmArm) { setConfirmArm(true); return }
+        setConfirmArm(false); setBusy(true); setFailed(null)
+        try {
+            if (next === 'off') setStatus(await setEnabled(droneId, false))
+            else {
+                let st = status
+                if (!st.enabled) setStatus(st = await setEnabled(droneId, true))
+                if (st.armed !== (next === 'steer')) setStatus(await setArmed(droneId, next === 'steer'))
+            }
+        } catch (e) {
+            setFailed(`Not changed: ${e instanceof Error ? e.message : 'the server did not answer'}`)
+            void refresh()
+        } finally { setBusy(false) }
+    }, [droneId, busy, status, level, confirmArm, refresh])
+    useEffect(() => {
+        if (!confirmArm) return
+        const t = setTimeout(() => setConfirmArm(false), 4000)
+        return () => clearTimeout(t)
+    }, [confirmArm])
 
     const applyTuning = useCallback(async () => {
         if (!droneId || !status || Object.keys(draft).length === 0) return
         setBusy(true)
-        try { setStatus(await setEnabled(droneId, status.enabled, draft)); setDraft({}); setNote('tuning applied') }
+        try { setStatus(await setParams(droneId, draft)); setDraft({}); setNote('tuning applied') }
         finally { setBusy(false); setTimeout(() => setNote(null), 2500) }
     }, [droneId, status, draft])
 
@@ -196,31 +232,11 @@ export function AvoidancePanel() {
                 </div>
             </div>
 
-            {/* the two switches */}
-            <div className="flex items-center justify-between">
-                <div className="flex flex-col">
-                    <span className="text-[14px] font-semibold text-app-text">Detection</span>
-                    <span className="text-[13px] text-app-text-muted">
-                        Looks for obstacles
-                    </span>
-                </div>
-                <Switch on={!!status?.enabled} onClick={toggleDetection} disabled={busy} why="Saving"
-                    title={status?.enabled ? 'Turn detection off' : 'Turn detection on'} />
-            </div>
-            <div className="flex items-center justify-between">
-                <div className="flex flex-col">
-                    <span className={cn('text-[14px] font-semibold', confirmArm ? 'text-app-warn' : 'text-app-text')}>
-                        {confirmArm ? 'Tap again to confirm' : 'Steer the aircraft'}
-                    </span>
-                    <span className="text-[13px] text-app-text-muted">
-                        Reroute, hold or return on its own
-                    </span>
-                </div>
-                <Switch on={!!status?.armed} onClick={arm} disabled={busy || !status?.enabled}
-                    why={busy ? 'Saving' : 'Turn detection on first'}
-                    onTone={confirmArm ? 'warn' : 'danger'}
-                    title={status?.armed ? 'Stop steering (detection stays on)' : 'Allow avoidance to steer'} />
-            </div>
+            <LevelPicker level={level} confirming={confirmArm} busy={busy || !status} onPick={choose} />
+            <p role="status" className={cn('-mt-1 text-[13px]', confirmArm ? 'font-semibold text-app-warn' : 'text-app-text-muted')}>
+                {confirmArm ? 'Avoidance will be able to fly this drone. Tap Confirm to allow it.' : LEVELS.find(l => l.value === level)!.line}
+            </p>
+            {failed && <p role="alert" className="text-[13px] font-semibold text-app-danger">{failed}</p>}
 
             <div className="flex items-center justify-between gap-2">
                 <label htmlFor="avoid-response" className="text-[14px] font-semibold text-app-text shrink-0">Response</label>
@@ -229,7 +245,7 @@ export function AvoidancePanel() {
                         const r = RESPONSES.find(x => x.value === v)
                         if (!r || !droneId || !status) return
                         setBusy(true)
-                        try { setStatus(await setEnabled(droneId, status.enabled, r.flags)) }
+                        try { setStatus(await setParams(droneId, r.flags)) }
                         finally { setBusy(false) }
                     }}
                     ariaLabel="Response"

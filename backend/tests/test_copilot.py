@@ -769,6 +769,28 @@ async def test_follow_one_match_confirm_locks_the_track_then_offboard_then_track
     assert meta["copilot_target"]["label"] == "man in the red shirt"
 
 
+@pytest.mark.parametrize("said", ["follow person 9", "Follow person #9", "follow person number nine",
+                                  "follow target 9"])
+async def test_follow_by_number_takes_that_box_and_never_searches_the_picture(rig, monkeypatch, said):
+    from app.copilot import vision
+    # The picture search would find the OTHER person.
+    await follow_setup(rig, monkeypatch, [{"label": "person", "box": [98, 102, 203, 296]}])
+    monkeypatch.setattr(vision, "ground", lambda frame, phrase: pytest.fail("searched the picture"))
+    await service.handle_text(rig.s, said)
+    c = card(rig)
+    assert c["kind"] == "confirm" and c["candidates"][0]["box"] == [400.0, 100.0, 500.0, 300.0]
+    assert rig.tel.calls == []
+    await service.handle_text(rig.s, "yes")
+    assert rig.tracker.locked == 9 and rig.tracker.tracking is True
+
+
+@pytest.mark.parametrize("said", ["follow person 4", "follow car 9"])
+async def test_follow_by_number_refuses_a_number_that_is_not_there(rig, monkeypatch, said):
+    await follow_setup(rig, monkeypatch, [{"label": "person", "box": [98, 102, 203, 296]}])
+    await service.handle_text(rig.s, said)
+    assert last(rig)["status"] == "refused" and rig.tracker.locked is None and rig.tel.calls == []
+
+
 async def test_follow_several_matches_choose_then_confirm(rig, monkeypatch):
     await follow_setup(rig, monkeypatch, [{"label": "man", "box": [402, 98, 498, 305]},
                                           {"label": "man", "box": [98, 102, 203, 296]}])

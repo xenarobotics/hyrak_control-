@@ -20,10 +20,40 @@ import { CustomResultsPanel } from '@/components/models/CustomResultsPanel'
 import { css as cmCss } from '@/components/models/ui'
 import { ModulePerformance } from '@/components/vision/ModulePerformance'
 import { MapDetectionsControls } from '@/components/mapdetect/MapDetectionsUi'
+import { useLiveSightings } from '@/components/mapdetect/useLiveSightings'
+import { useWebRTCContext } from '@/contexts/WebRTCContext'
+import { Fold } from './SetupPanel'
 
 function Body({ mode }: { mode: string }) {
     if (mode.startsWith('custom:')) return <div className={cmCss.cm}><CustomResultsPanel mode={mode} /></div>
     return panelFor(mode)
+}
+
+// Set once and rarely looked at, so both start folded: what the model found
+// and who to follow stay at the top. The hint carries the one thing worth
+// seeing while closed.
+function MapFold() {
+    const s = useLiveSightings()
+    const [open, setOpen] = useState(false)
+    if (!s.modelRunning) return null
+    const placed = s.list.length > 0 ? `${s.list.length} placed` : s.show ? 'Shown' : 'Hidden'
+    return (
+        <Fold title="On the map" hint={s.recording ? `${placed}, recording` : placed} open={open} onToggle={() => setOpen(v => !v)}>
+            <MapDetectionsControls />
+        </Fold>
+    )
+}
+
+function PerformanceFold() {
+    const { isStreaming } = useWebRTCContext()
+    const fps = useDroneStore(s => s.cvResults?.delivered_fps)
+    const [open, setOpen] = useState(false)
+    if (!isStreaming) return null
+    return (
+        <Fold title="Performance" hint={fps ? `${Math.round(fps)} frames a second` : undefined} open={open} onToggle={() => setOpen(v => !v)}>
+            <ModulePerformance />
+        </Fold>
+    )
 }
 
 function ModelTile({ m }: { m: LibraryEntry }) {
@@ -114,8 +144,8 @@ export function AiPanel({ onRun, onStop }: { onRun: (mode: string) => void; onSt
                     <Square size={12} className="fill-current" /> Stop</button>
             </div>
             <Body mode={mode} />
-            <MapDetectionsControls />
-            <ModulePerformance />
+            <MapFold />
+            <PerformanceFold />
         </>
     )
 }

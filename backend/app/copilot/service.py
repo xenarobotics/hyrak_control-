@@ -1408,6 +1408,29 @@ async def _ensure_tracker(session, mode_value: str) -> bool:
     return False
 
 
+_NUMBERED = re.compile(r"(person|man|woman|target|vehicle|car|truck|bus|bike|motorcycle)"
+                       r"(?: number| no)? (\d{1,6})")
+
+
+def numbered_target(target: str) -> Optional[tuple]:
+    """"person 4" -> ("person", 4): the number drawn on the box in the video.
+    The kind is None for "target 4", which fits either tracker."""
+    words = re.sub(r"[^a-z0-9 ]", " ", target.lower()).split()
+    t = _planner._words_to_numbers(" ".join(words))
+    m = _NUMBERED.fullmatch(t)
+    return (subject_of(m.group(1)), int(m.group(2))) if m else None
+
+
+def _by_number(st: State, mode: Optional[str], kind: Optional[str], n: int) -> Optional[Dict]:
+    """The track with that number, only from the tracker that runs now and
+    only while its results are fresh. A number means nothing to any other."""
+    if mode not in TRACKER_MODES or st.tracks_mode != mode or \
+            time.monotonic() - st.tracks_t >= TRACKS_FRESH_S:
+        return None
+    return next((tr for tr in st.tracks
+                 if tr["id"] == n and (kind is None or tr["kind"] == kind)), None)
+
+
 async def find_target(session, skill: str, target: str, msg_id: Optional[str]) -> str:
     sid = session.session_id
     tel = _tel(sid)
@@ -1422,8 +1445,26 @@ async def find_target(session, skill: str, target: str, msg_id: Optional[str]) -
         text = "I can't see anything: start the video first."
         await say(sid, text, msg_id=msg_id, status="refused")
         return text
+    current = getattr(getattr(session, "mode", None), "value", None)
+    numbered = numbered_target(target)
+    if numbered:
+        # A number names one box. Never fall through to the picture search:
+        # it would read "person 4" as "a person" and offer somebody else.
+        kind, n = numbered
+        tr = _by_number(st, current, kind, n)
+        if tr is None:
+            text = f"I don't see {target} in the video right now. Tap them, or describe them."
+            await say(sid, text, msg_id=msg_id, status="refused")
+            return text
+        h, w = st.frame.shape[:2]
+        label = f"{tr['kind']} {n}"
+        cand = {"index": 1, "label": label, "score": 1.0, "track_id": n,
+                "box": [round(float(v), 1) for v in tr["box"]], "frame_w": w, "frame_h": h}
+        entry = {"args": {"target": label, "_subject": tr["kind"], "_mode": current},
+                 "candidates": [cand], "skill": skill}
+        return await _with_candidate(session, skill, entry, cand, msg_id)
     subject = subject_of(target)
-    mode_value = mode_for(subject, getattr(getattr(session, "mode", None), "value", None))
+    mode_value = mode_for(subject, current)
     await say(sid, f"Looking for {target}...", msg_id=msg_id, status="thinking")
     if not await _ensure_tracker(session, mode_value):
         text = "The tracker did not start, so I can't lock on to anything. Try again."
