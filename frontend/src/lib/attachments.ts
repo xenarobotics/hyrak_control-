@@ -245,7 +245,7 @@ export const ATTACHMENT_REASON: Record<string, string> = {
     red_zone: 'The drone is in a no-fly zone.',
     orange_no_permit: 'The drone is in a restricted zone without a permit.',
     people_below: 'The AI sees a person below.',
-    taken_over: 'HYRAK staff have taken over this flight.',
+    taken_over: 'Hyrak staff have taken over this flight.',
     no_link: 'No drone is connected.',
     no_attachment: 'The drone has no such attachment.',
     disabled: 'This attachment is switched off in Config.',

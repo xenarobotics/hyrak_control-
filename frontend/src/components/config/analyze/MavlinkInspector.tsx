@@ -5,7 +5,7 @@
 // fields; tick numbers in any messages to plot them together live.
 
 import React, { useMemo, useState } from 'react'
-import { ChevronRight, Pause, Play, RotateCcw, Search, WifiOff, X } from 'lucide-react'
+import { ChevronRight, Pause, Play, RotateCcw, Search, X } from 'lucide-react'
 import { Btn, Chip, FOCUS_RING, Grid, Note, Panel, SubTabs, T, Tip, Toggle, mix } from '@/components/config/kit'
 import { OptionSelect } from '@/components/config/OptionSelect'
 import { MAX_PLOT, plotId, useInspectorStream, type FieldValue, type InspMsg, type PlotRef } from '@/lib/inspectorStream'
@@ -65,9 +65,7 @@ export function MavlinkInspector() {
 
     if (!s.connected) {
         return (
-            <Note icon={<WifiOff size={15} style={{ color: T.muted, flexShrink: 0, marginTop: 2 }} />}>
-                <b>No drone connected.</b> Connect one from the Fly tab to see every MAVLink message it sends.
-            </Note>
+            <Note>Every MAVLink message the drone sends shows here.</Note>
         )
     }
 

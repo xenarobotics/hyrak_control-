@@ -58,7 +58,9 @@ class _Pool:
     def register_session(self, session_id, mode):
         self.registered.append(session_id)
 
-    async def unregister_session(self, session_id):
+    async def unregister_session(self, session_id, unless=None):
+        if unless is not None and unless():
+            return
         self.unregistered.append(session_id)
 
     def get_for_session(self, session_id):
@@ -328,3 +330,33 @@ async def test_superseded_pc_state_change_does_not_touch_session():
     assert pool.unregistered == []
     assert registry.get(entry.pc_id) is replacement
     await registry.remove(entry.pc_id)
+
+
+async def test_a_stop_that_waited_for_a_model_leaves_the_new_stream_alone(quiet_feeds, monkeypatch):
+    """Mode switch while streaming: the stop waits for the model, the page
+    offers again meanwhile. The stop must end neither the new peer nor its
+    model, and must not tell the page that its stream stopped."""
+    sio, registry, pool, session = _wire()
+    offer = {"videoSource": "air_unit_udp", "airUnitVideoPort": 5607}
+    await sio.handlers["offer"](session.sid, {**await _browser_offer(), **offer})
+
+    loaded = asyncio.Event()
+    plain = pool.unregister_session
+
+    async def slow(session_id, unless=None):
+        await loaded.wait()
+        await plain(session_id, unless)
+    monkeypatch.setattr(pool, "unregister_session", slow)
+
+    stop = asyncio.create_task(sio.handlers["stop_stream"](session.sid))
+    await asyncio.sleep(0.02)
+    assert registry.count == 0, "the old peer goes at once, not after the model"
+    await sio.handlers["offer"](session.sid, {**await _browser_offer(), **offer})
+    new = registry.get_by_socket(session.sid)
+    loaded.set()
+    await stop
+
+    assert registry.get_by_socket(session.sid) is new
+    assert session.is_streaming is True
+    assert pool.unregistered == []
+    assert sio.events("stream_stopped") == []

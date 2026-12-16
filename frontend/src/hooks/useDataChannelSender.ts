@@ -158,7 +158,7 @@ interface ServerAnswer {
 export async function startDataChannelSender(source: VideoSource): Promise<number> {
     if (!isDesktopApp()) {
         throw new Error(
-            'DataChannel video needs the HYRAK desktop app - a browser tab cannot open '
+            'DataChannel video needs the Hyrak desktop app - a browser tab cannot open '
             + 'a raw RTP source or an RTSP camera.',
         )
     }

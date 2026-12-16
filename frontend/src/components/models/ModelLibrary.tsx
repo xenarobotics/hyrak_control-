@@ -18,7 +18,7 @@ export type LibraryFilter = 'all' | 'hyrak' | 'ours'
 
 const FILTERS: { value: LibraryFilter; label: string; short: string }[] = [
     { value: 'all', label: 'All', short: 'All' },
-    { value: 'hyrak', label: 'HYRAK', short: 'HYRAK' },
+    { value: 'hyrak', label: 'Hyrak', short: 'Hyrak' },
     { value: 'ours', label: 'Ours', short: 'Ours' },
 ]
 
@@ -145,7 +145,7 @@ export function ModelLibrary(p: LibraryProps) {
                 {p.loadError && (
                     <Callout tone="warn" title="Your own models could not be loaded."
                         actions={<button type="button" className={s.btn} onClick={p.onRetryLoad}>Try again</button>}>
-                        HYRAK models still work. {p.loadError}
+                        Hyrak models still work. {p.loadError}
                     </Callout>
                 )}
 
@@ -163,7 +163,7 @@ export function ModelLibrary(p: LibraryProps) {
                         {ours.length > 0 && filter !== 'hyrak' && oursBlock}
                         {filter !== 'ours' && hyrak.length > 0 && (
                             <>
-                                {filter === 'all' && <h3 className={cn(s.label, s.groupLabel)}>HYRAK models</h3>}
+                                {filter === 'all' && <h3 className={cn(s.label, s.groupLabel)}>Hyrak models</h3>}
                                 <ul className={s.rows}>{hyrak.map(row)}</ul>
                             </>
                         )}
@@ -244,13 +244,13 @@ function OursEmpty({ compact, canManage, onAdd, onBrowse }: {
         <div className={cn(s.inset, s.empty)} style={compact ? { padding: '14px 14px' } : undefined}>
             <h3>No models of your own yet</h3>
             <p className={s.muted}>
-                Add a model trained for your job, like spotting cracks or counting crops, and run it here like any HYRAK model.
+                Add a model trained for your job, like spotting cracks or counting crops, and run it here like any Hyrak model.
             </p>
             {!compact && (
                 <ol className={s.howto} aria-label="How adding a model works">
                     <li><span><Upload size={14} aria-hidden /></span>Pick a model recommended for drones, browse Hugging Face, or drop an .onnx file</li>
                     <li><span><Wand2 size={14} aria-hidden /></span>Check what it finds and give it a name</li>
-                    <li><span><CheckCircle2 size={14} aria-hidden /></span>HYRAK tests it, then it is ready to run</li>
+                    <li><span><CheckCircle2 size={14} aria-hidden /></span>Hyrak tests it, then it is ready to run</li>
                 </ol>
             )}
             {canManage ? (

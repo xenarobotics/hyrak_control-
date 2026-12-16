@@ -68,7 +68,7 @@ export function connectionQuality(rtt: number, packetLoss: number): 'excellent' 
 
 export function connectionQualityColor(q: ReturnType<typeof connectionQuality>, on: ColorOn = 'overlay'): string {
     switch (q) {
-        case 'excellent': return statusColor('accent', on)
+        case 'excellent': return statusColor('ok', on)
         case 'good': return statusColor('ok', on)
         case 'fair': return statusColor('warn', on)
         case 'poor': return statusColor('danger', on)

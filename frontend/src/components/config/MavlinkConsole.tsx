@@ -40,14 +40,13 @@ export function MavlinkConsole() {
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            {!connected && <Note>Connect a drone to open its console.</Note>}
             <Note tone="warn">This is the flight controller&apos;s own shell. Commands run as typed, with no checks: <b>reboot</b>, <b>param set</b> and <b>commander</b> act on the aircraft immediately.</Note>
             <Panel title="PX4 console" hint="NuttShell over MAVLink"
                 right={<Btn onClick={() => setOut('')}>Clear</Btn>}>
                 <pre ref={box} aria-live="polite" aria-label="Console output" className="font-code"
                     style={{ margin: 0, height: 420, overflow: 'auto', padding: 12, borderRadius: 8, background: 'hsl(var(--app-bg))', border: `1px solid ${T.border}`,
                         color: T.text, fontSize: 13, lineHeight: 1.45, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-                    {out || <span style={{ color: T.muted }}>{connected ? 'Type a command below, or pick one. Try ver all.' : 'No drone connected.'}</span>}
+                    {out || <span style={{ color: T.muted }}>{connected ? 'Type a command below, or pick one. Try ver all.' : 'The answers show here.'}</span>}
                 </pre>
                 <form onSubmit={e => { e.preventDefault(); send(cmd); setCmd('') }} style={{ display: 'flex', gap: 8 }}>
                     <span aria-hidden className="font-code" style={{ alignSelf: 'center', color: T.accent, fontWeight: 700 }}>nsh&gt;</span>

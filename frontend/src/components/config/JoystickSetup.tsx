@@ -170,7 +170,7 @@ export function JoystickSetup() {
                 </div>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
-                    <Panel title="Preview" hint="what HYRAK would read" right={pad ? <Chip tone="accent">Test only</Chip> : undefined}>
+                    <Panel title="Preview" hint="what Hyrak would read" right={pad ? <Chip tone="accent">Test only</Chip> : undefined}>
                         <div style={{ display: 'flex', justifyContent: 'center', gap: 28, flexWrap: 'wrap' }}>
                             <StickBox label="Left stick" x={out('yaw')} y={cfg.throttleMode === 'full' ? out('throttle') * 2 - 1 : out('throttle')} xl="Yaw" yl="Throttle" />
                             <StickBox label="Right stick" x={out('roll')} y={out('pitch')} xl="Roll" yl="Pitch" />

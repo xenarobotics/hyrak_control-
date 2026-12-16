@@ -420,7 +420,7 @@ export function MicExplain() {
             <p className="text-[13px] font-bold text-app-text">Use your microphone for Copilot</p>
             <p className="text-[13px] text-app-text-muted">
                 Copilot listens only while you hold the talk button or the V key. Each recording, up to 15 seconds,
-                goes to the HYRAK server to be turned into text. The browser will ask once.</p>
+                goes to the Hyrak server to be turned into text. The browser will ask once.</p>
             <div className="flex gap-2">
                 <button onClick={() => void requestMic()} disabled={mic === 'asking'}
                     className={cn('h-9 px-3 rounded-md bg-app-accent text-[var(--app-accent-ink)] text-[13px] font-bold hover:brightness-110 active:scale-[.98] transition-[filter,transform] duration-[140ms] disabled:opacity-70', FOCUS)}>

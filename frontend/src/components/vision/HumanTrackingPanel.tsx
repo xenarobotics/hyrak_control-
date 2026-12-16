@@ -184,6 +184,7 @@ export function HumanTrackingPanel() {
                 and distance range. */}
             <FollowControls
                 kind="person"
+                emptyHint={persons.length > 0 ? 'Tap a person on the video or in the list' : undefined}
                 selectedLabel={selectedId !== null ? `Person #${selectedId}` : null}
                 lockState={cvResults?.lock_state}
                 lockMessage={cvResults?.lock_message}
@@ -269,16 +270,6 @@ export function HumanTrackingPanel() {
             </div>
 
             {/* Person list */}
-            {!isTracking && persons.length > 0 && selectedId === null && (
-                <div style={{
-                    padding: '8px 12px', borderRadius: 10,
-                    background: TONE.accent.bg, border: `1px solid ${TONE.accent.border}`,
-                    fontSize: 13, color: TEXT,
-                }}>
-                    Pick a person below or tap one on the video.
-                </div>
-            )}
-
             {persons.length > 0 ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     {persons.map((p) => {

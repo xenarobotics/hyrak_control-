@@ -42,9 +42,7 @@ export function AirframePanel() {
     return (
         <Panel title="Airframe" hint="SYS_AUTOSTART"
             right={vp.ready && cur != null ? <Chip tone="accent">{curFrame?.name ?? `Airframe ${cur}`}</Chip> : undefined}>
-            {!vp.ready && (
-                <Note>{vp.connected ? 'Reading the airframe from the drone.' : 'Connect a drone to read and change its airframe. You can browse the list now.'}</Note>
-            )}
+            {vp.connected && !vp.ready && <Note>Reading the airframe from the drone.</Note>}
             {vp.ready && cur != null && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12, borderRadius: 8, background: T.surface2, border: `1px solid ${T.border}` }}>
                     <span style={{ color: T.accent }}>{curKind ? <FrameIcon kind={curKind} size={44} /> : null}</span>

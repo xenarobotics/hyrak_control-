@@ -21,7 +21,7 @@ export { MAX_RULES }
 export const RULE_DEFAULTS = { min_score: 0.5, for_s: 1, cooldown_s: 30, confirm: true } as const
 
 export const ACTION_WORDS: Record<RuleAction, { label: string; short: string; hint: string }> = {
-    alert: { label: 'Alert me', short: 'Alert', hint: 'A message and a short sound in the app. HYRAK staff see it too.' },
+    alert: { label: 'Alert me', short: 'Alert', hint: 'A message and a short sound in the app. Hyrak staff see it too.' },
     mark: { label: 'Pin it on the map', short: 'Pin', hint: 'Drops a pin where it is on the ground and keeps it with the flight, even when Record to map is off.' },
     hover: { label: 'Hover (drone stops)', short: 'Hover', hint: 'The drone stops and holds where it is. A running mission is paused.' },
     follow: { label: 'Follow it (drone follows)', short: 'Follow', hint: 'The drone follows it at up to 3 m/s and keeps its height. It stops and holds if it loses sight for 3 s.' },
@@ -41,7 +41,7 @@ export const needsBox = (a: RuleAction) => a === 'mark' || a === 'follow'
  *  own message wins when it sends one. */
 export const REASON_TEXT: Record<string, string> = {
     model_control_off: 'Allow model control is off.',
-    taken_over: 'HYRAK staff have taken over this flight.',
+    taken_over: 'Hyrak staff have taken over this flight.',
     pilot_control: 'The pilot took control with the remote.',
     no_link: 'No drone is connected.',
     not_flying: 'The drone is not flying.',

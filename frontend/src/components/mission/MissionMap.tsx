@@ -709,7 +709,7 @@ export default function MissionMap({ readOnly = false, follow = false, compact =
         Avoidance
       </label>
       {showAvoid && (
-        <div className="mt-2 flex flex-col gap-1.5">
+        <div className={`mt-2 flex flex-col gap-1.5 ${readOnly ? 'max-md:hidden' : ''}`}>
           <LegendRow color="#38bdf8" label="Known hazard" />
           <LegendRow color="#9aa3b5" label="Static obstacle" />
           <LegendRow color="#fbbf24" label="Moving obstacle" />

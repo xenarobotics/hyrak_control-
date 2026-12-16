@@ -205,7 +205,7 @@ export default function AdminPage() {
     useEffect(() => {
         if (!org) return
         const before = document.title
-        document.title = 'Organization console - HYRAK'
+        document.title = 'Organization console - Hyrak'
         return () => { document.title = before }
     }, [org])
     const [pickedTab, setTab] = useState<Tab | null>(null)
@@ -671,7 +671,7 @@ export default function AdminPage() {
                                                 {s.ai_mode && s.ai_mode !== 'manual-control' && (
                                                     <span className="text-violet-700 dark:text-violet-400 truncate">{s.ai_mode}</span>
                                                 )}
-                                                {s.takeover && <Tag label="HYRAK control" tone="red" />}
+                                                {s.takeover && <Tag label="Hyrak control" tone="red" />}
                                             </div>
                                             <div className="mt-0.5 text-[12px] text-app-text-muted">
                                                 {s.live
@@ -1150,7 +1150,7 @@ function DetailPanel({
             {control && session.telemetry_connected && <ControlBlock session={session} telem={telem} control={control} />}
             {!control && session.takeover && (
                 <div className="border-b border-app-border px-3 py-2 text-[12px] text-app-danger">
-                    HYRAK operations ({session.takeover.by}) hold this drone.
+                    Hyrak operations ({session.takeover.by}) hold this drone.
                 </div>
             )}
 

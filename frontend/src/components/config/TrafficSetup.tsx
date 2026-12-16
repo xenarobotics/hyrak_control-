@@ -9,7 +9,7 @@
 import React from 'react'
 import { useDroneStore } from '@/store/drone'
 import { useVehicleParams } from '@/lib/vehicleParams'
-import { Chip, Grid, Note, Panel, ParamSourceBar, ReloadButton, T, type ParamSpec } from '@/components/config/kit'
+import { Chip, Grid, Note, Panel, ParamSourceRow, T, type ParamSpec } from '@/components/config/kit'
 import { SpecRows, WriteLog, useSetupLive, type AdsbVehicle } from '@/components/config/setupKit'
 
 const TRAFFIC: ParamSpec[] = [
@@ -54,10 +54,7 @@ export function TrafficSetup() {
     const hasAdsbOut = !vp.ready || OUT.some(s => vp.has(s.key))
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-                <div style={{ flex: 1, minWidth: 0 }}><ParamSourceBar what="traffic and Remote ID settings" /></div>
-                <ReloadButton />
-            </div>
+            <ParamSourceRow />
             <TrafficList list={live.data.ADSB_VEHICLE ?? []} connected={connected} waiting={!live.at} />
             <Grid min={360}>
                 <Panel title="Traffic avoidance" hint="ADS-B / FLARM in"><SpecRows specs={TRAFFIC} compact /></Panel>
@@ -67,7 +64,7 @@ export function TrafficSetup() {
                     {odid && odid.status !== 0 && odid.error && <Note tone="warn">The Remote ID module says: {odid.error}</Note>}
                     {connected && !odid && <p style={{ margin: 0, fontSize: 13, color: T.muted, lineHeight: 1.5 }}>No OPEN_DRONE_ID_ARM_STATUS on this link. A Remote ID module that speaks MAVLink reports here; a standalone broadcast module does not.</p>}
                     <p style={{ margin: 0, fontSize: 13, color: T.muted, lineHeight: 1.5 }}>
-                        Operator ID and operator location are not sent from HYRAK yet. Set them in the module&apos;s own tool where your regulator requires them.
+                        Operator ID and operator location are not sent from Hyrak yet. Set them in the module&apos;s own tool where your regulator requires them.
                     </p>
                 </Panel>
                 <Panel title="ADS-B out" hint="transponder identity">
@@ -91,7 +88,7 @@ function TrafficList({ list, connected, waiting }: { list: AdsbVehicle[]; connec
     return (
         <Panel title="Traffic nearby" hint="ADS-B reports from the aircraft's receiver"
             right={connected ? <Chip tone={rows.length ? 'accent' : 'off'}>{rows.length} aircraft</Chip> : undefined}>
-            {!connected ? <p style={{ margin: 0, fontSize: 13, color: T.muted }}>Connect a drone with an ADS-B receiver to see traffic.</p>
+            {!connected ? <p style={{ margin: 0, fontSize: 13, color: T.muted }}>Aircraft heard by the drone&apos;s ADS-B receiver show here.</p>
                 : rows.length === 0 ? <p style={{ margin: 0, fontSize: 13, color: T.muted }}>{waiting ? 'Listening...' : 'No traffic reported in the last minute. Without an ADS-B receiver on the aircraft this stays empty.'}</p>
                 : (
                     <div style={{ overflowX: 'auto' }}>

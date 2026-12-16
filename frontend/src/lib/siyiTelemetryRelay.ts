@@ -114,7 +114,7 @@ export async function startSiyiTelemetry(
 ): Promise<void> {
     if (!isDesktopApp()) {
         throw new Error(
-            'SIYI UDP telemetry needs the HYRAK desktop app - a browser tab cannot read a raw '
+            'SIYI UDP telemetry needs the Hyrak desktop app - a browser tab cannot read a raw '
             + 'UDP socket. Use a serial radio, or run the desktop app.',
         )
     }

@@ -110,11 +110,11 @@ export function ModelDetailPanel({ modelId, open, onOpenChange, editable, canPub
     return (
         <SlideOver open={open} onOpenChange={onOpenChange}
             title={editable ? <RenameInline value={m.name} onSave={name => run('rename', () => updateModel(m.id, { name }))} /> : m.name}
-            description={m.source === 'huggingface' && m.hf_repo ? `From Hugging Face: ${m.hf_repo}` : m.published && !m.workspace_id ? 'A HYRAK catalogue model' : 'Uploaded by your team'}
+            description={m.source === 'huggingface' && m.hf_repo ? `From Hugging Face: ${m.hf_repo}` : m.published && !m.workspace_id ? 'A Hyrak catalogue model' : 'Uploaded by your team'}
             head={<div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 <StatusChip status={m.status} step={m.step} progress={m.progress} source={m.source} />
                 {m.task && <span className={cn(s.chip, s.chipMute)}>{TASK_WORDS[m.task].title}</span>}
-                {m.published && <span className={cn(s.chip, s.chipInfo)}><Globe size={10} aria-hidden />In HYRAK catalogue</span>}
+                {m.published && <span className={cn(s.chip, s.chipInfo)}><Globe size={10} aria-hidden />In Hyrak catalogue</span>}
             </div>}
             foot={foot}>
 
@@ -174,17 +174,17 @@ export function ModelDetailPanel({ modelId, open, onOpenChange, editable, canPub
 
             {canPublish && m.workspace_id && (
                 <div className={s.section}>
-                    <span className={s.label}>HYRAK catalogue</span>
+                    <span className={s.label}>Hyrak catalogue</span>
                     {m.published ? (
-                        <p className={s.muted}>Published. Every workspace sees it under HYRAK models.</p>
+                        <p className={s.muted}>Published. Every workspace sees it under Hyrak models.</p>
                     ) : (
                         <>
-                            <p className={s.muted}>Founders only. Puts this model under HYRAK models for every workspace.</p>
+                            <p className={s.muted}>Founders only. Puts this model under Hyrak models for every workspace.</p>
                             <button type="button" className={s.btn} style={{ alignSelf: 'flex-start' }}
                                 onClick={() => ready
-                                    ? void run('publish', () => publishModel(m.id), 'Published to the HYRAK catalogue.')
+                                    ? void run('publish', () => publishModel(m.id), 'Published to the Hyrak catalogue.')
                                     : setNote('Only a Ready model can be published. Wait for the check to pass, then publish.')}>
-                                <Globe size={13} aria-hidden /> Publish to HYRAK catalogue
+                                <Globe size={13} aria-hidden /> Publish to Hyrak catalogue
                             </button>
                         </>
                     )}

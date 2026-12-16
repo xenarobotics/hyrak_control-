@@ -64,6 +64,7 @@ import { useLibraryEntry } from '@/components/models/useModelLibrary'
 import { ViewOnlyFence } from '@/components/layout/ViewOnly'
 import { useLiveScope } from '@/hooks/useLiveScope'
 import { useResolvedDroneId } from '@/lib/droneId'
+import { FcMessageLog } from '@/components/layout/FcMessageLog'
 import { FOCUS_LINK_EVENT } from '@/lib/focusLink'
 import { FOCUS, FOCUS_OVERLAY, OVERLAY_BTN } from '@/components/controls/flightStyles'
 import { CopilotPanel } from '@/components/copilot/CopilotPanel'
@@ -164,9 +165,9 @@ function placePips(small: View[], corners: Record<View, Corner>): Partial<Record
     return out
 }
 
-function pipBox(corner: Corner, size: PipSize): React.CSSProperties {
+function pipBox(corner: Corner, size: PipSize, narrow: boolean): React.CSSProperties {
     const [w, h] = PIP_DIMS[size]
-    const pos: React.CSSProperties = { width: w, height: h, maxWidth: '45%', maxHeight: '45%' }
+    const pos: React.CSSProperties = { width: w, height: h, maxWidth: narrow ? '33%' : '45%', maxHeight: narrow ? '33%' : '45%' }
     if (corner[0] === 'b') pos.bottom = EDGE; else pos.top = EDGE
     if (corner[1] === 'l') pos.left = EDGE; else pos.right = EDGE
     return pos
@@ -207,7 +208,7 @@ function StageSeg<T extends string>({ value, options, onChange, label }: {
             className="flex gap-0.5 p-1 rounded-full bg-overlay-scrim shadow-[var(--app-shadow)]">
             {options.map(o => (
                 <button key={o.id} onClick={() => onChange(o.id)} aria-pressed={value === o.id} title={o.hint}
-                    className={cn('flex items-center gap-1.5 h-8 px-3 sm:px-3.5 rounded-full text-[13px] font-bold transition-colors duration-[140ms]', FOCUS_OVERLAY,
+                    className={cn('flex items-center gap-1.5 h-8 pointer-coarse:h-10 px-3 sm:px-3.5 rounded-full text-[13px] font-bold transition-colors duration-[140ms]', FOCUS_OVERLAY,
                         value === o.id ? 'bg-overlay-text text-[hsl(var(--app-bg))]'
                             : 'text-overlay-muted hover:text-overlay-text')}>
                     {o.icon}{o.label}
@@ -248,6 +249,16 @@ function DevCommand() {
     const copilotOn = useCopilotStore(s => s.enabled)
     const dockDrag = useRef<{ x: number; w: number } | null>(null)
     const stageRef = useRef<HTMLDivElement>(null)
+    // The handheld's stage is ~600 px beside the panel: smaller insets, one at
+    // a time, and no controls the panel already has.
+    const [narrow, setNarrow] = useState(false)
+    useEffect(() => {
+        const el = stageRef.current
+        if (!el) return
+        const ro = new ResizeObserver(([e]) => setNarrow(e.contentRect.width < 760))
+        ro.observe(el)
+        return () => ro.disconnect()
+    }, [])
 
     useEffect(() => {
         // Resync the backend to the raw feed only when no module is selected.
@@ -370,7 +381,8 @@ function DevCommand() {
 
     // The processed PiP only while a module runs: without one it is an empty card.
     const views: View[] = ai.running || layout.big === 'ai' ? ['video', 'map', 'ai'] : ['video', 'map']
-    const small = views.filter(v => v !== layout.big)
+    const others = views.filter(v => v !== layout.big)
+    const small = narrow && others.length > 1 ? others.filter(v => v !== (layout.big === 'video' ? 'ai' : 'video')) : others
     const placed = placePips(small, layout.corners)
 
     const boxFor = (v: View): React.CSSProperties =>
@@ -379,7 +391,7 @@ function DevCommand() {
             : {
                 position: 'absolute', zIndex: 30, borderRadius: 10, overflow: 'hidden',
                 boxShadow: '0 10px 30px rgba(0,0,0,.6)', border: '1px solid rgba(255,255,255,.22)',
-                ...pipBox(placed[v] ?? layout.corners[v], layout.size),
+                ...pipBox(placed[v] ?? layout.corners[v], layout.size, narrow),
                 ...(drag?.view === v ? { left: drag.x, top: drag.y, right: 'auto', bottom: 'auto', zIndex: 40 } : {}),
             }
 
@@ -438,7 +450,7 @@ function DevCommand() {
             <div className="flex flex-col md:flex-row md:flex-1 md:min-h-0">
                 {/* ── Stage ───────────────────────────────────────────────── */}
                 <div ref={stageRef} className="relative shrink-0 aspect-video min-h-[200px] md:aspect-auto md:min-h-0 md:shrink md:flex-1 min-w-0 overflow-hidden bg-app-surface-2">
-                    <div style={boxFor('video')} className={cn('flex', layout.big !== 'video' && 'max-md:hidden')}>
+                    <div style={boxFor('video')} className={cn('flex', layout.big !== 'video' && 'max-md:hidden', layout.big !== 'video' && !small.includes('video') && 'invisible')}>
                         <div className="absolute inset-0 flex">
                             {wallOn ? <CameraWall onClose={() => setWallOn(false)} /> : <VideoStream bare cleanFeed record={layout.big === 'video'} />}
                             {!wallOn && (
@@ -458,7 +470,7 @@ function DevCommand() {
                         {!mapBig && pipChrome('map', layout.map3d ? 'Map 3D' : 'Map')}
                     </div>
                     {mounted && views.includes('ai') && (
-                        <div style={boxFor('ai')} className={cn(layout.big !== 'ai' && 'max-md:hidden')}>
+                        <div style={boxFor('ai')} className={cn(layout.big !== 'ai' && 'max-md:hidden', layout.big !== 'ai' && !small.includes('ai') && 'invisible')}>
                             <AiView onPickModule={viewOnly ? undefined : openAiTab} />
                             {layout.big !== 'ai' && pipChrome('ai', runningMod ? `Processed: ${runningMod.name}` : 'Processed')}
                         </div>
@@ -466,7 +478,8 @@ function DevCommand() {
 
                     {/* Stage switches: what is big, the processed feed's source,
                         and the map's 2D / 3D. */}
-                    <div className="absolute top-2 left-2 right-[132px] md:right-auto z-[1600] flex flex-wrap items-center gap-1.5">
+                    <div className="pointer-events-none absolute inset-x-2 top-2 z-[1600] flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 [&>*]:pointer-events-auto">
                         <StageSeg label="Main view" value={bigSel}
                             onChange={v => { makeBig(v); if (v === 'ai' && !ai.running) openAiTab() }}
                             options={[
@@ -488,8 +501,8 @@ function DevCommand() {
                                 options={[{ id: '2d', label: '2D' }, { id: '3d', label: '3D' }]} />
                         )}
                     </div>
-                    <div className="absolute top-2 right-2 z-[1600] flex items-center gap-1.5">
-                        {mounted && runningMod && (
+                    <div className="flex shrink-0 items-center gap-1.5 [&>*]:pointer-events-auto">
+                        {mounted && runningMod && !narrow && (
                             <div className="h-9 flex items-center rounded-full bg-overlay-scrim overflow-hidden text-[13px]">
                                 <button onClick={openAiTab} title="Show the module's panel"
                                     className={cn('h-full pl-2.5 pr-2 flex items-center gap-1.5', FOCUS_OVERLAY)} style={{ color: runningMod.color }}>
@@ -502,7 +515,7 @@ function DevCommand() {
                                 </button>
                             </div>
                         )}
-                        {mounted && !wallOn && layout.big !== 'map' && <PictureFitMenu />}
+                        {mounted && !wallOn && layout.big !== 'map' && <PictureFitMenu iconOnly={narrow} />}
                         {mounted && !wallOn && getVideoSource() === 'air_unit_udp' && (
                             <button onClick={() => setWallOn(true)} className={cn(OVERLAY_BTN, FOCUS_OVERLAY, 'h-9')}
                                 title="Show every mesh unit delivering video">Wall</button>
@@ -514,7 +527,10 @@ function DevCommand() {
                             {dockHidden ? <PanelRightOpen size={16} /> : <PanelRightClose size={16} />}
                         </button>
                     </div>
-
+                    </div>
+                    {/* On a phone the status bar keeps the drone's messages in
+                        its sheet; a refusal must not wait to be found there. */}
+                    <div className="absolute bottom-2 right-2 z-[1600] md:hidden"><FcMessageLog variant="floating" /></div>
                 </div>
 
                 {/* Links: on a phone they sit under the stage (the action bar

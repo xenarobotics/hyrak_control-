@@ -154,7 +154,7 @@ export function CopilotCardView({ card }: { card: CopilotCard }) {
             )}
 
             {final && <StatusLine status={final.status} message={final.message} />}
-            {late && <p className="text-[13px] text-app-text-muted">Waiting for HYRAK</p>}
+            {late && <p className="text-[13px] text-app-text-muted">Waiting for Hyrak</p>}
             {expired && <StatusLine status="expired" message="Nothing was sent to the drone" />}
         </div>
     )

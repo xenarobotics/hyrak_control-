@@ -124,7 +124,7 @@ export default function LandingPage() {
             className="min-h-screen flex flex-col items-center justify-center px-4 py-12 sm:px-6 bg-app-bg text-app-text"
         >
             <div className="flex flex-col items-center gap-2 mb-12">
-                <h1 className="text-[28px] leading-[34px] font-extrabold">HYRAK</h1>
+                <h1 className="text-[28px] leading-[34px] font-extrabold">Hyrak</h1>
                 <span className="text-[14px] text-app-text-muted">
                     Cloud-native drone intelligence
                 </span>

@@ -1833,7 +1833,15 @@ class TelemetryManager:
                 if settled_for >= 3.0 and alt > 0.5:
                     break
             else:
-                return                                # never settled - say nothing
+                # Still climbing is not news. Still on the ground is: PX4 says
+                # it took off, the bar says "Taking off", nothing moved.
+                if last is not None and last < 0.5 and self._snapshot.flight_mode.is_armed:
+                    self._snapshot.altitude_warning = (
+                        "Take off was sent but the drone has not climbed. Land or disarm, "
+                        "then check the motors and propellers.")
+                    logger.warning(f"⚠️  {self._snapshot.altitude_warning}")
+                    self._emit()
+                return
 
             error = last - target_m
             if abs(error) <= self._ALT_TOLERANCE_M:
@@ -2843,6 +2851,7 @@ class TelemetryManager:
 
         import time as _time
         sent = _time.monotonic()
+        before = self._snapshot.flight_mode.mode
         self.last_action_error = None
         try:
             # Proven plugin paths first - these ACK, so a refusal is reported
@@ -2879,7 +2888,22 @@ class TelemetryManager:
             logger.error(f"Set mode {mode} failed: {e} | {self.last_action_error}")
             return False
 
-        if await self._mode_confirmed(mode):
+        confirmed = await self._mode_confirmed(
+            mode, 1.5 if mode in self._RESEND_ONCE else None)
+        if not confirmed and mode in self._RESEND_ONCE:
+            # PX4 acknowledged it, then finished its own takeoff or mission
+            # item in the same moment and put itself in HOLD (a Return pressed
+            # as the climb ended, 2026-12-16). Ask once more, but only from
+            # the mode it was in or that HOLD: any other mode is the pilot's
+            # own switch and is left alone.
+            if self._snapshot.flight_mode.mode in (before, "HOLD"):
+                try:
+                    await getattr(self._drone.action, self._RESEND_ONCE[mode])()
+                    logger.info(f"Mode {mode} did not take - sent again")
+                except ActionError as e:
+                    logger.warning(f"Mode {mode} resend refused: {e}")
+            confirmed = await self._mode_confirmed(mode)
+        if confirmed:
             logger.info(f"✅ Flight mode {mode}")
             return True
         actual = self._snapshot.flight_mode.mode
@@ -2930,7 +2954,10 @@ class TelemetryManager:
     #: heartbeat, which is where the whole budget goes.
     _MODE_CONFIRM_S = 4.0
 
-    async def _mode_confirmed(self, mode: str) -> bool:
+    #: The pilot's ways out of trouble, worth one more try when lost.
+    _RESEND_ONCE = {"RETURN": "return_to_launch", "LAND": "land", "HOLD": "hold"}
+
+    async def _mode_confirmed(self, mode: str, within_s: Optional[float] = None) -> bool:
         """Wait for telemetry to report the mode we asked for.
 
         Mode is decoded from HEARTBEAT at 1 Hz, so this cannot be quick - but
@@ -2938,7 +2965,8 @@ class TelemetryManager:
         working one.
         """
         expected = self._MODE_REPORTS_AS.get(mode, {mode})
-        deadline = asyncio.get_event_loop().time() + self._MODE_CONFIRM_S
+        deadline = asyncio.get_event_loop().time() + (
+            self._MODE_CONFIRM_S if within_s is None else min(within_s, self._MODE_CONFIRM_S))
         while asyncio.get_event_loop().time() < deadline:
             if self._snapshot.flight_mode.mode in expected:
                 return True

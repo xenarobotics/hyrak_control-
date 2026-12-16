@@ -64,7 +64,7 @@ export function SetupPanel() {
     if (cloud !== 'connected') {
         return (
             <p className="text-[17px]" style={{ color: 'var(--s-ink-2)' }}>
-                This computer is not reaching HYRAK. Check the internet connection; this screen reconnects by itself.
+                This computer is not reaching Hyrak. Check the internet connection; this screen reconnects by itself.
             </p>
         )
     }
@@ -88,7 +88,7 @@ export function SetupPanel() {
                             <CloudSimNote entitled={!options.find(o => o.value === CLOUD_SIM_LINK)?.disabled}
                                 className="text-[14px]" />
                         )}
-                        {sitlNeedsDesktop && <p className="text-[14px]" style={{ color: '#7A140D' }}>This connection needs the HYRAK desktop app.</p>}
+                        {sitlNeedsDesktop && <p className="text-[14px]" style={{ color: '#7A140D' }}>This connection needs the Hyrak desktop app.</p>}
                         {telemetryError && <p className="text-[14px]" style={{ color: '#7A140D' }}>{telemetryError}</p>}
                     </>
                 )}

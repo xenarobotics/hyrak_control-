@@ -69,10 +69,9 @@ export function FleetAside({ embedded = false }: { embedded?: boolean } = {}) {
         setRelayConnected(false)
     }
 
-    // Auto-scan for SITL drones on mount
-    useEffect(() => {
-        triggerScan()
-    }, [])
+    // No scan on mount: a scan opens a link to every drone that answers, so
+    // it is the pilot's press, never a side effect of opening this list
+    // (a tester's swarm switch cut another session's drone link, 2026-12-16).
 
     // Group result feedback auto-clears
     useEffect(() => {
@@ -332,7 +331,7 @@ export function FleetAside({ embedded = false }: { embedded?: boolean } = {}) {
                     <div className="flex items-center justify-between px-1">
                         <button
                             onClick={() => setSelected(allSelected ? [] : connected.map(d => d.id))}
-                            className="flex items-center gap-1 text-[12px] hover:opacity-80 transition-opacity"
+                            className="flex min-h-9 items-center gap-1.5 text-[12px] font-semibold hover:opacity-80 transition-opacity"
                             style={{ color: 'hsl(var(--app-text-muted))' }}
                         >
                             <span
@@ -344,10 +343,10 @@ export function FleetAside({ embedded = false }: { embedded?: boolean } = {}) {
                             >
                                 {allSelected && <Check size={9} className="text-black" />}
                             </span>
-                            {targetIds.length ? `${targetIds.length} SELECTED` : 'SELECT ALL'}
+                            {targetIds.length ? `${targetIds.length} selected` : 'Select all'}
                         </button>
                         <span className="text-[12px]" style={{ color: 'hsl(var(--app-text-muted))' }}>
-                            FLEET CMD
+                            Selected drones
                         </span>
                     </div>
 
@@ -369,12 +368,12 @@ export function FleetAside({ embedded = false }: { embedded?: boolean } = {}) {
                         <button
                             onClick={() => sendGroup('set_altitude', { altitude: groupAlt })}
                             disabled={targetIds.length === 0}
-                            className="flex-1 flex items-center justify-center gap-1 text-[12px] py-1.5 rounded border transition-colors hover:border-cyan-500 hover:text-cyan-400 disabled:opacity-40"
+                            className="flex-1 flex items-center justify-center gap-1.5 text-[13px] font-semibold min-h-10 rounded-[10px] border transition-colors hover:border-cyan-500 hover:text-cyan-400 disabled:opacity-40"
                             style={{ borderColor: 'hsl(var(--app-border))', color: 'hsl(var(--app-text-muted))' }}
                             title={`All targeted drones fly to ${groupAlt} m (grounded ones take off to it)`}
                         >
                             <MoveVertical size={10} />
-                            SET ALT
+                            Set altitude
                         </button>
                     </div>
 
@@ -383,18 +382,18 @@ export function FleetAside({ embedded = false }: { embedded?: boolean } = {}) {
                     <button
                         onClick={() => sendGroup('arm_and_start_mission')}
                         disabled={targetIds.length === 0}
-                        className="flex items-center justify-center gap-1 text-[12px] py-1.5 rounded border transition-colors hover:border-green-500 hover:text-green-400 disabled:opacity-40"
+                        className="flex items-center justify-center gap-1.5 text-[13px] font-semibold min-h-10 rounded-[10px] border transition-colors hover:border-green-500 hover:text-green-400 disabled:opacity-40"
                         style={{ borderColor: 'hsl(var(--app-border))', color: 'var(--app-ok)' }}
                         title="Arm + start the uploaded mission on every ticked drone"
                     >
                         <PlayCircle size={10} />
-                        START MISSION
+                        Start mission
                     </button>
 
                     <button
                         onClick={handleKill}
                         disabled={targetIds.length === 0}
-                        className="flex items-center justify-center gap-1 text-[12px] py-1.5 rounded border transition-colors disabled:opacity-40"
+                        className="flex items-center justify-center gap-1.5 text-[13px] font-semibold min-h-10 rounded-[10px] border transition-colors disabled:opacity-40"
                         style={{
                             borderColor: killConfirm ? 'var(--app-danger)' : 'hsl(var(--app-border))',
                             color: 'var(--app-danger)',
@@ -402,7 +401,7 @@ export function FleetAside({ embedded = false }: { embedded?: boolean } = {}) {
                         }}
                     >
                         <Zap size={10} />
-                        {killConfirm ? `CONFIRM KILL ${targetIds.length} DRONE${targetIds.length > 1 ? 'S' : ''}?` : 'KILL'}
+                        {killConfirm ? `Kill ${targetIds.length} drone${targetIds.length > 1 ? 's' : ''}? Tap again` : 'Kill'}
                     </button>
 
                     {lastGroupResult && (
@@ -447,7 +446,7 @@ export function FleetAside({ embedded = false }: { embedded?: boolean } = {}) {
                 >
                     <div className="flex items-center justify-between mb-0.5">
                         <span className="text-[13px] font-semibold" style={{ color: 'hsl(var(--app-text-muted))' }}>
-                            MANUAL CONNECT
+                            Add by port
                         </span>
                         <button onClick={() => setShowAdd(false)}>
                             <X size={14} style={{ color: 'hsl(var(--app-text-muted))' }} />
@@ -513,14 +512,16 @@ export function FleetAside({ embedded = false }: { embedded?: boolean } = {}) {
             )}
 
             {/* Drone list */}
-            <div className="flex-1 overflow-y-auto py-2 min-h-0">
+            <div className={embedded ? 'py-2' : 'flex-1 overflow-y-auto py-2 min-h-0'}>
                 {droneList.length === 0 && scanStatus === 'idle' && (
-                    <p
-                        className="text-center text-[12px] mt-8 px-4 leading-relaxed"
-                        style={{ color: 'hsl(var(--app-text-muted))' }}
-                    >
-                        Scanning for drones…
-                    </p>
+                    <div className="flex flex-col items-center gap-3 px-4 py-6 text-center">
+                        <p className="text-[13px] text-app-text-muted">No drones in the list yet</p>
+                        <button onClick={triggerScan}
+                            title="Connects to every drone that answers"
+                            className="inline-flex h-11 items-center gap-2 rounded-[10px] bg-app-accent px-5 text-[14px] font-bold text-app-accent-ink transition-[filter] hover:brightness-105 outline-none focus-visible:ring-2 focus-visible:ring-app-accent focus-visible:ring-offset-2 focus-visible:ring-offset-app-bg">
+                            <ScanLine size={16} /> Find drones
+                        </button>
+                    </div>
                 )}
 
                 {droneList.map(drone => {

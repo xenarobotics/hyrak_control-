@@ -202,7 +202,7 @@ export function RecommendedTab({ workspaceId, adding, onAdd, onSearch, ...act }:
         return (
             <div className={cn(s.inset, s.empty)}>
                 <h3>No recommended models yet</h3>
-                <p className={s.muted}>HYRAK is still testing its picks. Browse every vision model on Hugging Face in the meantime.</p>
+                <p className={s.muted}>Hyrak is still testing its picks. Browse every vision model on Hugging Face in the meantime.</p>
                 <button type="button" className={cn(s.btn, s.primary)} onClick={onSearch}><Layers size={13} aria-hidden /> All vision models</button>
             </div>
         )
@@ -241,7 +241,7 @@ function RecommendedList({ cats, adding, onAdd, onSearch, act }: {
     return (
         <div className={s.section}>
             <p className={s.muted}>
-                Picked and tested by HYRAK for drone video. Add one and it is ready to run in about a minute.
+                Picked and tested by Hyrak for drone video. Add one and it is ready to run in about a minute.
                 {' '}<button type="button" className={s.link} onClick={onSearch}>Browse all vision models</button>
             </p>
             <label className={s.search} style={{ flex: 'none' }}>
@@ -290,7 +290,7 @@ function RecommendedList({ cats, adding, onAdd, onSearch, act }: {
                                         <span className={s.browseWhat}>{m.what}</span>
                                         <span className={s.browseMeta}>
                                             <span className={cn(s.chip, s.chipMute)}>{TASK_WORDS[m.task].title}</span>
-                                            {m.fps ? <span className={cn(s.chip, s.chipMute)} title="Measured on the HYRAK server">{Math.round(m.fps)} fps</span> : null}
+                                            {m.fps ? <span className={cn(s.chip, s.chipMute)} title="Measured on the Hyrak server">{Math.round(m.fps)} fps</span> : null}
                                             <LicenceBadge license={m.license} note={m.license_note} />
                                         </span>
                                     </div>
@@ -441,8 +441,8 @@ export function AllModelsTab({ workspaceId, adding, onAdd, inputRef, ...act }: C
                             : `Showing all ${list.results.length} ${readyOnly ? 'ready-to-run ' : ''}vision models${debounced ? ` matching "${debounced}"` : ''}.`}
                         {' '}
                         {readyOnly ? '' : runnable === 0
-                            ? 'None of these run on HYRAK yet; they show what is coming.'
-                            : `${runnable} ready to run${list.results.length > runnable ? '; the greyed ones need a later HYRAK update.' : '.'}`}
+                            ? 'None of these run on Hyrak yet; they show what is coming.'
+                            : `${runnable} ready to run${list.results.length > runnable ? '; the greyed ones need a later Hyrak update.' : '.'}`}
                     </p>
                     <ul className={s.browseList}>
                         {list.results.map(c => (

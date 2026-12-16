@@ -6,7 +6,7 @@
 
 import React from 'react'
 import { useVehicleParams } from '@/lib/vehicleParams'
-import { Grid, Note, Panel, ParamRow, ParamSourceBar, ReloadButton, type ParamSpec } from '@/components/config/kit'
+import { Grid, Note, Panel, ParamRow, ParamSourceRow, type ParamSpec } from '@/components/config/kit'
 
 const TRIGGER: ParamSpec[] = [
     { key: 'TRIG_MODE', label: 'Trigger mode', def: 0, options: [
@@ -54,10 +54,7 @@ export function CameraGimbalSetup() {
     const noMnt = vp.ready && !vp.has('MNT_MODE_IN')
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-                <div style={{ flex: 1, minWidth: 0 }}><ParamSourceBar what="camera trigger and gimbal settings" /></div>
-                <ReloadButton />
-            </div>
+            <ParamSourceRow />
             <Grid min={340}>
                 <Panel title="Camera trigger" hint="photos for surveys and mapping">
                     {noTrig ? <Note>This firmware build has no camera trigger module.</Note> : TRIGGER.map(s => <ParamRow key={s.key} spec={s} />)}

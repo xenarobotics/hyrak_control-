@@ -137,6 +137,23 @@ async def test_the_proven_plugin_paths_are_unchanged():
         assert t._drone.mavlink_direct.sent == [], "no raw command needed here"
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("lands_in, calls", [("HOLD", ["rtl", "rtl"]), ("POSCTL", ["rtl"])])
+async def test_a_lost_return_is_sent_once_more_but_never_over_the_pilots_own_mode(lands_in, calls):
+    """Return pressed as the takeoff ended: PX4 took it, finished the takeoff
+    and went to HOLD. A pilot who flips the RC to Position is not fought."""
+    t = _manager(reports="TAKEOFF")
+    real = t._drone.action.return_to_launch
+
+    async def rtl():
+        await real()
+        n = len(t._drone.action.calls)
+        t._snapshot.flight_mode.mode = lands_in if n == 1 else "RETURN_TO_LAUNCH"
+    t._drone.action.return_to_launch = rtl
+    assert await t.set_flight_mode("RETURN") is (lands_in == "HOLD")
+    assert t._drone.action.calls == calls
+
+
 # --------------------------------------------------------------------------- #
 # A switch that did not happen must not report success                          #
 # --------------------------------------------------------------------------- #

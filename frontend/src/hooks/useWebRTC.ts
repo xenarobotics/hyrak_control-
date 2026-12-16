@@ -285,7 +285,7 @@ export function useWebRTC() {
         if (isRelay) {
             const fromAirUnit = videoSource === 'air_unit_srt'
             if (!isDesktopApp()) {
-                const msg = 'Relay video needs the HYRAK desktop app - a browser tab can\'t run the relay.'
+                const msg = 'Relay video needs the Hyrak desktop app - a browser tab can\'t run the relay.'
                 setLastError(msg)
                 setStreamStatus('error')
                 return
@@ -458,6 +458,7 @@ export function useWebRTC() {
                 }
             }
             if (pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'closed') {
+                if (pcRef.current === pc) setLastError('Video connection lost')
                 setStreamStatus('error')
                 cleanup()
             } else if (pc.iceConnectionState === 'disconnected' && !iceGraceRef.current) {
@@ -502,7 +503,10 @@ export function useWebRTC() {
         // saying Stop and the last boxes stayed on screen.
         const handleStopped = (d?: { reason?: string }) => {
             if (pcRef.current !== pc) return
-            if (d?.reason) setLastError(d.reason)
+            // Always a message: without one the start stays "in flight" for
+            // 35 s and every press on Start or Run is swallowed.
+            setLastError(d?.reason || 'The video stopped. Start it again.')
+            setStreamStatus('error')
             cleanup()
         }
 

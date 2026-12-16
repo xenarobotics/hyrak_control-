@@ -10,7 +10,7 @@
 import React, { useState } from 'react'
 import { useDroneStore } from '@/store/drone'
 import { useVehicleParams, writeParam } from '@/lib/vehicleParams'
-import { Btn, Chip, Dialog, Grid, Note, NumberBox, Panel, ParamRow, ParamSourceBar, ReloadButton, SubTabs, T, Tip, mix, type ParamSpec } from '@/components/config/kit'
+import { Btn, Chip, Dialog, Grid, Note, NumberBox, Panel, ParamRow, ParamSourceRow, SubTabs, T, Tip, mix, type ParamSpec } from '@/components/config/kit'
 import { ATT, POS, RATE, RATE_COLS, VEL } from '@/components/config/tuning/gains'
 import { LiveTuning } from '@/components/config/tuning/LiveTuning'
 import { FixedWingTuning } from '@/components/config/tuning/FixedWingTuning'
@@ -38,10 +38,7 @@ export function TuningSetup() {
     const tab = tabs.some(t => t.id === picked) ? picked : tabs[0].id
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-                <div style={{ flex: 1, minWidth: 0 }}><ParamSourceBar what="controller gains" /></div>
-                <ReloadButton />
-            </div>
+            <ParamSourceRow />
             <SubTabs label="Tuning" value={tab} onChange={setTab} tabs={tabs} />
             {tab === 'gains' && <Gains fw={vc.ready && vc.fw} />}
             {tab === 'fixedwing' && <FixedWingTuning />}

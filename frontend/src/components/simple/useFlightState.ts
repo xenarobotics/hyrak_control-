@@ -62,7 +62,7 @@ export function useFlightState(avoid: AvoidanceStatus | null): FlightState {
 
     if (cloud !== 'connected') {
         return { ...base, phase: 'no-server', tone: 'stop',
-            headline: cloud === 'reconnecting' ? 'Reconnecting to HYRAK…' : 'Can’t reach HYRAK.',
+            headline: cloud === 'reconnecting' ? 'Reconnecting to Hyrak…' : 'Can’t reach Hyrak.',
             detail: 'Check this computer’s internet connection. The drone keeps following its safety plan meanwhile.' }
     }
     if (link === 'connecting') {
@@ -119,7 +119,7 @@ export function useFlightState(avoid: AvoidanceStatus | null): FlightState {
     } else if (mode === 'TAKEOFF') {
         headline = 'Taking off.'
     } else if (mode === 'OFFBOARD') {
-        headline = avoid?.following ? 'Following the target.' : 'Flying under HYRAK control.'
+        headline = avoid?.following ? 'Following the target.' : 'Flying under Hyrak control.'
     } else if (['POSCTL', 'POSITION', 'ALTCTL', 'ALTITUDE', 'STABILIZED', 'MANUAL', 'ACRO'].includes(mode)) {
         headline = 'Being flown with the remote control.'
     }

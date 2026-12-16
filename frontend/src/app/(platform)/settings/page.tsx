@@ -3,10 +3,11 @@
 import { apiFetch } from '@/lib/api'
 import { useUiMode } from '@/hooks/useUiMode'
 import { useState, useEffect } from 'react'
+import Image from 'next/image'
 import { useTheme, type Theme } from '@/lib/theme'
 import { getUiFont, setUiFont, getUiZoom, setUiZoom, getUiTextSize, setUiTextSize, UI_FONTS, UI_ZOOMS, UI_TEXT_SIZES, type UiFont, type UiTextSize } from '@/lib/uiPrefs'
 import {
-    Sun, Moon, MoonStar, Sparkles, Info, Zap,
+    Sun, Moon, MoonStar, Sparkles, Info,
     SlidersHorizontal, Video, Bot, Map, Route, Bell, Database, Keyboard, AlertTriangle, Radio,
     Radar, UserRound, Users, History,
     type LucideIcon,
@@ -51,7 +52,7 @@ import { probeDroneNetwork, explainResult, type ProbeReport } from '@/lib/netPro
 import { isDesktopApp, nativeUpdater } from '@/lib/nativeBridge'
 import { useAirUnitVideoBridge } from '@/hooks/useAirUnitVideoBridge'
 import { useClientValue, useHydrated } from '@/hooks/useClientValue'
-import { PrefRow } from '@/components/settings/primitives'
+import { InfoTip, PrefRow, SButton, describeDevice } from '@/components/settings/primitives'
 import { Segmented } from '@/components/ui/segmented'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { OptionSelect } from '@/components/config/OptionSelect'
@@ -74,9 +75,15 @@ function lsSet(key: string, val: unknown) {
 
 // ── Shared primitives ─────────────────────────────────────────────────────────
 
-function GroupLabel({ text }: { text: string }) {
+function GroupLabel({ text, sub, tip }: { text: string; sub?: string; tip?: string }) {
     return (
-        <h3 style={{ margin: 0, padding: '28px 0 4px', fontSize: 15, lineHeight: '22px', fontWeight: 700, color: 'hsl(var(--app-text))' }}>{text}</h3>
+        <div style={{ padding: '28px 0 4px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <h3 style={{ margin: 0, fontSize: 15, lineHeight: '22px', fontWeight: 700, color: 'hsl(var(--app-text))' }}>{text}</h3>
+                {tip && <InfoTip text={tip} label={`More about ${text.toLowerCase()}`} />}
+            </div>
+            {sub && <p style={{ margin: '2px 0 0', fontSize: 13, lineHeight: 1.45, color: 'hsl(var(--app-text-muted))' }}>{sub}</p>}
+        </div>
     )
 }
 
@@ -199,13 +206,13 @@ function StatusBarGroup() {
             <PrefRow
                 label="Status readings in the bar"
                 sub="Altitude, battery, GPS and flight time in the top bar."
-                tip="Off keeps the bar lean. The bar itself always stays on every page, with the link state, Mode and Hold, RTL, Land and Kill."
+                tip="The bar itself always stays, with the link state, Mode, Hold, RTL, Land and Kill."
                 right={<Toggle label="Status readings in the bar" value={enabled} onChange={() => { const v = !enabled; setEnabled(v); setStatusBarEnabled(v) }} />}
             />
             <PrefRow
                 label="Link controls in the status bar"
                 sub="Adds video, camera and telemetry pickers to the bar."
-                tip="Off by default: these are setup controls and they sit next to Kill. They share the Fly tab's selection, and changing the video source or camera restarts a running stream."
+                tip="These sit next to Kill, so they are off by default. Changing the video source or camera here restarts a running stream."
                 right={<Toggle label="Link controls in the status bar" value={links} onChange={() => { const v = !links; setLinks(v); setStatusBarLinksEnabled(v) }} />}
             />
         </>
@@ -223,7 +230,7 @@ function UnitsGroup() {
         <>
             <PrefRow
                 label="Distance"
-                tip="Horizontal distance unit for map measurements and mission planning"
+                tip="Used for map measurements and planning."
                 right={
                     <ChipGroup value={distance} onChange={v => { setDistance(v); save('hyrak-unit-dist', v) }} options={[
                         { value: 'metric',   label: 'm / km' },
@@ -233,7 +240,7 @@ function UnitsGroup() {
             />
             <PrefRow
                 label="Altitude"
-                tip="Altitude unit for OSD, telemetry displays, and mission altitude inputs"
+                tip="Used on the video, in readings and in missions."
                 right={
                     <ChipGroup value={altitude} onChange={v => { setAltitude(v); save('hyrak-unit-alt', v) }} options={[
                         { value: 'meters', label: 'Meters' },
@@ -243,7 +250,7 @@ function UnitsGroup() {
             />
             <PrefRow
                 label="Speed"
-                tip="Speed unit for OSD and telemetry displays"
+                tip="Used on the video and in readings."
                 right={
                     <ChipGroup value={speed} onChange={v => { setSpeed(v); save('hyrak-unit-speed', v) }} options={[
                         { value: 'ms',    label: 'm/s' },
@@ -277,7 +284,7 @@ function MapGroup() {
             <PrefRow
                 label="Tile caching"
                 sub="Keep map tiles on this device."
-                tip="Stored in browser IndexedDB. Clear browser data to remove the cache."
+                tip="Clear the browser data to remove saved tiles."
                 right={<Toggle label="Tile caching" value={cache} onChange={() => { const v = !cache; setCache(v); lsSet('hyrak-map-cache', v) }} />}
             />
         </>
@@ -298,11 +305,11 @@ function NotificationsGroup() {
     })
 
     const rows: { key: NotifKeys; label: string; sub: string }[] = [
-        { key: 'lowBattery',      label: 'Low battery',       sub: 'Warning when battery drops below the threshold in Config → Power' },
-        { key: 'signalLoss',      label: 'Signal loss',        sub: 'Alert when RC or telemetry link drops out' },
-        { key: 'geofenceBreach',  label: 'Geofence breach',   sub: 'Alert when approaching or exceeding the configured geofence' },
-        { key: 'missionComplete', label: 'Mission complete',   sub: 'Notification when a mission finishes all waypoints' },
-        { key: 'armDisarm',       label: 'Arm / Disarm',       sub: 'Confirmation each time the drone arms or disarms' },
+        { key: 'lowBattery',      label: 'Low battery',       sub: 'When it drops below the level set in Vehicle, Power.' },
+        { key: 'signalLoss',      label: 'Signal loss',        sub: 'When the radio control or telemetry link drops.' },
+        { key: 'geofenceBreach',  label: 'Geofence breach',   sub: 'When the drone nears or crosses the geofence.' },
+        { key: 'missionComplete', label: 'Mission complete',   sub: 'When the last waypoint is done.' },
+        { key: 'armDisarm',       label: 'Arm / Disarm',       sub: 'Each time the drone arms or disarms.' },
     ]
 
     return (
@@ -344,7 +351,7 @@ function DataGroup() {
             <PrefRow
                 label="Upload logs after flight"
                 sub="Upload logs to the server after landing."
-                tip="Endpoint can be configured when this feature is implemented."
+                tip="Not working yet: the choice is saved, but nothing is uploaded."
                 right={<Toggle label="Upload logs after flight" value={autoUpload} onChange={() => { const v = !autoUpload; setAutoUpload(v); lsSet('hyrak-auto-upload', v) }} />}
             />
         </>
@@ -430,7 +437,7 @@ function NativeAirUnitVideoRow({ source }: { source: VideoSource }) {
             <PrefRow
                 label="Native air-unit video bridge"
                 sub="Feeds the HyrakAirUnit camera directly."
-                tip="Reads your air unit's RF video link (see start-gs.sh) the same way video_webcam.sh does, built into the app instead. Once running, pick 'HyrakAirUnit' from the Camera dropdown above like any other webcam (also startable from the Fly tab's device panel directly). Uses hardware decode automatically when a VAAPI-capable ffmpeg is available on this machine, same as before."
+                tip="Once it runs, pick HyrakAirUnit as the camera on the Fly page. You can also start it there."
                 right={
                     <button
                         onClick={() => bridge.running ? bridge.stop() : bridge.start({ port, device })}
@@ -517,7 +524,7 @@ function NetworkCheckRow() {
         <PrefRow
             label="Hardware reachability"
             sub="Can this PC reach the camera and ground unit?"
-            tip="Green means on your own subnet - reached directly, the reliable case. Amber means reachable but ROUTED through a gateway, which depends on another device forwarding and is what fails intermittently. Red means unreachable: either this machine is on the wrong network, or the hardware is off. This deliberately reports your SUBNET rather than the WiFi name, because a ground unit that bridges to a phone hands out the phone's addresses while the camera stays on its own subnet - so the network name proves nothing."
+            tip="Green: on the same network, reached directly. Amber: reached through another device, which can drop out. Red: not reached, so this computer is on the wrong network or the hardware is off. The check uses network addresses because a Wi-Fi name can mislead."
             right={
                 <div style={{ textAlign: 'right', fontFamily: 'monospace', fontSize: 12, maxWidth: 340 }}>
                     {report?.error && (
@@ -595,7 +602,7 @@ function RtspPathRow() {
         <PrefRow
             label="Active video path"
             sub="Which RTSP fallback is carrying video now."
-            tip="The ladder tries, best first: direct (no re-encode, needs an H.264 camera) → H.264 transcode (for an H.265 camera, since Chromium ships no software HEVC decoder) → MJPEG (last resort, cannot fail on codec but is 20fps and has no inter-frame compression). Green is best, amber is a re-encode, red means you are on the fallback and latency will be roughly 3x worse. Buffer is the browser's own playback backlog - if that number is small while the picture is still late, the delay is upstream of the browser."
+            tip="Best first: direct, then converted to H.264 (amber), then MJPEG (red), which is about three times slower. Buffer is how far this browser is behind. If it is small and the picture is still late, the delay comes from before the browser."
             right={
                 <div style={{ textAlign: 'right', fontFamily: 'monospace', fontSize: 12, maxWidth: 300 }}>
                     <div style={{ color: colour, fontWeight: 600 }}>
@@ -653,8 +660,8 @@ function VideoGroup() {
         <>
             <PrefRow
                 label="Video source"
-                sub={isStreaming ? "Can't switch mid-stream - stop and restart to apply" : 'Applies to the next stream started from any tab (Fly, Modules)'}
-                tip="Camera uses your device's webcam like normal. Air unit (UDP) skips the browser entirely and has the backend read your RF link's video feed directly (see backend/app/webrtc/udp_video_source.py). SIYI RTSP has the BACKEND pull the camera - only works when the server is on the same network as the camera, which off a dev machine it never is. RTSP relay is the one to use for a real deployment: THIS machine pulls the camera and forwards the original bytes to the server without re-encoding, and shows you a local preview off the same process (desktop app only). The two DataChannel modes are the newest and the only ones that are BOTH bit-exact and NAT-traversing: the desktop opens its own WebRTC PeerConnection carrying raw RTP with no media track, so no codec is negotiated and H.265 survives untouched (aiortc can only negotiate VP8/H.264 on a track, which forces a transcode everywhere else). 'RTSP -> DataChannel' uses ffmpeg purely to speak RTSP. 'Air unit -> DataChannel' uses no ffmpeg at all - wfb_rx already delivers RTP/H.265 to the port, so the app just forwards datagrams; it is the cheapest path here and bit-identical to what the drone's encoder produced. 'Air unit -> GStreamer' is the newest and the one to prefer on Linux: a SINGLE GStreamer pipeline owns udp:5600 and splits it with a tee - a hardware-decoded local preview for the pilot, and a bit-exact H.265 SRT uplink for the server's AI. Nothing passes through JavaScript (the DataChannel path reads every packet on Electron's one event loop, and drops them silently when it stalls), and hardware codecs are actually reachable - the bundled ffmpeg has no VAAPI at all. Measured on 1080p20: ffmpeg preview ~79% of a core, GStreamer software 41%, GStreamer hardware 4.4%. Needs GStreamer installed on this machine. Resolution/fps/feed-mode below don't apply to any backend-sourced mode."
+                sub={isStreaming ? 'Stop and start the stream to apply a change.' : 'Applies when the next stream starts.'}
+                tip="Camera uses a camera on this device. RTSP sources open a network camera. Air unit and ground decoder sources read the radio link. The box below says what the chosen one does and needs."
                 right={
                     <Select value={source} onValueChange={v => {
                         if (!v) return
@@ -704,12 +711,12 @@ function VideoGroup() {
                     {specFor(source)!.blurb}
                     {specFor(source)!.serverReaches && (
                         <div style={{ marginTop: 6, color: 'var(--app-warn)' }}>
-                            Requires the SERVER to reach the source directly - not this laptop.
+                            The server must reach the source itself, not this computer.
                         </div>
                     )}
                     {specFor(source)!.desktopOnly && !isDesktopApp() && (
                         <div style={{ marginTop: 6, color: 'var(--app-warn)' }}>
-                            Needs the desktop app. In a browser tab this will fall back to the camera.
+                            Needs the desktop app. A browser uses the camera instead.
                         </div>
                     )}
                 </div>
@@ -719,7 +726,7 @@ function VideoGroup() {
                 <PrefRow
                     label="Air unit video port"
                     sub="UDP port the video is read from."
-                    tip="Matches whatever port your ground-station wfb_rx (or equivalent) delivers video to - see communication/start-gs.sh. Default 5600."
+                    tip="The port the ground station software sends video to. Usually 5600."
                     right={
                         <input
                             type="number"
@@ -744,7 +751,7 @@ function VideoGroup() {
                 <PrefRow
                     label="Local fan-out port"
                     sub="Copy the video to another local UDP port. 0 is off."
-                    tip="Only one program can receive a UDP port, so streaming the feed takes it away from any local viewer already reading it (gst-decode.sh reads 5600). Set e.g. 5601 here and point that viewer at 5601 instead: one capture, two consumers, identical bytes. gst-launch-1.0 udpsrc port=5601 caps='application/x-rtp,media=video,encoding-name=H265,clock-rate=90000,payload=96' ! rtpjitterbuffer latency=50 ! rtph265depay ! h265parse ! avdec_h265 ! autovideosink sync=false"
+                    tip="Only one program can read a UDP port. Enter a free port such as 5601 and point your other viewer at it: both get the same video."
                     right={
                         <input
                             type="number"
@@ -772,8 +779,8 @@ function VideoGroup() {
                 <>
                     <PrefRow
                         label="Camera URL"
-                        sub="RTSP address of the ground unit."
-                        tip="Shares the same saved value as SIYI (RTSP) mode. The difference is who opens it: relay mode opens it from THIS laptop, which is the only machine that can actually reach 192.168.144.x."
+                        sub="Address of the camera."
+                        tip="Shared by every RTSP source. With the relay source this computer opens the camera, so only this computer has to reach it."
                         right={
                             <input
                                 value={rtspUrl}
@@ -795,8 +802,8 @@ function VideoGroup() {
             {sourceNeeds(source, 'rtspXport') && (
                 <PrefRow
                     label="Camera transport"
-                        sub="How this PC opens the RTSP feed."
-                        tip="Independent of the uplink transport below: this is the CAMERA leg, not the server leg. TCP loses nothing, but a retransmission stalls everything queued behind it (head-of-line blocking) - so on a weak or distant hotspot link the delay ACCUMULATES instead of glitching, which can be hundreds of milliseconds of standing lag. UDP drops late packets instead of waiting for them, so loss shows as brief artifacts and can never pile up; it also pins ffmpeg's packet-reorder buffer to zero, which otherwise exists purely to wait. Try UDP if the feed is steadily late rather than stuttery. TCP is the default and the known-good setting."
+                        sub="How this computer opens the camera."
+                        tip="TCP loses nothing, but on a weak link the delay grows. UDP drops late packets: brief glitches, no growing delay. Try UDP if the picture is always late."
                         right={
                             <ChipGroup
                                 value={rtspTransport}
@@ -817,8 +824,8 @@ function VideoGroup() {
                 <>
                     <PrefRow
                         label="Preview fragmenting"
-                        sub="Size of the chunks the local preview is cut into"
-                        tip="A fragmented-MP4 fragment is only written once it is complete, so this value is added to the preview's delay in full. Low latency cuts at 20 ms - under one frame at 30fps, so the fragment boundary stops mattering at all. Compatible is the original 100 ms; switch back to it if short fragments upset playback anywhere."
+                        sub="Size of the pieces the local preview is cut into."
+                        tip="Smaller chunks mean less delay. Go back to Compatible if the preview stutters."
                         right={
                             <ChipGroup
                                 value={fragMode}
@@ -833,7 +840,7 @@ function VideoGroup() {
                     <PrefRow
                         label="Live-edge clamp"
                         sub="Keep playback at the newest frame."
-                        tip="Chromium settles a few hundred ms behind its own newest buffered frame when it starts a live stream, and never catches up on its own - frames arrive at exactly the rate they are consumed, so the startup backlog is permanent. This nudges playback slightly above 1.0x until the backlog is spent, then returns to normal. Side effect: motion runs a little fast for about a second after a stream starts. Read the current backlog in the DevTools console with __hyrakLiveEdge()."
+                        tip="A browser starts a little behind and never catches up by itself. This plays slightly faster for about a second until it has."
                         right={<Toggle label="Live-edge clamp" value={liveEdge} onChange={() => { const next = !liveEdge; setLiveEdgeState(next); setLiveEdgeClamp(next) }} />}
                     />
                 </>
@@ -843,8 +850,8 @@ function VideoGroup() {
                 <>
                     <PrefRow
                         label="Uplink transport"
-                        sub="How the copied video reaches the server"
-                        tip="SRT retransmits lost packets inside a bounded window, so loss becomes a brief glitch instead of a freeze - the right default. TCP delivers everything but stalls the whole stream while it recovers a lost packet; use it only where UDP is blocked entirely (some campus and hotel networks). Plain UDP never retransmits at all - LAN only."
+                        sub="How the video reaches the server."
+                        tip="SRT resends lost packets within a time limit: the best choice. TCP is for networks that block UDP, and can stall. UDP never resends: local networks only."
                         right={
                             <ChipGroup
                                 value={relayTransport}
@@ -861,7 +868,7 @@ function VideoGroup() {
                         <PrefRow
                             label="SRT latency window"
                             sub="Buffer for resending lost packets, ms (min 80)."
-                            tip="A floor on delay as well as the retransmission budget: packets lost further back than this cannot be recovered. SRT needs 2.5-4x the round-trip time, so anything under ~80 ms cannot retransmit at all and only adds its own delay - values below that are ignored. In air_unit_gst mode this does NOT delay your video, which is decoded locally; it delays only the server's copy, and therefore how far the AI overlay boxes trail the picture. Through a relay VPS use ~300 ms; testing against a server on your own machine or LAN, 80-120 ms is plenty."
+                            tip="Longer survives more loss but adds delay. Use about 300 ms through a relay server, 80 to 120 ms on a local network. Below 80 ms nothing can be resent. With the GStreamer source your own picture is not delayed, only the AI boxes."
                             right={
                                 <input
                                     type="number"
@@ -898,7 +905,7 @@ function VideoGroup() {
                     <PrefRow
                         label="Ground decoder address"
                         sub="IP of the ground decoder."
-                        tip="The decoder terminates the RF link and hands this PC decrypted, compressed video - no driver, no keys, no wfb-ng on this machine. It ships with a static address (192.168.50.12 on the tested link). If the picture never appears, check this first: an address on a different subnet from this PC cannot be reached no matter what the transport is."
+                        tip="Ships as 192.168.50.12. If no picture appears, check this first: this computer must be on the same network."
                         right={
                             <input
                                 type="text"
@@ -915,8 +922,8 @@ function VideoGroup() {
                     />
                     <PrefRow
                         label="Transport"
-                        sub="How the video gets from the decoder to this PC"
-                        tip="RTSP is the default and the right answer for almost everyone: THIS PC connects outward, so the decoder needs no knowledge of your address and no inbound firewall rule is involved. Over TCP nothing is lost, but TCP recovers a lost packet by stalling everything behind it with no upper bound - which is why VLC looks clean and runs about half a second behind. SRT keeps RTSP's addressing and firewall behaviour and fixes the unbounded part: loss is retransmitted only inside the latency window below and dropped outside it, so delay cannot accumulate. It needs 'srt: yes' enabled in MediaMTX on the decoder - the same process that already serves RTSP, so it costs that board almost nothing. UDP is the lowest latency of the three and the most fragile operationally: the decoder PUSHES, so it must be configured with this PC's address, and Windows Firewall must allow the port inbound - both fail as a black screen rather than as a message."
+                        sub="How the video gets from the decoder to this computer."
+                        tip="RTSP suits almost everyone: this computer connects to the decoder. SRT limits the delay when packets are lost; turn on srt in MediaMTX on the decoder first. UDP is fastest, but the decoder needs this computer's address and the firewall must let the port in."
                         right={
                             <ChipGroup
                                 value={rxTransport}
@@ -940,9 +947,9 @@ function VideoGroup() {
                     <PrefRow
                         label={rxTransport === 'srt' ? 'Retransmit window' : 'Jitter buffer'}
                         sub={rxTransport === 'srt'
-                            ? 'Milliseconds within which lost packets are recovered'
-                            : 'Milliseconds of buffer absorbing arrival jitter'}
-                        tip="The same dial means different things per transport, which is why it is stored separately for each. On UDP and RTSP it absorbs variation in arrival time; on SRT it is the retransmission budget itself and is also a floor on delay. Lower is snappier and less tolerant: 20-25ms runs cleanly on a direct cable, but if you see micro-stutter - visible, not something the logs will show - go back up toward 50. There is no universally right number; tune it against your actual link."
+                            ? 'Time allowed to resend lost packets, ms.'
+                            : 'How long to wait for a late packet, ms.'}
+                        tip="Lower is quicker but less forgiving. 20 to 25 ms is fine on a direct cable; go up toward 50 if the picture stutters. Saved separately for each transport."
                         right={
                             <input
                                 type="number"
@@ -964,13 +971,13 @@ function VideoGroup() {
                     <PrefRow
                         label="H.265 passthrough"
                         sub="Show the decoder's H.265 without transcoding."
-                        tip="Off by default, and that is deliberate. Skipping the transcode sounds strictly better, but Chromium's HEVC support is platform-gated and will report that it supports H.265 and then fail the actual decode - a black picture with only 'Decoding error' to show for it, which is what happened on this machine. With this off, the stream is converted to H.264 first, which every Chromium decodes everywhere; on hardware that conversion costs about 4% of one core. Worth turning ON to test on a Windows machine with a modern NVIDIA GPU, where the platform decoder is solid and the transcode is pure waste. If it fails, the app detects the real decode error and falls back on its own for the rest of the session."
+                        tip="Off is safest: some computers say they can play H.265 and then show black. Worth trying on Windows with a recent NVIDIA card. If it fails, the app switches back by itself."
                         right={<Toggle label="H.265 passthrough" value={rxPassthrough} onChange={() => { const next = !rxPassthrough; setRxPassthroughState(next); setReceiverPassthrough(next) }} />}
                     />
                     <PrefRow
                         label="Decode path"
-                        sub={`Auto probes this machine and falls back on its own (default ${DEFAULT_RECEIVER_LATENCY_MS[rxTransport]}ms buffer)`}
-                        tip="Leave this on Auto. The receiver prefers passing H.265 straight to the browser engine, which reaches your GPU through the OS and costs nothing to install - that is what makes one download work on Windows, Linux and ARM64 alike. If this machine's browser engine cannot decode H.265 it transcodes to H.264 first, using hardware if any is genuinely usable and stepping down through decode-on-GPU/encode-in-software to all-software until something runs. Forcing Software is a diagnostic: it proves whether a fault is the GPU without guessing. The path actually running is reported on the video pane."
+                        sub={`Auto picks the best for this computer (${DEFAULT_RECEIVER_LATENCY_MS[rxTransport]} ms buffer by default).`}
+                        tip="Leave this on Auto: it uses the graphics card when it can and falls back by itself. Software helps to tell whether the graphics card is the problem. The video pane shows which path is running."
                         right={
                             <ChipGroup
                                 value={rxAccel}
@@ -994,7 +1001,7 @@ function VideoGroup() {
                     <PrefRow
                         label="Jitter buffer"
                         sub="How long to wait for a late packet, ms (min 30)."
-                        tip="Paired with drop-on-latency, so this is not 'how long we wait' but 'how late a packet may be before it is DISCARDED'. Ordinary Wi-Fi jitter exceeds 10 ms, and a discarded packet in a compressed stream breaks every frame that references it until the next keyframe - which the server logs as 'Could not find ref with POC'. 60 ms is the smallest value that survives normal Wi-Fi. Raise to 100-150 on a long or lossy RF link; it costs that much delay on your local preview."
+                        tip="A packet later than this is thrown away, which can break the picture until the next full frame. 60 ms survives normal Wi-Fi. Use 100 to 150 on a long or lossy radio link; it adds that much delay."
                         right={
                             <input
                                 type="number"
@@ -1020,7 +1027,7 @@ function VideoGroup() {
                     <PrefRow
                         label="Decode path"
                         sub="Hardware uses the GPU. Software costs about ten times the CPU."
-                        tip="Auto prefers hardware and falls back on its own - and demotes itself permanently for the session if the hardware pipeline dies twice quickly. Measured on 1080p20 H.265: GStreamer hardware 4.4% of a core, software 41.3%, bundled-ffmpeg preview ~79%. Force software only when debugging a driver problem."
+                        tip="Auto prefers the graphics card and falls back by itself. Pick Software only to check for a driver problem."
                         right={
                             <ChipGroup
                                 value={gstAccel}
@@ -1038,8 +1045,8 @@ function VideoGroup() {
 
             <PrefRow
                 label="AI module feed"
-                sub="Applies when the next stream starts"
-                tip="Direct + overlay shows your camera feed directly and draws AI results on top - sharpest video, lowest latency, and roughly half the bandwidth since no video is sent back from the server. With Keep AI boxes on the video turned on, the picture is held back by the measured AI delay so boxes stay on their objects. Processed shows the server-rendered feed - video and annotations perfectly in sync, but quality is limited by the return encode and bandwidth is higher. Depth mapping and enhance always use the processed feed."
+                sub="Applies when the next stream starts."
+                tip="Direct + overlay shows your own camera with AI results drawn on top: sharpest, least delay, about half the bandwidth. Processed shows the picture sent back by the server: boxes always match, at lower quality. Depth and Enhance always use Processed."
                 right={
                     <ChipGroup
                         value={feed}
@@ -1053,14 +1060,14 @@ function VideoGroup() {
             />
             <PrefRow
                 label="Keep AI boxes on the video"
-                sub={frameSyncSupported() ? 'Direct + overlay only' : 'Not supported in this browser'}
-                tip="Each AI result describes a frame that left this computer a moment ago. With this on, the AI view's picture is held back by that measured delay (typically 100-300 ms, never more than 0.6 s) so every box is drawn on the frame it was computed on and moves between real detections. Off shows the camera live, with boxes trailing moving objects by that delay. The raw view and flight video are always live."
+                sub={frameSyncSupported() ? 'Works with Direct + overlay.' : 'Not supported in this browser.'}
+                tip="Holds the AI picture back by the measured delay, usually 100 to 300 ms, so boxes sit on their objects. Off shows it live and boxes trail. The raw view is always live."
                 right={<Toggle label="Keep AI boxes on the video" value={overlaySync} onChange={() => { const v = !overlaySync; setOverlaySyncState(v); setOverlaySync(v) }} />}
             />
             <PrefRow
                 label="Standby uplink"
-                sub={isStreaming ? 'Applied live to the running stream' : 'Applies while no AI mode is active'}
-                tip="What the browser sends the server while you're just flying (no AI mode running) - the server only uses it for the admin dashboard's live preview; your own view is always the full local feed. Full sends the resolution/fps chosen below. Eco sends a small 8 fps preview instead, freeing this machine's CPU - important on low-power ground stations that are also decoding an RF video link. Auto picks Eco only when the selected camera is the HyrakAirUnit virtual webcam (air-unit ground stations), Full otherwise. AI modes always uplink at full quality regardless."
+                sub={isStreaming ? 'Applies at once.' : 'Used while no AI mode is running.'}
+                tip="What the server gets when no AI mode runs. Eco sends a small 8 fps picture and frees this computer. Auto uses Eco only with the HyrakAirUnit camera. Your own view and AI modes always get full quality."
                 right={
                     <ChipGroup
                         value={standby}
@@ -1080,8 +1087,8 @@ function VideoGroup() {
                 <>
             <PrefRow
                 label="Capture priority"
-                sub={isStreaming ? 'Applied live to the running stream' : 'Applies when the stream starts'}
-                tip="How the browser's encoder spends bitrate on the way to the server. Smooth prioritises motion: under congestion the resolution drops and the frame rate holds - right for flying and for watching. Detail prioritises fine detail: the frame rate drops and the RESOLUTION holds, the encoder is told to preserve detail rather than smooth motion, and the bitrate ceiling roughly doubles. Use Detail for number plates and any small text: a plate is only a few hundred pixels of high-frequency detail, which is exactly what a motion-tuned encoder discards first, and a dropped frame costs nothing because the plate is still there on the next one. Note this only affects browser camera capture - every backend-sourced mode already delivers the original bytes untouched."
+                sub={isStreaming ? 'Applies at once.' : 'Applies when the next stream starts.'}
+                tip="When the network is slow, Smooth keeps the frame rate and lowers the resolution: best for flying. Detail keeps the resolution and lowers the frame rate: best for number plates and small text."
                 right={
                     <ChipGroup
                         value={capture}
@@ -1098,8 +1105,8 @@ function VideoGroup() {
             />
             <PrefRow
                 label="Stream resolution"
-                sub={isStreaming ? 'Applied live to the running stream' : 'Applies when the stream starts'}
-                tip="What the camera captures and sends to the server. Resolution is NOT cosmetic for every mode: plate tracking analyses the frame at its native size and crowd counting at 1280, so both genuinely see more at 1080p. The close-range trackers do run at 640 internally, and for those higher resolution only sharpens what you see."
+                sub={isStreaming ? 'Applies at once.' : 'Applies when the next stream starts.'}
+                tip="Plate tracking and crowd counting see more at 1080p. Close-range tracking works at 640 whatever you pick."
                 right={
                     <ChipGroup
                         value={res}
@@ -1110,8 +1117,8 @@ function VideoGroup() {
             />
             <PrefRow
                 label="Frame rate"
-                sub="Camera capture rate in frames per second"
-                tip="Lower frame rates reduce bandwidth and CPU load; higher rates look smoother. Under network congestion the stream keeps this frame rate and drops resolution instead."
+                sub="Pictures per second."
+                tip="Lower saves bandwidth and processor time. On a slow network the resolution drops first."
                 right={
                     <ChipGroup
                         value={String(fps) as `${VideoFps}`}
@@ -1160,8 +1167,8 @@ function CrowdGroup() {
         <>
             <PrefRow
                 label="Density sensitivity"
-                sub="People in frame for light, moderate and dense."
-                tip="Whole-frame headcount depends entirely on how tight the drone is framed and its altitude - there's no single correct value. Tight flags density sooner (good for confined spaces); Loose needs more people before warning (good for wide-open areas). Applies live if a crowd-management stream is running."
+                sub="How many people count as light, moderate or dense."
+                tip="Depends on height and framing. Tight warns sooner, for confined spaces. Loose allows more people, for open areas. Applies at once to a running stream."
                 right={
                     <ChipGroup
                         value={preset}
@@ -1179,7 +1186,7 @@ function CrowdGroup() {
                 <PrefRow
                     label="Custom thresholds"
                     sub="Up to Light is green, up to Moderate orange, above red."
-                    tip="Your own numbers, for when you have counted them. A venue with a known safe occupancy, or a site you have flown before, has better thresholds than any preset here - these depend on lens, altitude and framing, so nobody can pick them for you. Moderate is always kept at least one above Light, otherwise the orange band vanishes and the count jumps straight from green to red."
+                    tip="Use your own numbers if you know the site: they depend on lens, height and framing. Moderate always stays at least one above Light."
                     right={
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                             {([
@@ -1227,7 +1234,7 @@ function MissionGroup() {
             <PrefRow
                 label="Auto-follow on mission start"
                 sub="Open 3D with the chase camera when a mission starts."
-                tip="When enabled, the moment the drone enters MISSION flight mode, the map switches to 3D and the camera locks behind the drone automatically. Disable this if you prefer to stay in 2D or control the view manually."
+                tip="Turn off to stay in 2D or move the map yourself."
                 right={<Toggle label="Auto-follow on mission start" value={autoFollowOnMission} onChange={() => setAutoFollowOnMission(!autoFollowOnMission)} />}
             />
         </>
@@ -1322,7 +1329,7 @@ function DesktopUpdateRow() {
             <PrefRow
                 label="Desktop app"
                 sub={version ? `Installed version ${version}` : undefined}
-                tip="This app's native shell (bridges + updater) rarely changes - most day-to-day updates are the site itself, which always loads live and needs no update step at all."
+                tip="Most updates arrive with the page itself. Only the desktop program is updated here."
                 right={
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         {statusMsg && status !== 'error' && (
@@ -1381,28 +1388,57 @@ function DesktopUpdateRow() {
     )
 }
 
+const APP_VERSION = '0.1.0-dev'
+
+interface ServerHealth { version?: string; gpus?: { name?: string; memory_gb?: number }[] }
+
+/** What a pilot or whoever helps them needs: the version, whether it is up to
+ *  date, whether the server answers and which device this is. The server's
+ *  own hardware is for staff. */
 function AboutGroup() {
+    const { isStaff } = useAccess()
+    const [health, setHealth] = useState<ServerHealth | null | undefined>(undefined)
+    const [copied, setCopied] = useState('')
+
+    useEffect(() => {
+        let alive = true
+        fetch(`${getServerUrl()}/api/health`)
+            .then(r => (r.ok ? r.json() : null))
+            .then(h => { if (alive) setHealth(h) })
+            .catch(() => { if (alive) setHealth(null) })
+        return () => { alive = false }
+    }, [])
+
+    const device = describeDevice(navigator.userAgent).name
+    const server = health === undefined ? 'Checking...'
+        : health ? `Connected${health.version ? `, version ${health.version}` : ''}` : 'Not reachable'
+    const gpus = (health?.gpus ?? []).map(g => [g.name, g.memory_gb ? `${g.memory_gb} GB` : ''].filter(Boolean).join(', ')).filter(Boolean)
+
+    const copy = async () => {
+        try {
+            await navigator.clipboard.writeText(
+                `Hyrak Autonomy ${APP_VERSION}\nServer: ${server}\nDevice: ${device}\nScreen: ${window.innerWidth} x ${window.innerHeight}\nTime: ${new Date().toISOString()}`)
+            setCopied('Copied.')
+        } catch { setCopied('The browser did not allow copying.') }
+    }
+
+    const value = (text: string) => <span style={{ fontSize: 13, color: 'hsl(var(--app-text-muted))' }}>{text}</span>
     return (
         <>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '14px 16px', borderRadius: 10, background: 'hsl(var(--app-surface-2))', border: '1px solid hsl(var(--app-border))', margin: '4px 0 12px' }}>
-                <div style={{ width: 44, height: 44, borderRadius: 10, background: 'var(--app-accent-soft)', border: '1px solid hsl(var(--app-border))', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                    <Zap size={22} style={{ color: 'var(--app-accent)' }} />
-                </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '0 0 16px', borderBottom: '1px solid hsl(var(--app-border))' }}>
+                <Image src="/brand/icon-dark.png" alt="" width={36} height={36} className="dark:hidden" />
+                <Image src="/brand/icon.png" alt="" width={36} height={36} className="hidden dark:block" />
                 <div>
-                    <p style={{ fontSize: 14, fontWeight: 700, color: 'hsl(var(--app-text))', margin: 0 }}>Hyrak Control</p>
-                    <p style={{ fontSize: 13, color: 'hsl(var(--app-text-muted))', margin: '2px 0 0' }}>Ground control station, version 0.1.0-dev</p>
+                    <p style={{ fontSize: 16, fontWeight: 700, color: 'hsl(var(--app-text))', margin: 0 }}>Hyrak Autonomy</p>
+                    <p style={{ fontSize: 13, color: 'hsl(var(--app-text-muted))', margin: '2px 0 0' }}>Version {APP_VERSION}</p>
                 </div>
             </div>
-            <DesktopUpdateRow />
-            {[
-                { k: 'Frontend',   v: 'Next.js 15, React 19, TypeScript' },
-                { k: 'Backend',    v: 'FastAPI, MAVSDK, aiortc' },
-                { k: 'AI runtime', v: 'CUDA 12, PyTorch 2, Ultralytics' },
-                { k: 'Autopilots', v: 'PX4 and ArduPilot via MAVLink' },
-                { k: 'Platform',   v: 'Linux, RTX 4070 laptop, 8 GB VRAM' },
-            ].map(r => (
-                <PrefRow key={r.k} label={r.k} right={<span style={{ fontSize: 13, color: 'hsl(var(--app-text-muted))' }}>{r.v}</span>} />
-            ))}
+            {isDesktopApp() ? <DesktopUpdateRow /> : <PrefRow label="Updates" sub="Reload the page to get the newest version." right={<SButton onClick={() => window.location.reload()}>Reload</SButton>} />}
+            <PrefRow label="Server" right={value(server)} />
+            <PrefRow label="This device" right={value(device)} />
+            <PrefRow label="Works with" right={value('PX4 and ArduPilot')} />
+            {isStaff && gpus.length > 0 && <PrefRow label="Server graphics card" sub="Only staff see this." right={value(gpus.join('; '))} />}
+            <PrefRow label="Details for support" sub={copied || 'Version, server and device, ready to paste in a message.'} right={<SButton onClick={() => void copy()}>Copy</SButton>} />
         </>
     )
 }
@@ -1449,8 +1485,8 @@ function CalibrationRow({ field, onSave, busy }: {
     }
 
     const sub = [
-        field.overridden ? 'measured' : 'default',
-        field.min !== undefined ? `${field.min}-${field.max}${field.unit ? ' ' + field.unit : ''}` : '',
+        field.overridden ? 'Changed' : 'Default',
+        field.min !== undefined ? `${field.min} to ${field.max}${field.unit ? ' ' + field.unit : ''}` : '',
     ].filter(Boolean).join(', ')
 
     return (
@@ -1539,8 +1575,7 @@ function CameraCalibrationGroup() {
     if (offline) {
         return (
             <p style={{ fontSize: 12, color: 'var(--app-warn)', lineHeight: 1.6 }}>
-                Backend unreachable - calibration is stored on the server, so it
-                cannot be read or changed right now.
+                The server cannot be reached, so calibration cannot be read or changed right now.
             </p>
         )
     }
@@ -1562,12 +1597,8 @@ function CameraCalibrationGroup() {
                 }}>
                     <Info size={13} style={{ marginTop: 1, flexShrink: 0 }} />
                     <span>
-                        <b>Not calibrated yet</b> - these are deploy-time defaults.
-                        Speed, distance and ground position all scale directly off
-                        the horizontal FOV, so measure it before trusting any of
-                        them: fill the frame edge-to-edge with a target of known
-                        width <i>W</i> at distance <i>D</i>, then
-                        {' '}<code>HFOV = 2·atan(W / 2D)</code>.
+                        <b>Not measured yet.</b> Speed, distance and ground position are rough
+                        until you set the horizontal FOV.
                     </span>
                 </div>
             )}
@@ -1581,7 +1612,7 @@ function CameraCalibrationGroup() {
             <PrefRow
                 label="Implied geometry"
                 sub="Worked out from the values above."
-                tip="Vertical FOV is what decides whether ONE fixed mount angle can cover both a shallow view (for reading plates and faces) and a steep one (for ground projection). GSD is metres per pixel at nadir: it tells you whether a target has enough pixels to analyse at that height."
+                tip="Vertical view decides whether one mount angle covers both a shallow and a steep look. mm/px is the ground size of one pixel straight down: it tells whether a target is large enough to read."
                 right={
                     <div style={{ fontSize: 12, fontFamily: 'monospace', textAlign: 'right', color: 'hsl(var(--app-text-muted))', lineHeight: 1.6 }}>
                         <div>VFOV {derivedVfov(hfov).toFixed(1)}°</div>
@@ -1614,36 +1645,15 @@ function FollowTuningGroup() {
     if (offline || !schema) {
         return (
             <p style={{ fontSize: 12, color: 'hsl(var(--app-text-muted))' }}>
-                {offline ? 'Backend unreachable.' : 'Loading…'}
+                {offline ? 'The server cannot be reached.' : 'Loading…'}
             </p>
         )
     }
     return (
         <>
-            <p style={{ fontSize: 12, color: 'hsl(var(--app-text-muted))', lineHeight: 1.6, margin: '0 0 6px' }}>
-                How hard the drone turns to keep a subject centred, for{' '}
-                <b>every</b> mode that can follow one - human tracking, person
-                tracking, crowd management, traffic management and vehicle-plate
-                tracking. Yaw is the axis that decides whether the subject stays
-                in frame at all.
-            </p>
             {fields.map(f => (
                 <CalibrationRow key={f.key} field={f} onSave={save} busy={busy} />
             ))}
-            {/* Said plainly, because the alternative is an operator concluding
-                the Settings values "don't work" after watching a panel slider
-                win. The panel sliders are per-session and were here first. */}
-            <p style={{ fontSize: 12, color: 'hsl(var(--app-text-muted))', lineHeight: 1.6, margin: '8px 0 0' }}>
-                Applied when a tracking mode next <b>starts</b> - unlike the
-                camera calibration above, which takes effect on the next frame.
-                Switch AI mode, or restart the stream, to pick up a change.
-            </p>
-            <p style={{ fontSize: 12, color: 'hsl(var(--app-text-muted))', lineHeight: 1.6, margin: '6px 0 0' }}>
-                These are the values every mode <i>starts</i> from. Human
-                Tracking and Person Tracker also keep their own sliders for
-                changing them between runs - those act on the running session
-                only, and are not saved here.
-            </p>
         </>
     )
 }
@@ -1655,17 +1665,12 @@ function VisionLimitsGroup() {
     if (offline || !schema) {
         return (
             <p style={{ fontSize: 12, color: 'hsl(var(--app-text-muted))' }}>
-                {offline ? 'Backend unreachable.' : 'Loading…'}
+                {offline ? 'The server cannot be reached.' : 'Loading…'}
             </p>
         )
     }
     return (
         <>
-            <p style={{ fontSize: 12, color: 'hsl(var(--app-text-muted))', lineHeight: 1.6, margin: '0 0 6px' }}>
-                Per-mission limits, kept separate from the camera calibration
-                above: that describes the rig and changes when the lens does,
-                these are decisions an operator makes for a given flight.
-            </p>
             {fields.map(f => (
                 <CalibrationRow key={f.key} field={f} onSave={save} busy={busy} />
             ))}
@@ -1688,6 +1693,8 @@ function VisionLimitsGroup() {
 // to customers since phase 2b, for their own drone (section 8b).
 interface Section {
     label: string                        // divider text within a category
+    sub?: string                         // one line under the divider
+    tip?: string                         // the rest, behind the info button
     Body: () => React.JSX.Element
     staffOnly?: boolean
 }
@@ -1696,6 +1703,11 @@ interface Category {
     label: string
     icon: LucideIcon
     blurb: string                        // one line under the category heading
+    /** Where the choices live, when the category has any. Some categories mix
+     *  both: their sections say which. */
+    saved?: 'device' | 'server'
+    /** Keyboard help: pointless where there is no keyboard. */
+    needsKeyboard?: boolean
     sections: Section[]
     staffOnly?: boolean
 }
@@ -1718,9 +1730,9 @@ function LinkGroup() {
             <PrefRow
                 label="Link status"
                 sub={connected
-                    ? 'Connected - the link can be released from here or from the Fly tab'
-                    : 'No telemetry link'}
-                tip="Disconnecting stops whichever local relay owns the radio (Web Serial, native serial or native RF) BEFORE telling the server to forget the link - otherwise the still-running relay would immediately re-establish it from its own traffic."
+                    ? 'Connected.'
+                    : 'Not connected.'}
+                tip="Stops the local link first, then tells the server, so it does not reconnect by itself."
                 right={
                     connected ? (
                         <button
@@ -1745,15 +1757,15 @@ function LinkGroup() {
                             fontSize: 12, fontFamily: 'monospace',
                             color: 'hsl(var(--app-text-muted))',
                         }}>
-                            {telemetryStatus}
+                            {telemetryStatus === 'connecting' ? 'Connecting...' : '-'}
                         </span>
                     )
                 }
             />
             {!isCustomer && <PrefRow
                 label="Default MAVLink address"
-                sub="Pre-filled in the Fly tab's connect box"
-                tip="udp://:14540 is PX4 SITL's default. For a real vehicle over a network link use the address the autopilot streams to, e.g. udp://:14550. Serial radios do not use this - pick the port and baud below instead."
+                sub="For a link the server opens itself."
+                tip="For example udp://:14550 for a drone on the network, udp://:14540 for PX4 SITL. Serial radios use the baud rate below instead."
                 right={
                     <input
                         value={address}
@@ -1769,8 +1781,8 @@ function LinkGroup() {
             />}
             <PrefRow
                 label="Radio baud rate"
-                sub="Default for serial telemetry radios"
-                tip="SiK-family radios (the common 433/915 MHz modules) ship at 57600. RFD900 and some clones use 115200. A wrong baud opens the port successfully and then delivers nothing decodable, which looks exactly like a dead radio - so if the port connects but no telemetry arrives, try the other value here first."
+                sub="For serial telemetry radios."
+                tip="Most 433 and 915 MHz radios use 57600. RFD900 and some copies use 115200. If the port connects but no readings arrive, try the other one."
                 right={
                     <OptionSelect aria-label="Radio baud rate" value={baud} className="w-[120px] tabular-nums"
                         onChange={v => { setBaudState(v); setTelemetryBaud(v) }}
@@ -1842,7 +1854,7 @@ function SensorsGroup() {
 
     if (!droneId) {
         return <p style={{ fontSize: 12, fontFamily: 'monospace', color: 'hsl(var(--app-text-muted))', padding: '10px 0' }}>
-            Connect a drone to configure its obstacle sensors.
+            Connect a drone to set its obstacle sensors.
         </p>
     }
 
@@ -1863,7 +1875,7 @@ function SensorsGroup() {
                 )
             })}
             {params && (<>
-                <GroupLabel text="AVOIDANCE TUNING" />
+                <GroupLabel text="Avoidance tuning" />
                 {([
                     ['reaction_distance_m', 'Reaction distance', 'm', 'Start avoiding within this range'],
                     ['clearance_m', 'Clearance', 'm', 'Keep at least this far from an obstacle'],
@@ -1884,7 +1896,7 @@ function SensorsGroup() {
 const CATEGORIES: Category[] = [
     {
         id: 'general', label: 'General', icon: SlidersHorizontal,
-        blurb: 'Theme, status bar, and the units used across every tab',
+        blurb: 'Theme, status bar and units', saved: 'device',
         sections: [
             { label: 'Appearance', Body: DisplayGroup },
             { label: 'Status bar', Body: StatusBarGroup },
@@ -1893,7 +1905,7 @@ const CATEGORIES: Category[] = [
     },
     {
         id: 'account', label: 'Account', icon: UserRound,
-        blurb: 'Your profile, password and signed-in devices - saved on the server, not this device',
+        blurb: 'Your profile, password and signed-in devices', saved: 'server',
         sections: [
             { label: 'Profile',    Body: ProfileGroup },
             { label: 'Password',   Body: PasswordGroup },
@@ -1902,7 +1914,7 @@ const CATEGORIES: Category[] = [
     },
     {
         id: 'workspace', label: 'Workspace', icon: Users,
-        blurb: 'Who is in the active workspace, and invite links for new people',
+        blurb: 'Who is in this workspace, and invite links', saved: 'server',
         sections: [
             { label: 'Workspace', Body: WorkspaceGroup },
             { label: 'Members',   Body: MembersGroup },
@@ -1911,40 +1923,48 @@ const CATEGORIES: Category[] = [
     },
     {
         id: 'flights', label: 'Flights', icon: History,
-        blurb: 'Recorded flights of the workspace: replay a track with its detections, or save it as CSV or GeoJSON',
+        blurb: 'Replay a recorded flight, or save it as CSV or GeoJSON',
         sections: [{ label: 'Flight history', Body: FlightHistory }],
     },
     {
         id: 'video', label: 'Video', icon: Video,
-        blurb: 'Where the feed comes from, its quality, and how AI results are drawn',
+        blurb: 'Where the picture comes from, its quality and how AI results are drawn',
         sections: [
-            { label: 'Video', Body: VideoGroup },
-            { label: 'Detections on the map', Body: MapCameraGroup },
-            { label: 'Camera calibration', Body: CameraCalibrationGroup, staffOnly: true },
+            { label: 'Video', Body: VideoGroup, sub: 'Saved on this device.' },
+            { label: 'Detections on the map', Body: MapCameraGroup, sub: 'Saved on this device.' },
+            { label: 'Camera calibration', Body: CameraCalibrationGroup, staffOnly: true, sub: 'Saved on the server. A change applies at once.' },
         ],
     },
     {
         id: 'links', label: 'Comm links', icon: Radio,
-        blurb: 'Telemetry link defaults, the active connection and auto-connect',
+        blurb: 'The drone link, its defaults and auto-connect', saved: 'device',
         sections: [{ label: 'Comm links', Body: LinkGroup }, { label: 'Auto-connect', Body: AutoConnectGroup }],
     },
     {
         id: 'ai', label: 'AI Modules', icon: Bot, staffOnly: true,
-        blurb: 'Per-mode tuning for the vision modules',
+        blurb: 'How the AI modes follow, count and measure',
         sections: [
-            { label: 'Follow tuning', Body: FollowTuningGroup },
-            { label: 'Crowd management', Body: CrowdGroup },
-            { label: 'Tracking and speed limits', Body: VisionLimitsGroup },
+            {
+                label: 'Follow tuning', Body: FollowTuningGroup,
+                sub: 'How hard the drone turns to keep a subject centred. Saved on the server.',
+                tip: 'Used by every mode that follows: human, person, crowd, traffic and plate tracking. Switch the AI mode or restart the stream to use a change. The sliders in Human Tracking and Person Tracker change the running session only.',
+            },
+            { label: 'Crowd management', Body: CrowdGroup, sub: 'Saved on this device.' },
+            {
+                label: 'Tracking and speed limits', Body: VisionLimitsGroup,
+                sub: 'Limits you choose for a flight. Saved on the server.',
+                tip: 'The lens and how the camera is mounted are set under Video, Camera calibration.',
+            },
         ],
     },
     {
         id: 'map', label: 'Map', icon: Map,
-        blurb: 'Default basemap and tile caching for Plan',
+        blurb: 'Map style and saved tiles', saved: 'device',
         sections: [{ label: 'Map', Body: MapGroup }],
     },
     {
         id: 'mission', label: 'Mission', icon: Route, staffOnly: true,
-        blurb: 'Behaviour when a mission starts',
+        blurb: 'What happens when a mission starts', saved: 'device',
         sections: [{ label: 'Mission', Body: MissionGroup }],
     },
     {
@@ -1954,31 +1974,36 @@ const CATEGORIES: Category[] = [
     },
     {
         id: 'alerts', label: 'Alerts', icon: Bell,
-        blurb: 'Which events raise a notification',
+        blurb: 'What you are told about', saved: 'device',
         sections: [{ label: 'Alerts', Body: NotificationsGroup }],
     },
     {
         id: 'data', label: 'Data & Logs', icon: Database, staffOnly: true,
-        blurb: 'Telemetry recording and where logs are written',
+        blurb: 'Recording and where logs go', saved: 'device',
         sections: [{ label: 'Data and logs', Body: DataGroup }],
     },
     {
-        id: 'shortcuts', label: 'Shortcuts', icon: Keyboard,
-        blurb: 'Keyboard shortcuts available while flying',
+        id: 'shortcuts', label: 'Shortcuts', icon: Keyboard, needsKeyboard: true,
+        blurb: 'Keys you can use while flying',
         sections: [{ label: 'Shortcuts', Body: ShortcutsGroup }],
     },
     {
         id: 'about', label: 'About', icon: Info,
-        blurb: 'Version, updates, and the stack this build runs on',
+        blurb: 'Version, updates and details for support',
         sections: [{ label: 'About', Body: AboutGroup }],
     },
 ]
 
 const TAB_KEY = 'hyrak-settings-tab'
 
-function categoriesFor(customer: boolean): Category[] {
-    if (!customer) return CATEGORIES
-    return CATEGORIES
+// A phone or tablet with nothing but a touch screen. A tablet with a trackpad
+// or mouse attached has a fine pointer, so it keeps its keyboard help.
+const HAS_POINTER = '(any-pointer: fine), (any-hover: hover)'
+
+function categoriesFor(customer: boolean, touchOnly: boolean): Category[] {
+    const shown = touchOnly ? CATEGORIES.filter(c => !c.needsKeyboard) : CATEGORIES
+    if (!customer) return shown
+    return shown
         .filter(c => !c.staffOnly)
         .map(c => ({ ...c, sections: c.sections.filter(sec => !sec.staffOnly) }))
 }
@@ -2023,7 +2048,8 @@ export default function SettingsPage() {
     // read the same way, for the same reason.
     const mounted = useHydrated()
     const { isCustomer } = useAccess()
-    const categories = categoriesFor(isCustomer)
+    const touchOnly = useClientValue(() => !window.matchMedia(HAS_POINTER).matches, false)
+    const categories = categoriesFor(isCustomer, touchOnly)
     const savedTab = useClientValue(() => ls(TAB_KEY, CATEGORIES[0].id), CATEGORIES[0].id)
     const [pickedTab, setActiveId] = useState<string | null>(null)
     // A saved tab this account cannot see (a staff category, or one that no
@@ -2034,10 +2060,7 @@ export default function SettingsPage() {
     const select = (id: string) => { setActiveId(id); lsSet(TAB_KEY, id) }
 
     const intro = (
-        <>
-            <h1 style={{ fontSize: 'var(--fs-xl)', lineHeight: '28px', fontWeight: 700, color: 'hsl(var(--app-text))', margin: 0 }}>Settings</h1>
-            <p style={{ fontSize: 13, color: 'hsl(var(--app-text-muted))', margin: '4px 0 0', lineHeight: 1.45 }}>Saved on this device. Nothing here is sent to the drone.</p>
-        </>
+        <h1 style={{ fontSize: 'var(--fs-xl)', lineHeight: '28px', fontWeight: 700, color: 'hsl(var(--app-text))', margin: 0 }}>Settings</h1>
     )
 
     return (
@@ -2066,19 +2089,23 @@ export default function SettingsPage() {
                     {mounted && (
                         <div key={activeId} className="animate-in fade-in-0 slide-in-from-bottom-1 duration-200">
                             <h2 style={{ fontSize: 'var(--fs-lg)', lineHeight: '24px', fontWeight: 700, color: 'hsl(var(--app-text))', margin: 0 }}>{active.label}</h2>
-                            <p style={{ fontSize: 14, color: 'hsl(var(--app-text-muted))', margin: '4px 0 0' }}>{active.blurb}</p>
+                            <p style={{ fontSize: 14, color: 'hsl(var(--app-text-muted))', margin: '4px 0 0' }}>
+                                {active.blurb}.{active.saved && ` Saved on ${active.saved === 'server' ? 'the server' : 'this device'}.`}
+                            </p>
 
-                            {active.sections.map(({ label, Body }) => (
-                                <div key={label}>
-                                    {/* A lone section whose name just repeats the category heading
-                                        would be pure noise - only show the heading when it adds
-                                        information (several sections, or a different name). */}
-                                    {(active.sections.length > 1 || label.toLowerCase() !== active.label.toLowerCase()) && (
-                                        <GroupLabel text={label} />
-                                    )}
-                                    <Body />
-                                </div>
-                            ))}
+                            {active.sections.map(({ label, Body, sub, tip }) => {
+                                // A lone section whose name just repeats the category heading
+                                // would be pure noise - only show the heading when it adds
+                                // information (several sections, or a different name). Without
+                                // it the rows still keep their distance from the page title.
+                                const headed = active.sections.length > 1 || label.toLowerCase() !== active.label.toLowerCase()
+                                return (
+                                    <div key={label} style={headed ? undefined : { paddingTop: 16 }}>
+                                        {headed && <GroupLabel text={label} sub={sub} tip={tip} />}
+                                        <Body />
+                                    </div>
+                                )
+                            })}
                         </div>
                     )}
                 </div>

@@ -80,7 +80,7 @@ function wire() {
             : {})
     })
     socket.on('disconnect', () => {
-        if (useParamStore.getState().loading) useParamStore.setState({ loading: false, error: 'Connection to HYRAK dropped during the download' })
+        if (useParamStore.getState().loading) useParamStore.setState({ loading: false, error: 'Connection to Hyrak dropped during the download' })
     })
     // Forget the aircraft's values the moment its link drops, so a reconnect
     // to a different aircraft never shows the previous one's setup.

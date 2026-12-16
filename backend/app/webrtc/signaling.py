@@ -939,7 +939,16 @@ def register_webrtc_events(
         session = session_manager.get(entry.session_id)
         if session:
             session.is_streaming = False
-        await vision_pool.unregister_session(entry.session_id)
+        # The peer goes first and at once. This used to wait for a model still
+        # loading (a mode switch is: load, stop, start 0.6 s later); by then
+        # the new offer was in, and this stop unloaded ITS model and told the
+        # page to close ITS connection. Nothing ran, with no error (2026-12-16).
         await peer_registry.remove(entry.pc_id)
+
+        def restarted() -> bool:
+            return peer_registry.get_by_session(entry.session_id) is not None
+        await vision_pool.unregister_session(entry.session_id, unless=restarted)
+        if restarted():
+            return
         await sio.emit("stream_stopped", {}, to=sid)
         logger.info(f"Stream stopped for {sid[:8]}")

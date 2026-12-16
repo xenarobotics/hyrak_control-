@@ -228,7 +228,14 @@ class VisionWorkerPool:
             logger.info(f"Session {session_id[:8]}: VRAM cleared - "
                        f"{torch.cuda.memory_allocated(0)/1e9:.2f}GB allocated")
 
-    async def unregister_session(self, session_id: str):
+    async def unregister_session(self, session_id: str, unless=None):
+        """Unload the session's analyzer. `unless` is asked AFTER any load in
+        flight has landed: a stop that waited for a model must not unload it
+        from the stream that has started in the meantime."""
+        if unless is not None:
+            await self._settle_load(session_id)
+            if unless():
+                return
         await self._unload_session(session_id)
 
     def is_loading(self, session_id: str) -> bool:

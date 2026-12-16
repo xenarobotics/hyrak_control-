@@ -50,7 +50,7 @@ export default function InvitePage() {
 
     if (loadError) {
         return (
-            <AuthFrame title="Invite link" sub="HYRAK">
+            <AuthFrame title="Invite link" sub="Hyrak">
                 <AuthError text={loadError} />
                 <Link href="/login" style={{ ...AUTH_NOTE, color: 'var(--app-accent)', fontWeight: 600, textDecoration: 'underline' }}>Go to sign in</Link>
             </AuthFrame>

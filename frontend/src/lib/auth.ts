@@ -125,7 +125,7 @@ export function storeUser(user: AuthUser): void {
 export function deviceLabel(): string {
     if (typeof navigator === 'undefined') return ''
     const ua = navigator.userAgent
-    const browser = /Electron\//.test(ua) ? 'HYRAK desktop'
+    const browser = /Electron\//.test(ua) ? 'Hyrak desktop'
         : /Edg\//.test(ua) ? 'Edge'
         : /Firefox\//.test(ua) ? 'Firefox'
         : /Chrome\//.test(ua) ? 'Chrome'

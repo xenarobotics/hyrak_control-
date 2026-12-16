@@ -670,53 +670,53 @@ export interface SourceSpec {
 
 export const VIDEO_SOURCES: SourceSpec[] = [
     {
-        value: 'hyrak_receiver', label: 'HYRAK Receiver', group: 'Ground decoder',
-        blurb: 'The ground decoder over Ethernet. Decodes in the browser engine, so it needs nothing installed and runs the same on Windows, Linux and ARM64 - the only air-unit mode that does.',
+        value: 'hyrak_receiver', label: 'Hyrak Receiver', group: 'Ground decoder',
+        blurb: 'The ground decoder over Ethernet. Nothing else to install.',
         needs: ['receiver', 'relay'], desktopOnly: true,
     },
     {
         value: 'camera', label: 'Camera (webcam)', group: 'Browser',
-        blurb: 'This device\'s webcam, sent over WebRTC. Works anywhere.',
+        blurb: 'A camera on this device. Works anywhere.',
         needs: ['capture'],
     },
     {
         value: 'rtsp_camera', label: 'RTSP as camera', group: 'RTSP camera',
-        blurb: 'This machine decodes the RTSP URL and sends it as an ordinary camera track. Traverses NAT like a webcam; costs a re-encode.',
+        blurb: 'This computer opens the camera and sends it like a webcam. Works through any router, at slightly lower quality.',
         needs: ['rtspUrl', 'rtspXport', 'capture'],
     },
     {
         value: 'siyi_rtsp', label: 'SIYI (RTSP, server pulls)', group: 'RTSP camera',
-        blurb: 'The SERVER opens the camera URL. Only works when the server shares a network with the camera - off a dev machine, it never does.',
+        blurb: 'The server opens the camera address itself. Only when both are on the same network.',
         needs: ['rtspUrl'], serverReaches: true,
     },
     {
         value: 'rtsp_relay', label: 'RTSP relay', group: 'RTSP camera',
-        blurb: 'This machine pulls the camera and forwards the original bytes with no re-encode, plus a local preview. The deployment choice for an RTSP camera.',
+        blurb: 'This computer passes the original video on and shows a local preview. Best for a network camera.',
         needs: ['rtspUrl', 'rtspXport', 'relay', 'preview'], desktopOnly: true,
     },
     {
         value: 'rtsp_datachannel', label: 'RTSP → DataChannel', group: 'RTSP camera',
-        blurb: 'Bit-exact and NAT-traversing: raw RTP over a DataChannel, so H.265 survives untouched. Uses ffmpeg only to speak RTSP.',
+        blurb: 'Passes the original video on through any router, with no quality lost.',
         needs: ['rtspUrl', 'rtspXport', 'preview'], desktopOnly: true,
     },
     {
         value: 'air_unit_gst', label: 'Air unit → GStreamer', group: 'Air unit (RF)',
-        blurb: 'Preferred on Linux. One GStreamer pipeline owns the UDP port and tees it: hardware-decoded local preview + bit-exact H.265 SRT uplink. Needs GStreamer installed.',
+        blurb: 'Best on Linux: local preview and original video to the server. Needs GStreamer installed.',
         needs: ['udpPort', 'gst', 'relay'], desktopOnly: true,
     },
     {
         value: 'air_unit_datachannel', label: 'Air unit → DataChannel', group: 'Air unit (RF)',
-        blurb: 'No ffmpeg at all - wfb_rx already delivers RTP/H.265, so the app just forwards datagrams. Traverses NAT, but every packet crosses the JS event loop.',
+        blurb: 'Passes the radio video on unchanged, through any router. Uses more of this computer.',
         needs: ['udpPort', 'fanout', 'preview'], desktopOnly: true,
     },
     {
         value: 'air_unit_srt', label: 'Air unit → SRT', group: 'Air unit (RF)',
-        blurb: 'ffmpeg copies the RF feed to the server over SRT with an explicit latency budget. Needs a reachable UDP port on the server.',
+        blurb: 'Copies the radio video to the server with a fixed delay. The server needs an open UDP port.',
         needs: ['udpPort', 'relay', 'preview'], desktopOnly: true,
     },
     {
         value: 'air_unit_udp', label: 'Air unit (UDP, server reads)', group: 'Air unit (RF)',
-        blurb: 'The SERVER binds the UDP port and reads RTP directly. No QGroundControl involved - but wfb_rx must be delivering to that port ON THE SERVER, so this only works when the ground station and server are the same machine.',
+        blurb: 'The server reads the radio video itself. Only when the ground station runs on the server.',
         needs: ['udpPort'], serverReaches: true,
     },
 ]

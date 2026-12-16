@@ -46,7 +46,7 @@ export function AccountMenu({ normal }: { normal: boolean }) {
     if (!user) return null
 
     const name = user.display_name?.trim() || user.username
-    const kind = isFounder ? 'Founder' : isCustomer ? 'Customer' : 'HYRAK staff'
+    const kind = isFounder ? 'Founder' : isCustomer ? 'Customer' : 'Hyrak staff'
     const canSwitch = !!workspace && (isCustomer || workspaces.length > 1)
     const label = workspace ? `${name}, workspace ${workspace.name}` : name
 

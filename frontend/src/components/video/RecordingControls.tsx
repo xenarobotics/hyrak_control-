@@ -20,7 +20,7 @@ export function RecordingControls({ videoRef, isStreaming }: Props) {
             {/* Recording status */}
             {state !== 'idle' && (
                 <div className={cn(
-                    'flex items-center gap-1.5 h-8 px-2.5 rounded-md text-[13px] font-bold tabular-nums',
+                    'flex items-center gap-1.5 h-8 pointer-coarse:h-10 pointer-coarse:min-w-10 px-2.5 rounded-md text-[13px] font-bold tabular-nums',
                     'bg-overlay-scrim border',
                     state === 'recording'
                         ? 'border-[var(--overlay-danger)] text-[var(--overlay-danger)]'

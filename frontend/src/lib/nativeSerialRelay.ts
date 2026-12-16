@@ -123,7 +123,7 @@ export async function startNativeSerial(
 ): Promise<void> {
     if (!isDesktopApp()) {
         throw new Error(
-            'Native serial needs the HYRAK desktop app - in a browser tab use the "+" '
+            'Native serial needs the Hyrak desktop app - in a browser tab use the "+" '
             + 'button to grant a radio via Web Serial instead.',
         )
     }
@@ -134,7 +134,7 @@ export async function startNativeSerial(
     if (result && !result.ok) {
         throw new Error(
             `${result.error}. Only one program can hold a serial port - if QGroundControl, `
-            + 'Mission Planner or another HYRAK window has this radio open, close it first.'
+            + 'Mission Planner or another Hyrak window has this radio open, close it first.'
             + (path.startsWith('/dev/')
                 ? ' On Linux you may also need to be in the "dialout" group.'
                 : ''),

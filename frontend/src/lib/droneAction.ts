@@ -12,7 +12,7 @@ export function droneAction(action: string, data: Record<string, unknown> = {}, 
     return new Promise(resolve => {
         const done = (r: ActionResult) => { clearTimeout(t); socket.off('action_result', on); resolve(r) }
         const on = (r: ActionResult) => { if (r?.action === action) done(r) }
-        const t = setTimeout(() => done({ action, ok: false, error: 'No answer from HYRAK. Check the connection' }), timeoutMs)
+        const t = setTimeout(() => done({ action, ok: false, error: 'No answer from Hyrak. Check the connection' }), timeoutMs)
         socket.on('action_result', on)
         socket.emit('drone_action', { action, ...data })
     })

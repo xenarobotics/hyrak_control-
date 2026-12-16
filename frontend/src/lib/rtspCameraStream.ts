@@ -133,7 +133,7 @@ function waitForPreviewUrl(timeoutMs: number): Promise<string> {
  *  is not subject to Chromium's missing software H.265 support. */
 export async function startRtspCameraStream(): Promise<MediaStream> {
     if (!isDesktopApp()) {
-        throw new Error('RTSP camera needs the HYRAK desktop app - a browser tab cannot open RTSP.')
+        throw new Error('RTSP camera needs the Hyrak desktop app - a browser tab cannot open RTSP.')
     }
     await stopRtspCameraStream()
     // Three rungs, best first. The camera's codec decides which one works,

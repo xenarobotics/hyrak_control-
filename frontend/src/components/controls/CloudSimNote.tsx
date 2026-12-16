@@ -12,7 +12,7 @@ export function CloudSimNote({ className, entitled }: { className?: string; enti
     const s = useCloudSimStore(st => st.status)
     if (!entitled) return <p className={className}>{CLOUD_SIM_PREMIUM_NOTE}</p>
     const err = cloudSimErrorText(s)
-    let text = 'Starts a simulated quadcopter on the HYRAK server for this session (about 15-30 s).'
+    let text = 'Starts a simulated quadcopter on the Hyrak server for this session (about 15-30 s).'
     if (s?.state === 'starting') text = 'Starting the simulator on the server...'
     else if (s?.state === 'ready') {
         const mins = Math.round(s.idle_minutes ?? 15)

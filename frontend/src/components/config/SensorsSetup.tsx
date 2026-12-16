@@ -233,7 +233,7 @@ function CalibrateTab({ cal: calHook, live, onOrientation }: {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <HealthStrip live={live} doneSession={doneSession} />
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 380px), 1fr))', gap: 16, alignItems: 'start' }}>
-                <Panel title="Calibration steps" hint={connected ? 'in this order' : 'connect a drone to start'}
+                <Panel title="Calibration steps" hint={connected ? 'in this order' : undefined}
                     right={connected ? <span style={{ fontSize: 13, fontWeight: 700, color: doneCount === required.length ? T.ok : T.muted, fontVariantNumeric: 'tabular-nums' }}>{doneCount} of {required.length} done</span> : undefined}
                     gap={8}>
                     <div aria-hidden style={{ height: 4, borderRadius: 2, background: T.surface2, overflow: 'hidden', marginBottom: 4 }}>
@@ -272,10 +272,10 @@ function CalibrateTab({ cal: calHook, live, onOrientation }: {
                     onRetry={() => start(cal.sensor)}
                     onReboot={() => getSocket().emit('drone_action', { action: 'reboot' })}
                     sceneHeight={340}
-                    idleTitle={!connected ? 'Connect a drone to calibrate'
+                    idleTitle={!connected ? 'Drone model'
                         : nextSensor ? `Next: ${nextSensor.label}`
                         : 'All sensors calibrated'}
-                    idleSub={!connected ? 'Once connected, this model follows the drone\'s live attitude.'
+                    idleSub={!connected ? 'Once connected, it turns the way the drone does.'
                         : nextSensor ? `${STEP_WHAT[nextSensor.key]} Press Start on the left when ready.`
                         : 'This model follows the real drone. Turn it and watch.'}
                     next={cal.sensor ? nextAfter(cal.sensor) : null}
@@ -442,7 +442,7 @@ function SensorsTab({ live, liveAt }: { live: ConfigLive; liveAt: number }) {
     const vp = useVehicleParams()
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <ParamSourceBar what="the sensor list" />
+            <ParamSourceBar />
             <CompassPanel />
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 380px), 1fr))', gap: 16, alignItems: 'start' }}>
                 <InstancePanel />
@@ -467,7 +467,7 @@ function CompassPanel() {
         <Panel title="Compasses" hint={vp.ready ? `${used.length} found` : undefined}
             right={<><Tip text="Every compass PX4 has a calibration for (CAL_MAGn_*). The highest priority healthy one is used for heading. Disable a compass that sits next to power wiring or motors. External compasses need their rotation set; internal ones follow the board." /><ReloadButton /></>}>
             {!vp.ready ? (
-                <p style={{ margin: 0, fontSize: 14, color: T.muted }}>{vp.connected ? 'Reading parameters...' : 'Connect a drone to list its compasses.'}</p>
+                <p style={{ margin: 0, fontSize: 14, color: T.muted }}>{vp.connected ? 'Reading parameters...' : 'The compasses on the drone are listed here.'}</p>
             ) : used.length === 0 ? (
                 <Note tone="warn">No compass calibrated yet. Run it on the Calibrate tab; compasses appear here afterwards.</Note>
             ) : (
@@ -551,7 +551,7 @@ function InstancePanel() {
     return (
         <Panel title="IMUs and barometers" right={<Tip text="Accelerometers, gyroscopes and barometers PX4 has a calibration for. The highest priority healthy one is used; set one to Disabled to take it out of use." />}>
             {!vp.ready ? (
-                <p style={{ margin: 0, fontSize: 14, color: T.muted }}>{vp.connected ? 'Reading parameters...' : 'Connect a drone to list its sensors.'}</p>
+                <p style={{ margin: 0, fontSize: 14, color: T.muted }}>{vp.connected ? 'Reading parameters...' : 'The sensors on the drone are listed here.'}</p>
             ) : rows.length === 0 ? (
                 <p style={{ margin: 0, fontSize: 14, color: T.muted }}>No calibrated IMU or barometer yet.</p>
             ) : (
@@ -610,8 +610,8 @@ function LiveReadings({ live, liveAt }: { live: ConfigLive; liveAt: number }) {
     return (
         <Panel title="Live readings" hint={connected ? (liveAt ? 'from the drone' : 'waiting for data') : undefined}
             right={<Tip text="Raw values straight from the drone's telemetry, read passively. Nothing here is sent to the drone." />}>
-            {!connected ? <p style={{ margin: 0, fontSize: 14, color: T.muted }}>Connect a drone to see live sensor values.</p> : noFeed ? (
-                <Note>No live readings yet. If this stays empty, the HYRAK server needs a restart to pick up live readings.</Note>
+            {!connected ? <p style={{ margin: 0, fontSize: 14, color: T.muted }}>Live sensor values show here.</p> : noFeed ? (
+                <Note>No live readings yet. If this stays empty, the Hyrak server needs a restart to pick up live readings.</Note>
             ) : (
                 <>
                     <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '6px 14px', fontSize: 13, fontVariantNumeric: 'tabular-nums' }}>
@@ -687,7 +687,7 @@ function OrientationTab() {
     const vp = useVehicleParams()
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <ParamSourceBar what="the mounting setup" />
+            <ParamSourceBar />
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 380px), 1fr))', gap: 16, alignItems: 'start' }}>
                 <BoardOrientation />
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>

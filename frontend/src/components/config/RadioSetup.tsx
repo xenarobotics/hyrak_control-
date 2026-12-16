@@ -32,7 +32,8 @@ function lsSet(key: string, val: unknown) {
     try { if (typeof window !== 'undefined') localStorage.setItem(key, JSON.stringify(val)) } catch { /* storage blocked */ }
 }
 
-/** Diagram text at a fixed reading size whatever the SVG's rendered width. */
+/** Diagram text that never reads below 12 px, whatever the SVG's width: scaled
+ *  up in a narrow drawing, left alone in a wide one. */
 function useSvgPx(viewBoxWidth: number) {
     const ref = useRef<SVGSVGElement>(null)
     const [scale, setScale] = useState(1)
@@ -46,7 +47,7 @@ function useSvgPx(viewBoxWidth: number) {
         ro.observe(el)
         return () => ro.disconnect()
     }, [viewBoxWidth])
-    const px = useCallback((size: number) => Math.min(16, Math.max(12, size)) / scale, [scale])
+    const px = useCallback((size: number) => Math.min(16, Math.max(12, size)) / Math.min(scale, 1), [scale])
     return [ref, px] as const
 }
 
@@ -68,7 +69,7 @@ const SWITCHES = [
     { key: 'RC_MAP_KILL_SW', th: 'RC_KILLSWITCH_TH', label: 'Kill switch', tip: 'Stops the motors at once, even in the air. Assign this: it is the hardware answer to a flyaway.' },
     { key: 'RC_MAP_RETURN_SW', th: 'RC_RETURN_TH', label: 'Return switch', tip: 'Flies home (Return mode).' },
     { key: 'RC_MAP_ARM_SW', th: 'RC_ARMSWITCH_TH', label: 'Arm switch', tip: 'Arms and disarms on a switch instead of the stick gesture.' },
-    { key: 'RC_MAP_OFFB_SW', th: 'RC_OFFB_TH', label: 'Offboard switch', tip: 'Hands control to HYRAK (Offboard) and takes it back.' },
+    { key: 'RC_MAP_OFFB_SW', th: 'RC_OFFB_TH', label: 'Offboard switch', tip: 'Hands control to Hyrak (Offboard) and takes it back.' },
     { key: 'RC_MAP_LOITER_SW', th: 'RC_LOITER_TH', label: 'Hold switch', tip: 'Parks the drone where it is.' },
     { key: 'RC_MAP_GEAR_SW', th: 'RC_GEAR_TH', label: 'Landing gear switch', tip: 'Raises and lowers retractable gear.' },
     { key: 'RC_MAP_ENG_MOT', th: 'RC_ENG_MOT_TH', label: 'Engine switch', tip: 'Engine motor control, for fuel engines.' },
@@ -158,7 +159,7 @@ export function RadioSetup() {
                 { id: 'modes', label: 'Flight modes and switches' },
                 { id: 'channels', label: 'Channels' },
             ]} />
-            <ParamSourceBar what="the radio setup" />
+            <ParamSourceBar />
             <div role="tabpanel">
                 {tab === 'transmitter' && <TransmitterTab live={live} />}
                 {tab === 'modes' && <ModesTab live={live} />}
@@ -172,13 +173,12 @@ export function RadioSetup() {
 function LiveSourceNote({ live }: { live: Live }) {
     const connected = useDroneStore(s => s.telemetryStatus === 'connected')
     const rc = useDroneStore(s => s.telemetry?.rc)
-    if (!connected) return <Note>Connect a drone to see your sticks move here and to calibrate them.</Note>
-    if (live.source) return null
+    if (!connected || live.source) return null
     if (rc && !rc.available) return <Note tone="warn">The drone reports no RC receiver signal. Turn the transmitter on and check it is bound.</Note>
     return (
         <Note>
             Waiting for live channel data from the drone.
-            {!live.feedUp && ' If nothing arrives, the HYRAK server needs a restart to pick up live readings.'}
+            {!live.feedUp && ' If nothing arrives, the Hyrak server needs a restart to pick up live readings.'}
             {live.isStaff && live.monStatus && !live.monStatus.listening && ' The staff RC monitor could not open its port either.'}
         </Note>
     )
@@ -310,8 +310,7 @@ function TransmitterTab({ live }: { live: Live }) {
                             <li>Follow {WIZ_STEPS.length} short steps: each stick to its ends, then every switch.</li>
                             <li>Check the result and write it to the drone.</li>
                         </ol>
-                        {!connected ? <Note>Connect a drone first.</Note>
-                            : armed ? <Note tone="warn">Disarm the drone before calibrating.</Note>
+                        {!connected ? null : armed ? <Note tone="warn">Disarm the drone before calibrating.</Note>
                             : !live.live ? <Note>Needs live channel data. Turn the transmitter on.</Note> : null}
                         <div><Btn kind="primary" onClick={begin} disabled={!canStart}><SlidersHorizontal size={15} /> Start calibration</Btn></div>
                     </>

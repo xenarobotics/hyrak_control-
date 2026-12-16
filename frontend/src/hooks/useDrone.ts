@@ -170,10 +170,10 @@ export function useDrone() {
                 return
             }
             if (data?.code === 'taken_over') {
-                // HYRAK operations hold the drone: the takeover banner says
+                // Hyrak operations hold the drone: the takeover banner says
                 // so; the refused button just stops waiting.
                 useDroneStore.setState({ pendingAction: null })
-                console.info('Command held back - HYRAK operations have control')
+                console.info('Command held back - Hyrak operations have control')
                 return
             }
             console.error('Server error', data?.code ?? '', data?.msg)
@@ -194,12 +194,12 @@ export function useDrone() {
         }
 
         // Staff takeover (docs/ACCESS_MODEL.md 8b): the banner, and the quick
-        // hold / return / land HYRAK operations sent without taking over.
+        // hold / return / land Hyrak operations sent without taking over.
         const onTakeoverStatus = (data: { active?: boolean; by?: string; since?: number }) => {
-            store.setTakeover(data?.active ? { by: data.by ?? 'HYRAK operations', since: data.since ?? Date.now() / 1000 } : null)
+            store.setTakeover(data?.active ? { by: data.by ?? 'Hyrak operations', since: data.since ?? Date.now() / 1000 } : null)
         }
         const onStaffIntervention = (data: { action?: string; by?: string }) => {
-            store.setStaffIntervention({ action: data?.action ?? '', by: data?.by ?? 'HYRAK operations', at: Date.now() })
+            store.setStaffIntervention({ action: data?.action ?? '', by: data?.by ?? 'Hyrak operations', at: Date.now() })
         }
 
         // Primary drone telemetry - suppressed when a fleet drone has focus so

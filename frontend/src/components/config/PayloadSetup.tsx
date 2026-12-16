@@ -9,7 +9,7 @@
 
 import React from 'react'
 import { useVehicleParams } from '@/lib/vehicleParams'
-import { Chip, Grid, Note, Panel, ParamSourceBar, ReloadButton, T, type ParamSpec } from '@/components/config/kit'
+import { Chip, Grid, Note, Panel, ParamSourceRow, T, type ParamSpec } from '@/components/config/kit'
 import { ConfirmCommand, SpecRows, WriteLog } from '@/components/config/setupKit'
 
 /** PX4 output function number for "Gripper". */
@@ -32,16 +32,13 @@ export function PayloadSetup() {
         <>
             <Note tone="warn">The gripper will {verb}. Keep fingers clear and hold or remove the payload so it cannot drop.</Note>
             <p style={{ margin: 0, fontSize: 14, color: T.text, lineHeight: 1.5 }}>
-                HYRAK sends MAV_CMD_DO_GRIPPER ({verb}) to the aircraft. It is refused unless the aircraft is disarmed and on the ground.
+                Hyrak sends MAV_CMD_DO_GRIPPER ({verb}) to the aircraft. It is refused unless the aircraft is disarmed and on the ground.
             </p>
         </>
     )
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-                <div style={{ flex: 1, minWidth: 0 }}><ParamSourceBar what="payload settings" /></div>
-                <ReloadButton />
-            </div>
+            <ParamSourceRow />
             <Grid min={360}>
                 <Panel title="Gripper" hint="PX4 payload deliverer"
                     right={vp.ready ? <Chip tone={why ? 'warn' : 'ok'}>{why ? 'Not ready' : 'Ready'}</Chip> : undefined}>
@@ -65,7 +62,7 @@ export function PayloadSetup() {
                     </div>
                 </Panel>
             </Grid>
-            <Note>Drop hooks, winches, lights and speakers that HYRAK drives itself are set up on the Attachments page.</Note>
+            <Note>Drop hooks, winches, lights and speakers that Hyrak drives itself are set up on the Attachments page.</Note>
             <WriteLog />
         </div>
     )

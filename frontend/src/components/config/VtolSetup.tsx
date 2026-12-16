@@ -10,7 +10,7 @@
 
 import React from 'react'
 import { useVehicleParams } from '@/lib/vehicleParams'
-import { Grid, Note, Panel, ParamRow, ParamSourceBar, ReloadButton, T, mix, type ParamSpec } from '@/components/config/kit'
+import { Grid, Note, Panel, ParamRow, ParamSourceRow, T, mix, type ParamSpec } from '@/components/config/kit'
 import { BitmaskRow, SpecRows, WriteLog, useVehicleClass } from '@/components/config/setupKit'
 
 const TYPE: ParamSpec[] = [
@@ -95,10 +95,7 @@ export function VtolSetup() {
     }
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-                <div style={{ flex: 1, minWidth: 0 }}><ParamSourceBar what="VTOL settings" /></div>
-                <ReloadButton />
-            </div>
+            <ParamSourceRow />
             {warn.map(w => <Note key={w} tone="warn">{w}</Note>)}
             {noAirspeed && <Note>No airspeed sensor in use: front transitions are timed by &quot;Transition time without airspeed&quot;, not by airspeed. Choose it from a flight log, with margin.</Note>}
             <TransitionStrip />
@@ -118,7 +115,7 @@ export function VtolSetup() {
                 </Panel>
                 <Panel title="Differential thrust in plane flight" hint="motors steer where surfaces cannot">
                     <BitmaskRow k="VT_FW_DIFTHR_EN" label="Use the motors for" bits={[[0, 'Yaw'], [1, 'Roll'], [2, 'Pitch']]}
-                        tip="An airframe without ailerons or rudder (the HYRAK tandem tilt-wing has no ailerons) can steer with different thrust on each motor." />
+                        tip="An airframe without ailerons or rudder (the Hyrak tandem tilt-wing has no ailerons) can steer with different thrust on each motor." />
                     <SpecRows specs={DIFTHR} compact empty={null} />
                 </Panel>
                 <Panel title="Missions and return"><SpecRows specs={MISSION} compact /></Panel>

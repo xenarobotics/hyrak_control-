@@ -7,7 +7,7 @@
 // the banner showed them as if they were the aircraft's.
 
 import React, { useEffect, useState } from 'react'
-import { Check, Copy, ExternalLink, Pencil, WifiOff } from 'lucide-react'
+import { Check, Copy, ExternalLink, Pencil } from 'lucide-react'
 import { useDroneStore } from '@/store/drone'
 import { useVehicleInfo } from '@/lib/vehicleInfo'
 import { writeParam } from '@/lib/vehicleParams'
@@ -88,15 +88,14 @@ function HyrakRecord() {
             const s = useDroneStore.getState().session
             if (s) setSession({ ...s, drone: { ...drone, name: n } })
             setEditing(false)
-        } catch { setErr('HYRAK did not answer. Try again.') }
+        } catch { setErr('Hyrak did not answer. Try again.') }
     }
 
     if (!drone) {
         return (
-            <Panel title="In HYRAK">
+            <Panel title="In Hyrak">
                 <p style={{ margin: 0, fontSize: 14, color: T.muted, lineHeight: 1.5 }}>
-                    HYRAK names each drone by its flight controller&apos;s hardware ID the first time it connects, and keeps its flight history here.
-                    Connect a drone to see its record.
+                    Hyrak names each drone by its flight controller&apos;s hardware ID the first time it connects, and keeps its flight history here.
                 </p>
             </Panel>
         )
@@ -105,7 +104,7 @@ function HyrakRecord() {
     const total = done.reduce((a, f) => a + (f.duration_s || 0), 0)
     const last = done[0]?.started_at ? new Date(done[0].started_at) : null
     return (
-        <Panel title="In HYRAK" right={drone.is_simulated ? <Chip tone="off">Simulator</Chip> : undefined}>
+        <Panel title="In Hyrak" right={drone.is_simulated ? <Chip tone="off">Simulator</Chip> : undefined}>
             {editing ? (
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                     <input aria-label="Drone name" value={name} autoFocus maxLength={64}
@@ -158,13 +157,13 @@ function SystemIdPanel({ gcsSysid }: { gcsSysid?: number }) {
         <Panel title="MAVLink identity">
             <ParamRow spec={{ key: 'MAV_SYS_ID', label: 'Vehicle system ID', tip: 'Who this aircraft is on the MAVLink link. Every drone on one link needs its own. Applies after a reboot', def: 1, min: 1, max: 250, decimals: 0 }}
                 disabled={armed} onWrite={(_k, v) => setAsk(Math.round(v))} />
-            <Fact label="HYRAK ground ID" value={gcsSysid != null ? String(gcsSysid) : ''} emptyText={connected ? 'Not reported' : '-'} sub="The system ID HYRAK uses on this link. Set by HYRAK, one per link." />
+            <Fact label="Hyrak ground ID" value={gcsSysid != null ? String(gcsSysid) : ''} emptyText={connected ? 'Not reported' : '-'} sub="The system ID Hyrak uses on this link. Set by Hyrak, one per link." />
             <Dialog open={ask != null} onClose={() => !busy && setAsk(null)} title="Change the vehicle system ID">
                 <Note tone="warn">
                     The aircraft will answer as system {ask} after its next reboot. Two drones with the same ID on one link cannot be told apart,
                     and other ground stations or companion computers set to the old ID will lose it.
                 </Note>
-                <p style={{ margin: 0, fontSize: 13, color: T.muted, lineHeight: 1.5 }}>After the reboot, disconnect and connect again so HYRAK addresses the new ID.</p>
+                <p style={{ margin: 0, fontSize: 13, color: T.muted, lineHeight: 1.5 }}>After the reboot, disconnect and connect again so Hyrak addresses the new ID.</p>
                 {msg && <Note tone="danger">{msg}</Note>}
                 <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
                     <Btn onClick={() => setAsk(null)} disabled={busy}>Cancel</Btn>
@@ -189,11 +188,6 @@ export function VehicleSetup() {
             <Grid min={340}>
                 <Panel title="Flight controller" hint="as the drone reports it"
                     right={i?.release ? <Chip tone={i.release === 'release' ? 'ok' : 'warn'}>{i.release}</Chip> : undefined}>
-                    {!connected && (
-                        <Note icon={<WifiOff size={15} style={{ color: T.muted, flexShrink: 0, marginTop: 2 }} />}>
-                            <b>No drone connected.</b> Connect one on the Connection page to read its firmware, board and hardware ID.
-                        </Note>
-                    )}
                     {connected && !info && <p style={{ margin: 0, fontSize: 14, color: T.muted }}>Asking the flight controller...</p>}
                     {(!connected || info) && (
                         <>

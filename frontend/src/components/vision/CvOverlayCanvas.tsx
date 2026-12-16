@@ -106,6 +106,17 @@ function overlayFont(H: number): string {
     return `700 ${Math.max(14, Math.round(H * 0.017))}px ${family}`
 }
 
+// A subject the pilot can tap: a light line with a dark one around it, so it
+// shows on any background, and its number kept inside the picture.
+function drawPick(ctx: CanvasRenderingContext2D, box: number[], id: number, W: number, H: number) {
+    const [x1, y1, x2, y2] = box
+    const t = Math.max(2, H * 0.003)
+    drawBrackets(ctx, x1, y1, x2, y2, 'rgba(8,12,18,0.75)', t * 2.4)
+    drawBrackets(ctx, x1, y1, x2, y2, C.white, t)
+    const w = ctx.measureText(`#${id}`).width + 16
+    drawBadge(ctx, `#${id}`, Math.min(Math.max(4, x1), W - w - 4), Math.max(30, y1 - 6))
+}
+
 function drawBadge(
     ctx: CanvasRenderingContext2D, text: string, x: number, y: number,
     fg = C.white, _bg?: string,
@@ -237,7 +248,7 @@ function drawHumanTracking(ctx: CanvasRenderingContext2D, r: CVResult, W: number
         if (p.id === selectedId) continue
         const [x1, y1, x2, y2] = p.box
         ctx.globalAlpha = alphaOf(p)
-        drawBrackets(ctx, x1, y1, x2, y2, C.dim, 1)
+        drawPick(ctx, [x1, y1, x2, y2], p.id, W, H)
     }
     ctx.globalAlpha = 1
 
@@ -257,7 +268,7 @@ function drawHumanTracking(ctx: CanvasRenderingContext2D, r: CVResult, W: number
             ctx.beginPath(); ctx.arc(cx, cy, 3, 0, Math.PI * 2); ctx.fill()
             drawBadge(ctx, `#${selectedId}  TRACKING`, x1, Math.max(16, y1 - 4))
         } else {
-            drawBrackets(ctx, x1, y1, x2, y2, C.lightGray, 1)
+            drawBrackets(ctx, x1, y1, x2, y2, C.hover, 3)
             drawBadge(ctx, `#${selectedId}  SELECTED`, x1, Math.max(16, y1 - 4), C.lightGray)
         }
     }

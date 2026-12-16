@@ -79,9 +79,9 @@ export function FirmwareSetup() {
                 <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
                     <Cpu size={20} style={{ color: T.muted, flexShrink: 0, marginTop: 2 }} aria-hidden />
                     <div>
-                        <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: T.text }}>Firmware flashing needs the HYRAK desktop app</h3>
+                        <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: T.text }}>Firmware flashing needs the Hyrak desktop app</h3>
                         <p style={{ margin: '6px 0 0', fontSize: 14, lineHeight: 1.55, color: T.muted, maxWidth: '64ch' }}>
-                            Installing PX4 talks to the flight controller&apos;s bootloader over USB in the few seconds after it powers up. A browser tab cannot do that reliably. Open this page in the HYRAK desktop app on the computer the board is plugged into.
+                            Installing PX4 talks to the flight controller&apos;s bootloader over USB in the few seconds after it powers up. A browser tab cannot do that reliably. Open this page in the Hyrak desktop app on the computer the board is plugged into.
                         </p>
                     </div>
                 </div>
@@ -89,7 +89,7 @@ export function FirmwareSetup() {
         )
     }
     if (!api) {
-        return <Note tone="warn">This copy of the HYRAK desktop app is older than firmware flashing. Update it from Settings, About, then come back here.</Note>
+        return <Note tone="warn">This copy of the Hyrak desktop app is older than firmware flashing. Update it from Settings, About, then come back here.</Note>
     }
 
     const flashing = FLASHING.includes(st.state)
@@ -144,7 +144,7 @@ export function FirmwareSetup() {
                     <ol style={{ margin: 0, paddingLeft: 20, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 14, lineHeight: 1.5, color: T.text }}>
                         <li><b>Unplug the flight controller</b> from USB, and from its battery if it has one connected.</li>
                         <li>Press <b>Start</b>, then plug the board in with a USB cable straight to this computer (no hub if you can avoid it).</li>
-                        <li>HYRAK finds the board and shows which firmware fits. Nothing is erased until you confirm.</li>
+                        <li>Hyrak finds the board and shows which firmware fits. Nothing is erased until you confirm.</li>
                     </ol>
                     <Note tone="warn">Flash on the ground only, never armed. Parameters usually survive; note anything important first.</Note>
                     {linked && <Note>The vehicle link will be closed when you press Start.</Note>}
@@ -231,7 +231,7 @@ export function FirmwareSetup() {
                                 style={{ position: 'absolute', width: 1, height: 1, opacity: 0, overflow: 'hidden' }} />
                         </label>
                     )}
-                    <Note tone="warn">Installing erases the current firmware. Keep the cable in until HYRAK says it is done (usually under a minute).</Note>
+                    <Note tone="warn">Installing erases the current firmware. Keep the cable in until Hyrak says it is done (usually under a minute).</Note>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                         <Btn kind="primary" big onClick={flash} disabled={choice === 'custom' && !file}>Install firmware</Btn>
                         <Btn onClick={cancel} title="Restart the board with the firmware it already has">Leave the board as it is</Btn>
@@ -242,7 +242,7 @@ export function FirmwareSetup() {
             {flashing && (
                 <Panel title={`${PHASE[st.state] ?? 'Working'}...`}>
                     <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 700, color: T.warn }}>
-                        <AlertTriangle size={16} aria-hidden /> Do not unplug the board or close HYRAK.
+                        <AlertTriangle size={16} aria-hidden /> Do not unplug the board or close Hyrak.
                     </div>
                     <div role="progressbar" aria-label={PHASE[st.state]} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}
                         style={{ height: 10, borderRadius: 999, background: T.surface2, border: `1px solid ${T.border}`, overflow: 'hidden' }}>

@@ -195,7 +195,7 @@ export function ModulePerformance() {
                         : (receiver.accel === 'hardware' ? 'GPU*' : 'CPU')}
                     tone={receiver.transcode === false || receiver.accel === 'hardware' ? 'normal' : 'warn'}
                     title={receiver.why
-                        ?? 'The decode path the HYRAK Receiver settled on for this machine.'}
+                        ?? 'The decode path the Hyrak Receiver settled on for this machine.'}
                 />
             )}
 

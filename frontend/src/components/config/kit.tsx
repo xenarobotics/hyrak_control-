@@ -6,7 +6,7 @@
 // tabular numerals, 12 px floor, theme tokens only.
 
 import React, { useEffect, useRef, useState } from 'react'
-import { Check, Info, Loader, RefreshCw, WifiOff, AlertTriangle, X } from 'lucide-react'
+import { Check, Info, Loader, RefreshCw, AlertTriangle, X } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { OptionSelect } from '@/components/config/OptionSelect'
 import { reloadParams, useVehicleParams, writeParam } from '@/lib/vehicleParams'
@@ -143,16 +143,11 @@ export function Toggle({ value, onChange, disabled, label }: { value: boolean; o
     )
 }
 
-/** Where the page's numbers come from: no drone, downloading, failed, or live. */
-export function ParamSourceBar({ what = 'these settings' }: { what?: string }) {
+/** Trouble with the page's numbers: downloading, failed, or not PX4. With no
+ *  drone the bar on top of the Vehicle page already says so, once. */
+export function ParamSourceBar() {
     const { connected, loading, error, params, has } = useVehicleParams()
-    if (!connected) {
-        return (
-            <Note icon={<WifiOff size={15} style={{ color: T.muted, flexShrink: 0, marginTop: 2 }} />}>
-                <b>No drone connected.</b> Connect one from the Fly tab to read and change {what}. Values shown are PX4 defaults, for reference.
-            </Note>
-        )
-    }
+    if (!connected) return null
     if (loading && !params) {
         return (
             <Note icon={<Loader size={15} className="animate-spin" style={{ color: T.accent, flexShrink: 0, marginTop: 2 }} />}>
@@ -172,6 +167,19 @@ export function ParamSourceBar({ what = 'these settings' }: { what?: string }) {
         return <Note tone="warn">This aircraft does not look like PX4 (no SYS_AUTOSTART). These pages follow PX4 parameter names.</Note>
     }
     return null
+}
+
+/** The line above a page of parameters: the source bar and Reload. Nothing to
+ *  say and nothing to reload without a drone, so then it is not there. */
+export function ParamSourceRow() {
+    const { connected } = useVehicleParams()
+    if (!connected) return null
+    return (
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+            <div style={{ flex: 1, minWidth: 0 }}><ParamSourceBar /></div>
+            <ReloadButton />
+        </div>
+    )
 }
 
 export function ReloadButton() {

@@ -73,7 +73,7 @@ export const LAYER_LABELS: Record<ZoneLayer, string> = {
 /** "HYRAK pilot" on the platform workspace, plain "Pilot" on a customer's. */
 export function roleLabel(role: MemberRole | null | undefined, kind?: WorkspaceKind): string {
     if (!role) return '-'
-    if (kind === 'platform' && (role === 'pilot' || role === 'viewer')) return `HYRAK ${role}`
+    if (kind === 'platform' && (role === 'pilot' || role === 'viewer')) return `Hyrak ${role}`
     return ROLE_LABELS[role] ?? role
 }
 

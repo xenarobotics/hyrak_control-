@@ -1,7 +1,8 @@
 // Colour and icon for a PX4 parameter group, the way the earlier HYRAK
 // parameter browser drew them. PX4 has about 75 groups; each family of
 // groups (estimation, control, safety, outputs, ...) shares one colour so the
-// sidebar and the cards stay calm while still telling groups apart.
+// sidebar and the cards stay calm while still telling groups apart. No family
+// uses the warning or danger colours: those mean something is wrong.
 
 import type React from 'react'
 import {
@@ -22,9 +23,9 @@ const MUTED = 'hsl(var(--app-text-muted))'
 
 // First match wins, so the specific patterns come before the broad ones.
 const RULES: [RegExp, GroupStyle][] = [
-    [/circuit breaker|failure detector/i, { color: 'var(--app-danger)', icon: AlertTriangle }],
-    [/commander|geofence/i, { color: 'var(--app-danger)', icon: Shield }],
-    [/battery/i, { color: 'var(--app-warn)', icon: Battery }],
+    [/circuit breaker|failure detector/i, { color: BLUE, icon: AlertTriangle }],
+    [/commander|geofence/i, { color: BLUE, icon: Shield }],
+    [/battery/i, { color: TEAL, icon: Battery }],
     [/return/i, { color: 'var(--app-accent)', icon: CornerDownLeft }],
     [/thermal/i, { color: MUTED, icon: Thermometer }],
     [/land detector/i, { color: 'var(--app-ok)', icon: Plane }],

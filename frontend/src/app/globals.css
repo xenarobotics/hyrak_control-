@@ -49,6 +49,9 @@
   --color-app-text-subtle: hsl(var(--app-text-subtle));
   --color-app-accent: var(--app-accent);
   --color-app-accent-ink: var(--app-accent-ink);
+  /* text-app-accent only: the accent as small text needs the deeper shade on
+     light (the fill stays bright). */
+  --text-color-app-accent: var(--app-selected-ink);
   --color-app-accent-soft: var(--app-accent-soft);
   --color-app-ok: var(--app-ok);
   --color-app-ok-soft: var(--app-ok-soft);
@@ -79,7 +82,7 @@
   --app-text-subtle: 240 3% 46%;
   --app-sidebar: 240 12% 97.5%;
   --app-accent: #E8561A;
-  --app-accent-ink: #FFFFFF;
+  --app-accent-ink: #160B05;
   --app-accent-soft: rgba(232, 86, 26, 0.10);
   --app-ok: #1D7444;
   --app-ok-soft: color-mix(in srgb, #1D7444 12%, transparent);

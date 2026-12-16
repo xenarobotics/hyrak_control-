@@ -7,7 +7,7 @@
 // link (lib/configLive) and the session's message log (store/drone).
 
 import React, { useState } from 'react'
-import { Check, AlertTriangle, WifiOff } from 'lucide-react'
+import { Check, AlertTriangle } from 'lucide-react'
 import { Chip, Grid, Note, Panel, T, Tip, Toggle } from '@/components/config/kit'
 import { useConfigLive } from '@/lib/configLive'
 import { useDroneStore } from '@/store/drone'
@@ -73,9 +73,7 @@ export function HealthPanel() {
 
     if (!connected) {
         return (
-            <Note icon={<WifiOff size={15} style={{ color: T.muted, flexShrink: 0, marginTop: 2 }} />}>
-                <b>No drone connected.</b> Connect one from the Fly tab to read its estimator and sensor health.
-            </Note>
+            <Note>The drone&apos;s estimator and sensor health show here.</Note>
         )
     }
     const flags = est?.flags ?? null

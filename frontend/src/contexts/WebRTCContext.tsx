@@ -126,8 +126,12 @@ export function WebRTCProvider({ children }: { children: ReactNode }) {
 
     // One body for start and restart: the only difference is which
     // useWebRTC entry point gets the (possibly null) local stream.
-    const runStream = useCallback(async (go: (s: MediaStream | null) => Promise<void>) => {
-        if (isLoading || pending) return
+    // What the pilot asked for, kept through drops: set by a start, cleared
+    // only by their own stop.
+    const wantedRef = useRef(false)
+    const runStream = useCallback(async (go: (s: MediaStream | null) => Promise<void>, force = false) => {
+        if ((isLoading || pending) && !force) return
+        wantedRef.current = true
         setPending(true)
         // Server-sourced feeds (air-unit UDP, SIYI RTSP): no browser camera
         // involved at all - the backend pulls frames directly.
@@ -168,9 +172,13 @@ export function WebRTCProvider({ children }: { children: ReactNode }) {
             let camId = selectedCameraId
             if (!camId) camId = (await scanCameras())[0]?.deviceId ?? ''
             if (!camId) { setPending(false); return }
+            setRtspCameraError(null)
             const stream = await startCamera(camId)
             if (stream) {
                 await go(stream)
+            } else {
+                setPending(false)
+                setRtspCameraError('The camera did not open. Check that no other app is using it.')
             }
         } catch (e) {
             console.error('startStream failed:', e)
@@ -181,9 +189,10 @@ export function WebRTCProvider({ children }: { children: ReactNode }) {
     }, [selectedCameraId, isLoading, pending, startCamera, scanCameras])
 
     const startStream = useCallback(() => runStream(startWebRTC), [runStream, startWebRTC])
-    const restartStream = useCallback(() => runStream(restartWebRTC), [runStream, restartWebRTC])
+    const restartStream = useCallback(() => runStream(restartWebRTC, true), [runStream, restartWebRTC])
 
     const stopStream = useCallback(() => {
+        wantedRef.current = false
         setPending(false)
         stopWebRTC()
         stopCamera()
@@ -197,14 +206,14 @@ export function WebRTCProvider({ children }: { children: ReactNode }) {
     // peer connection: the local gst/receiver/datachannel processes and the
     // relay port are still fine, and a full stop/start would kill them and
     // come back with a NEW relay port (see useWebRTC.restartStream).
-    const streamingRef = useRef(isStreaming)
-    useEffect(() => { streamingRef.current = isStreaming }, [isStreaming])
+    // It asks what was WANTED, not whether a picture is up: a second drop
+    // during the restart found no picture and left the page dead.
     useEffect(() => {
         let t: ReturnType<typeof setTimeout> | null = null
         const onResumed = () => {
-            if (!streamingRef.current) return
+            if (!wantedRef.current) return
             if (t) clearTimeout(t)
-            t = setTimeout(() => { t = null; void restartStream() }, 600)
+            t = setTimeout(() => { t = null; if (wantedRef.current) void restartStream() }, 600)
         }
         window.addEventListener('hyrak-session-resumed', onResumed)
         return () => { window.removeEventListener('hyrak-session-resumed', onResumed); if (t) clearTimeout(t) }

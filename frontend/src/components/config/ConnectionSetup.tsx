@@ -15,7 +15,7 @@ import { useLiveScope } from '@/hooks/useLiveScope'
 import { useTelemetryLink } from '@/hooks/useTelemetryLink'
 import { DeviceSelector } from '@/components/controls/DeviceSelector'
 import { getRfDownlinkPort, setRfDownlinkPort, getRfUplinkPort, setRfUplinkPort, getRfUplinkHost, setRfUplinkHost } from '@/lib/rfBridge'
-import { Btn, Chip, FOCUS_RING, Grid, Note, Panel, T, mix } from '@/components/config/kit'
+import { Btn, Chip, FOCUS_RING, Grid, Panel, T, mix } from '@/components/config/kit'
 import { Fact } from '@/components/config/VehicleSetup'
 
 // Sentinel address for the wfb-ng air-unit preset: connect() fires
@@ -53,12 +53,12 @@ function LinkPath({ connected, linkLabel }: { connected: boolean; linkLabel: str
     const nodes = [
         { icon: Cpu, title: 'Flight controller', sub: 'on the drone' },
         { icon: Radio, title: linkLabel || 'Radio or simulator', sub: 'the telemetry link' },
-        { icon: Laptop, title: 'This device', sub: 'browser or HYRAK desktop app' },
-        { icon: Cloud, title: 'HYRAK', sub: 'ground station in the cloud' },
+        { icon: Laptop, title: 'This device', sub: 'browser or Hyrak desktop app' },
+        { icon: Cloud, title: 'Hyrak', sub: 'ground station in the cloud' },
     ]
     const c = connected ? T.ok : T.muted
     return (
-        <ol role="list" aria-label={`Flight controller, ${linkLabel || 'link'}, this device, HYRAK: ${connected ? 'connected' : 'not connected'}`}
+        <ol role="list" aria-label={`Flight controller, ${linkLabel || 'link'}, this device, Hyrak: ${connected ? 'connected' : 'not connected'}`}
             style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column' }}>
             {nodes.map((n, i) => (
                 <li key={n.title} style={{ display: 'flex', gap: 12, minHeight: i < nodes.length - 1 ? 50 : 0 }}>
@@ -88,9 +88,7 @@ function LinkHealth({ linkLabel }: { linkLabel: string }) {
     if (!connected) {
         return (
             <Panel title="Link health">
-                <Note icon={<WifiOff size={15} style={{ color: T.muted, flexShrink: 0, marginTop: 2 }} />}>
-                    {telStatus === 'connecting' ? 'Connecting...' : 'No drone connected. Pick a link and connect to see how it is doing.'}
-                </Note>
+                <p style={{ margin: 0, fontSize: 14, color: T.muted }}>{telStatus === 'connecting' ? 'Connecting...' : 'Message rates and delay show here once the link is up.'}</p>
             </Panel>
         )
     }
@@ -111,7 +109,7 @@ function LinkHealth({ linkLabel }: { linkLabel: string }) {
                 sub={Object.keys(rates).length ? Object.entries(rates).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', ') + ' (measured on arrival)' : undefined} />
             <Fact label="Tuned for" value={i?.link_kind === 'radio' ? 'Telemetry radio (lower rates)' : i?.link_kind ? 'Local network (full rates)' : ''} />
             <Fact label="Vehicle system ID" value={i?.vehicle_sysid != null ? String(i.vehicle_sysid) : ''} />
-            <Fact label="HYRAK ground ID" value={i?.gcs_sysid != null ? String(i.gcs_sysid) : ''} />
+            <Fact label="Hyrak ground ID" value={i?.gcs_sysid != null ? String(i.gcs_sysid) : ''} />
             <Fact label="Server endpoint" value={i?.address} mono />
         </Panel>
     )
@@ -127,7 +125,7 @@ function LinkThroughput() {
     const asked: Record<string, number> = { position: 8, attitude: 10 }
     const tone = (m: number, a: number) => !a ? T.muted : m / a >= 0.85 ? T.ok : m / a >= 0.55 ? T.warn : T.danger
     return (
-        <Panel title="Throughput" hint="measured against what HYRAK asks for">
+        <Panel title="Throughput" hint="measured against what Hyrak asks for">
             {Object.entries(measured).map(([k, v]) => {
                 const want = asked[k] ?? 0
                 return (
@@ -167,7 +165,7 @@ function CustomAddress() {
             <summary className={'flex cursor-pointer list-none items-center gap-2 rounded-[10px] px-4 py-3 text-app-text hover:bg-app-surface-2 transition-colors ' + FOCUS_RING} style={{ fontSize: 14, fontWeight: 700, flexWrap: 'wrap' }}>
                 <ChevronRight size={16} aria-hidden className="text-app-text-muted transition-transform duration-200 group-open:rotate-90" />
                 Advanced: custom MAVLink address
-                <span style={{ fontSize: 13, fontWeight: 400, color: T.muted }}>a port the HYRAK server opens itself (staff)</span>
+                <span style={{ fontSize: 13, fontWeight: 400, color: T.muted }}>a port the Hyrak server opens itself (staff)</span>
             </summary>
             <div style={{ padding: '4px 16px 16px', display: 'flex', flexDirection: 'column', gap: 14 }}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -262,7 +260,7 @@ export function ConnectionSetup() {
                     <Panel title="How the link works">
                         <LinkPath connected={connected} linkLabel={linkLabel} />
                         <p style={{ margin: 0, fontSize: 13, color: T.muted, lineHeight: 1.6 }}>
-                            HYRAK is the ground station and companion computer, in the cloud. The drone&apos;s MAVLink reaches it through this
+                            Hyrak is the ground station and companion computer, in the cloud. The drone&apos;s MAVLink reaches it through this
                             device: a radio or flight controller plugged in here, or a simulator on this machine through the desktop app.
                             Commands go back the same way, so keep this tab or the app open while flying.
                         </p>

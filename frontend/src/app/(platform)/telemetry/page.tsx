@@ -26,7 +26,7 @@ import { VehicleSetup } from '@/components/config/VehicleSetup'
 import { ConnectionSetup } from '@/components/config/ConnectionSetup'
 import { FrameIcon, airframeById, kindFromAutostart, kindFromMavType } from '@/components/config/airframes'
 import { useVehicleInfo } from '@/lib/vehicleInfo'
-import { PageHeader } from '@/components/config/kit'
+import { Btn, PageHeader } from '@/components/config/kit'
 import { MavlinkConsole } from '@/components/config/MavlinkConsole'
 import { ParametersSetup } from '@/components/config/ParametersSetup'
 import { LogsSetup } from '@/components/config/LogsSetup'
@@ -40,6 +40,7 @@ import { GpsSetup } from '@/components/config/GpsSetup'
 import { PayloadSetup } from '@/components/config/PayloadSetup'
 import { TrafficSetup } from '@/components/config/TrafficSetup'
 import { useVehicleClass } from '@/components/config/setupKit'
+import { useLiveScope } from '@/hooks/useLiveScope'
 
 function hColor(pct: number, locked = false) {
     if (locked) return 'hsl(var(--app-text-muted))'
@@ -54,7 +55,7 @@ type SectionId = 'connection' | 'vehicle' | 'sensors' | 'radio' | 'power' | 'act
 
 
 const DOMAIN_META: { id: SectionId; label: string; icon: React.ElementType; desc: string }[] = [
-    { id: 'connection', label: 'Connection',  icon: Radio,             desc: 'How HYRAK reaches the drone: pick the link and watch its health' },
+    { id: 'connection', label: 'Connection',  icon: Radio,             desc: 'How Hyrak reaches the drone: pick the link and watch its health' },
     { id: 'vehicle',    label: 'Vehicle',     icon: Plane,             desc: 'Firmware, board, IDs and airframe' },
     { id: 'sensors',    label: 'Sensors',     icon: Gauge,             desc: 'Live sensor health and calibration' },
     { id: 'radio',      label: 'Radio & RC',  icon: SlidersHorizontal, desc: 'Stick calibration, live channels, flight modes and switches' },
@@ -71,11 +72,16 @@ const DOMAIN_META: { id: SectionId; label: string; icon: React.ElementType; desc
     { id: 'traffic',    label: 'Traffic & Remote ID', icon: Radar,     desc: 'ADS-B traffic, transponder and Remote ID' },
     { id: 'parameters', label: 'Parameters',   icon: Terminal,          desc: 'Search, edit, import and export every parameter' },
     { id: 'console',    label: 'PX4 console', icon: SquareTerminal,    desc: 'The flight controller shell over MAVLink, for diagnostics' },
-    { id: 'logs',       label: 'Logs',        icon: FileText,          desc: 'Flight logs on the SD card, and the flights HYRAK recorded' },
+    { id: 'logs',       label: 'Logs',        icon: FileText,          desc: 'Flight logs on the SD card, and the flights Hyrak recorded' },
     { id: 'analyze',    label: 'Analyze',     icon: Activity,          desc: 'MAVLink inspector, vibration, logs and geotagging' },
     { id: 'firmware',   label: 'Firmware',    icon: Cpu,               desc: 'Install or update PX4 on the flight controller over USB (desktop app)' },
     { id: 'attachments', label: 'Attachments', icon: Package,           desc: 'Hook, gripper, winch, light, speaker, sprayer' },
 ]
+
+// Sections whose fields show PX4's defaults while no drone is connected.
+const DEFAULTS_SHOWN: ReadonlySet<SectionId | 'overview'> = new Set<SectionId>([
+    'sensors', 'gps', 'radio', 'power', 'actuators', 'safety', 'behaviour', 'flight', 'vtol', 'camera', 'payload', 'traffic', 'parameters',
+])
 
 // ── Base SVG ──────────────────────────────────────────────────────────────────
 
@@ -146,7 +152,14 @@ function ReadinessRow({ label, icon: Icon, state, value, action, onClick }: {
 
 /** Who the aircraft is, from the drone and HYRAK's record of it: the
  *  registry name, the airframe PX4 is set to, the firmware it reports. */
-function VehicleBanner({ readiness }: { readiness: number | null }) {
+function VehicleBanner({ readiness, defaults, onConnect }: {
+    readiness: number | null
+    /** The open section fills its fields with PX4 defaults until a drone is there. */
+    defaults: boolean
+    /** Opens the Connection section; absent when it is open already. */
+    onConnect?: () => void
+}) {
+    const { viewOnly } = useLiveScope()
     const telStatus = useDroneStore(s => s.telemetryStatus)
     const drone = useDroneStore(s => s.session?.drone ?? null)
     const connected = telStatus === 'connected'
@@ -157,21 +170,37 @@ function VehicleBanner({ readiness }: { readiness: number | null }) {
     const frameName = airframeById(autostart)?.name ?? (autostart ? `Airframe ${autostart}` : info?.vehicle_type)
     const fw = info?.firmware ? `${info.autopilot ? info.autopilot + ' ' : ''}${info.firmware}` : info?.autopilot
     const chip: React.CSSProperties = { fontSize: 12, fontWeight: 700, padding: '2px 8px', borderRadius: 999, color: 'hsl(var(--app-text-muted))', background: 'hsl(var(--app-surface-2))', border: '1px solid hsl(var(--app-border))', whiteSpace: 'nowrap' }
-    const title = drone?.name ?? (connected ? 'Connected drone' : 'No drone connected')
+    const title = drone?.name ?? 'Connected drone'
+
+    // Said here once for the whole page; the sections do not repeat it.
+    if (!connected) {
+        const connecting = telStatus === 'connecting'
+        return (
+            <header style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 52, padding: '8px clamp(16px, 3vw, 24px)', borderBottom: '1px solid hsl(var(--app-border))', background: 'hsl(var(--app-surface))', flexShrink: 0 }}>
+                <h1 className="sr-only">Vehicle</h1>
+                <WifiOff size={16} aria-hidden style={{ color: 'hsl(var(--app-text-muted))', flexShrink: 0 }} />
+                <p role="status" style={{ flex: 1, minWidth: 0, margin: 0, fontSize: 14, lineHeight: 1.4, color: 'hsl(var(--app-text-muted))' }}>
+                    <b style={{ color: 'hsl(var(--app-text))' }}>{connecting ? 'Connecting to the drone' : 'No drone connected'}</b>
+                    {defaults && <span className="max-sm:hidden">. Values shown are PX4 defaults.</span>}
+                </p>
+                {onConnect && !connecting && !viewOnly && <Btn kind="primary" onClick={onConnect}><Wifi size={14} aria-hidden />Connect</Btn>}
+            </header>
+        )
+    }
     return (
         <header style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px clamp(16px, 3vw, 24px)', borderBottom: '1px solid hsl(var(--app-border))', background: 'hsl(var(--app-surface))', flexShrink: 0, flexWrap: 'wrap' }}>
-            <span style={{ color: connected ? 'var(--app-accent)' : 'hsl(var(--app-text-subtle))', display: 'flex' }}><FrameIcon kind={kind} size={40} /></span>
+            <span style={{ color: 'var(--app-accent)', display: 'flex' }}><FrameIcon kind={kind} size={40} /></span>
             <div style={{ flex: '1 1 220px', minWidth: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <h1 style={{ fontSize: 22, fontWeight: 700, color: connected ? 'hsl(var(--app-text))' : 'hsl(var(--app-text-muted))', margin: 0, lineHeight: 1.25 }}>{title}</h1>
-                    {connected && frameName && <span style={chip}>{frameName}</span>}
-                    {connected && fw && <span style={chip}>{fw}</span>}
+                    <h1 style={{ fontSize: 22, fontWeight: 700, color: 'hsl(var(--app-text))', margin: 0, lineHeight: 1.25 }}>{title}</h1>
+                    {frameName && <span style={chip}>{frameName}</span>}
+                    {fw && <span style={chip}>{fw}</span>}
                     {drone?.is_simulated && <span style={chip}>Simulator</span>}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, minWidth: 0 }}>
-                    {connected ? <Wifi size={14} style={{ color: 'var(--app-ok)', flexShrink: 0 }} /> : <WifiOff size={14} style={{ color: 'hsl(var(--app-text-muted))', flexShrink: 0 }} />}
-                    <span style={{ fontSize: 13, fontWeight: 600, color: connected ? 'var(--app-ok)' : 'hsl(var(--app-text-muted))' }}>{connected ? 'Connected' : 'Not connected'}</span>
-                    {connected && info?.address && <span className="font-code" style={{ fontSize: 12, color: 'hsl(var(--app-text-muted))', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{info.address}</span>}
+                    <Wifi size={14} style={{ color: 'var(--app-ok)', flexShrink: 0 }} />
+                    <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--app-ok)' }}>Connected</span>
+                    {info?.address && <span className="font-code" style={{ fontSize: 12, color: 'hsl(var(--app-text-muted))', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{info.address}</span>}
                 </div>
             </div>
             {readiness != null && (
@@ -339,7 +368,7 @@ export default function ConfigPage() {
     const LOSS_WORD: Record<number, string> = { 0: 'nothing', 1: 'Hold', 2: 'Return', 3: 'Land', 5: 'Terminate', 6: 'Lockdown' }
     const BAT_ACT_WORD: Record<number, string> = { 0: 'warn only', 2: 'land at critical', 3: 'return at critical' }
     const paramRow = (fill: () => { state: RowState; value: string }): { state: RowState; value: string } =>
-        !connected ? { state: 'idle', value: 'Needs a drone' } : !vp.params ? { state: 'idle', value: vp.loading ? 'Reading parameters' : 'Parameters not read' } : fill()
+        !connected ? { state: 'idle', value: '' } : !vp.params ? { state: 'idle', value: vp.loading ? 'Reading parameters' : 'Parameters not read' } : fill()
     const powerRow = paramRow(() => {
         const cells = pv('BAT1_N_CELLS', 'BAT_N_CELLS') ?? 0, cap = pv('BAT1_CAPACITY', 'BAT_CAPACITY') ?? -1
         const act = pv('COM_LOW_BAT_ACT'), crit = pv('BAT_CRIT_THR')
@@ -366,31 +395,32 @@ export default function ConfigPage() {
     })
     const flightRow = paramRow(() => ({ state: 'ok', value: `Takeoff ${pv('MIS_TAKEOFF_ALT') ?? '?'} m, max ${pv('MPC_XY_VEL_MAX') ?? '?'} m/s` }))
     const attachmentsValue = !fitted.droneId ? 'Needs a drone' : fitted.attachments.length ? fitted.attachments.map(x => x.name).join(', ') : 'None fitted'
-    const vehicleRow: { state: RowState; value: string } = !connected ? { state: 'idle', value: 'Needs a drone' } : {
+    const vehicleRow: { state: RowState; value: string } = !connected ? { state: 'idle', value: '' } : {
         state: 'ok',
         value: [boundDrone?.name, airframeById(vp.get('SYS_AUTOSTART'))?.name ?? (vp.get('SYS_AUTOSTART') ? `Airframe ${vp.get('SYS_AUTOSTART')}` : vInfo?.vehicle_type),
             vInfo?.firmware ? `${vInfo.autopilot ?? ''} ${vInfo.firmware}`.trim() : null].filter(Boolean).join(', ') || 'Connected',
     }
     const rows: { id: SectionId; state: RowState; value: string; action?: string }[] = [
         { id: 'vehicle',     ...vehicleRow },
-        { id: 'connection',  state: connected ? 'ok' : 'idle', value: connected ? 'Connected' : 'Not connected', action: connected ? undefined : 'Connect' },
-        { id: 'sensors',     state: !connected ? 'idle' : sensorOK === 4 ? 'ok' : 'warn', value: !connected ? 'Needs a drone' : `${sensorOK} of 4 healthy`, action: connected && sensorOK < 4 ? 'Calibrate' : undefined },
+        { id: 'connection',  state: connected ? 'ok' : 'idle', value: 'Connected', action: connected ? undefined : 'Connect' },
+        { id: 'sensors',     state: !connected ? 'idle' : sensorOK === 4 ? 'ok' : 'warn', value: !connected ? '' : `${sensorOK} of 4 healthy`, action: connected && sensorOK < 4 ? 'Calibrate' : undefined },
         { id: 'radio',       ...radioRow },
         { id: 'power',       ...powerRow },
         { id: 'actuators',   ...actuatorRow },
         { id: 'safety',      ...safetyRow, action: safetyRow.state === 'warn' ? 'Fix' : undefined },
         { id: 'gps',         state: !connected ? 'idle' : (telemetry?.gps?.fix_type ?? 0) >= 3 ? 'ok' : 'warn',
-            value: !connected ? 'Needs a drone' : `${({ 0: 'No GPS', 1: 'No fix', 2: '2D fix', 3: '3D fix', 4: 'DGPS', 5: 'RTK float', 6: 'RTK fixed' } as Record<number, string>)[telemetry?.gps?.fix_type ?? 0] ?? 'Fix ' + telemetry?.gps?.fix_type}, ${telemetry?.gps?.satellites_visible ?? 0} satellites` },
+            value: !connected ? '' : `${({ 0: 'No GPS', 1: 'No fix', 2: '2D fix', 3: '3D fix', 4: 'DGPS', 5: 'RTK float', 6: 'RTK fixed' } as Record<number, string>)[telemetry?.gps?.fix_type ?? 0] ?? 'Fix ' + telemetry?.gps?.fix_type}, ${telemetry?.gps?.satellites_visible ?? 0} satellites` },
         { id: 'behaviour',   ...flightRow },
         ...(vclass.vtol && vp.params ? [{ id: 'vtol' as const, ...paramRow(() => ({ state: 'ok' as RowState, value: `Plane at ${pv('VT_ARSP_TRANS') ?? '?'} m/s, front transition ${pv('VT_F_TRANS_DUR') ?? '?'} s` })) }] : []),
         { id: 'camera',      ...cameraRow },
         { id: 'attachments', state: fitted.droneId ? 'ok' : 'idle', value: attachmentsValue },
-        { id: 'parameters',  state: 'none', value: vp.params ? `${Object.keys(vp.params).length} parameters` : 'All PX4 parameters', action: 'Open' },
+        { id: 'parameters',  state: connected ? 'none' : 'idle', value: vp.params ? `${Object.keys(vp.params).length} parameters` : 'All PX4 parameters', action: 'Open' },
     ]
 
     return (
         <div style={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-            <VehicleBanner readiness={readiness} />
+            <VehicleBanner readiness={readiness} defaults={DEFAULTS_SHOWN.has(section)}
+                onConnect={section === 'connection' ? undefined : () => select('connection')} />
 
             <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
                 <SectionNav current={section} onSelect={select} items={navItems} />
@@ -412,12 +442,11 @@ export default function ConfigPage() {
                                 <section aria-label="Readiness" style={{ borderRadius: 14, background: 'hsl(var(--app-surface))', overflow: 'hidden' }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 16px', borderBottom: '1px solid hsl(var(--app-border))' }}>
                                         <h3 style={{ fontSize: 14, fontWeight: 700, color: 'hsl(var(--app-text))', margin: 0, flex: 1 }}>Readiness</h3>
-                                        {!connected && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'hsl(var(--app-text-muted))' }}><WifiOff size={14} aria-hidden /> Connect a drone to check sensors</span>}
                                     </div>
                                     <ul style={{ margin: 0, padding: 0 }} className="divide-y divide-app-border">
                                         {rows.map(r => {
                                             const d = DOMAIN_META.find(x => x.id === r.id)!
-                                            return <ReadinessRow key={r.id} label={d.label} icon={d.icon} state={r.state} value={r.value} action={r.action} onClick={() => select(r.id)} />
+                                            return <ReadinessRow key={r.id} label={d.label} icon={d.icon} state={r.state} value={connected ? r.value : d.desc} action={r.action} onClick={() => select(r.id)} />
                                         })}
                                     </ul>
                                 </section>

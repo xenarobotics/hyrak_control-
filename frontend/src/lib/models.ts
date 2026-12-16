@@ -196,20 +196,20 @@ export type Result<T> = { ok: true; data: T } | { ok: false; error: ApiProblem }
  *  routes may send { error, hint }. Any of them becomes { message, hint }. */
 export function problemFrom(data: unknown, status: number): ApiProblem {
     const fallback = status === 0
-        ? 'The HYRAK server could not be reached. Check the connection and try again.'
+        ? 'The Hyrak server could not be reached. Check the connection and try again.'
         : status === 403
             ? 'Your role in this workspace cannot do this. Ask a workspace admin.'
             : status === 413
-                ? 'This file is larger than the upload limit. Export a smaller model or ask HYRAK to raise the limit.'
-                : 'Something went wrong on the HYRAK server. Try again in a moment.'
+                ? 'This file is larger than the upload limit. Export a smaller model or ask Hyrak to raise the limit.'
+                : 'Something went wrong on the Hyrak server. Try again in a moment.'
     const d = (data ?? {}) as Record<string, unknown>
     const detail = d.detail
     // FastAPI request validation (422): a list of {loc, msg}. Say which field.
     if (Array.isArray(detail) && detail.length) {
         const first = detail[0] as { loc?: unknown[]; msg?: string }
         const field = Array.isArray(first.loc) ? String(first.loc[first.loc.length - 1]) : 'request'
-        return { message: `HYRAK could not accept this request (${field}: ${first.msg ?? 'invalid'}).`,
-            hint: 'Try again. If it keeps happening, tell HYRAK what you clicked.', status }
+        return { message: `Hyrak could not accept this request (${field}: ${first.msg ?? 'invalid'}).`,
+            hint: 'Try again. If it keeps happening, tell Hyrak what you clicked.', status }
     }
     const obj = (detail && typeof detail === 'object' && !Array.isArray(detail) ? detail : d) as Record<string, unknown>
     const pick = (...keys: string[]) => {
@@ -582,14 +582,14 @@ export function preflightFile(file: File, maxBytes = 500 * 1024 * 1024): ApiProb
     const ext = name.includes('.') ? name.slice(name.lastIndexOf('.')) : ''
     if (ext === '.pt' || ext === '.pth') {
         return {
-            message: `"${file.name}" is a PyTorch model. HYRAK runs ONNX models for now.`,
+            message: `"${file.name}" is a PyTorch model. Hyrak runs ONNX models for now.`,
             hint: 'Export it to ONNX first, for example: yolo export model=best.pt format=onnx',
             status: 0,
         }
     }
     if (ext === '.safetensors' || ext === '.bin' || ext === '.ckpt' || ext === '.h5' || ext === '.tflite' || ext === '.engine') {
         return {
-            message: `"${file.name}" is not an ONNX file. HYRAK runs ONNX models for now.`,
+            message: `"${file.name}" is not an ONNX file. Hyrak runs ONNX models for now.`,
             hint: 'Export the model to ONNX (.onnx) and drop that file here.',
             status: 0,
         }
@@ -600,7 +600,7 @@ export function preflightFile(file: File, maxBytes = 500 * 1024 * 1024): ApiProb
     if (file.size > maxBytes) {
         return {
             message: `This file is ${Math.round(file.size / 1024 / 1024)} MB; the limit is ${Math.round(maxBytes / 1024 / 1024)} MB.`,
-            hint: 'Export a smaller model, or ask HYRAK to raise the limit for your workspace.',
+            hint: 'Export a smaller model, or ask Hyrak to raise the limit for your workspace.',
             status: 0,
         }
     }
@@ -637,7 +637,7 @@ export function parseHfLink(raw: string): { repo: string; file: string | null } 
 /** Text a customer can send to HYRAK to ask for the premium feature. */
 export function accessRequestText(workspaceName: string | null, workspaceId: string | null): string {
     return [
-        'Hello HYRAK,',
+        'Hello Hyrak,',
         '',
         `Please turn on Custom models for our workspace${workspaceName ? ` "${workspaceName}"` : ''}${workspaceId ? ` (id ${workspaceId})` : ''}.`,
         'We would like to run our own ONNX models on the drone video.',

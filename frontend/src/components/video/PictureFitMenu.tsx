@@ -21,8 +21,8 @@ export function useVideoAspect(): VideoAspect {
     return useClientValueOn(VIDEO_FIT_EVENT, getVideoAspect, 'fill')
 }
 
-export function PictureFitMenu({ placement = 'below', className }: {
-    placement?: 'below' | 'above'; className?: string
+export function PictureFitMenu({ placement = 'below', className, iconOnly = false }: {
+    placement?: 'below' | 'above'; className?: string; iconOnly?: boolean
 }) {
     const aspect = useVideoAspect()
     const [open, setOpen] = useState(false)
@@ -82,9 +82,9 @@ export function PictureFitMenu({ placement = 'below', className }: {
             <button ref={triggerRef} onClick={toggle}
                 aria-haspopup="menu" aria-expanded={open} aria-controls={open ? listId : undefined}
                 title={`Picture: ${current.label}. ${current.hint}`} aria-label={`Picture: ${current.label}`}
-                className={cn(OVERLAY_BTN, FOCUS_OVERLAY, 'h-8')}>
+                className={cn(OVERLAY_BTN, FOCUS_OVERLAY, 'h-8 pointer-coarse:h-10', iconOnly && 'h-9 w-9 px-0')}>
                 <Ratio size={14} aria-hidden />
-                <span>{current.label}</span>
+                {!iconOnly && <span>{current.label}</span>}
             </button>
             {open && (
                 <div ref={listRef} id={listId} role="menu" aria-label="Picture" onKeyDown={onListKey}

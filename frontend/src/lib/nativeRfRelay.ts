@@ -75,7 +75,7 @@ export async function startNativeRfRelay(
 ): Promise<void> {
     if (!isDesktopApp()) {
         throw new Error(
-            'Native RF telemetry needs the HYRAK desktop app - a browser tab cannot read a raw '
+            'Native RF telemetry needs the Hyrak desktop app - a browser tab cannot read a raw '
             + 'UDP socket. Use the WebSocket relay agent option instead, or run the desktop app.',
         )
     }

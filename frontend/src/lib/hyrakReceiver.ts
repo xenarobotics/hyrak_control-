@@ -157,7 +157,7 @@ if (typeof window !== 'undefined' && isDesktopApp()) {
             })
             lastError = null
         } else {
-            lastError = meta.error ? String(meta.error) : 'HYRAK Receiver stopped'
+            lastError = meta.error ? String(meta.error) : 'Hyrak Receiver stopped'
             console.error('[hyrak-receiver] stopped:', lastError,
                 meta.log ? String(meta.log).slice(-300) : '')
             publish(null)
@@ -170,7 +170,7 @@ if (typeof window !== 'undefined' && isDesktopApp()) {
 export async function startReceiver(alloc?: RelayAllocation): Promise<ReceiverStatus> {
     if (!isDesktopApp()) {
         throw new Error(
-            'The HYRAK Receiver needs the desktop app - a browser tab cannot open a '
+            'The Hyrak Receiver needs the desktop app - a browser tab cannot open a '
             + 'UDP socket or speak RTSP/SRT.')
     }
     await stopReceiver()
@@ -224,7 +224,7 @@ export async function startReceiver(alloc?: RelayAllocation): Promise<ReceiverSt
     })
 
     if (!result?.ok) {
-        const msg = result?.error ?? 'Could not start the HYRAK Receiver'
+        const msg = result?.error ?? 'Could not start the Hyrak Receiver'
         lastError = msg
         throw new Error(msg)
     }

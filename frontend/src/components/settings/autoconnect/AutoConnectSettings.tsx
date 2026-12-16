@@ -53,14 +53,14 @@ export function AutoConnectGroup() {
     if (desktop && unsupported) {
         return (
             <p style={{ ...S_NOTE, padding: '12px 0' }}>
-                This copy of the HYRAK desktop app is older than auto-connect. Update it from Settings, About, then come back here.
+                This copy of the Hyrak desktop app is older than auto-connect. Update it from Settings, About, then come back here.
             </p>
         )
     }
 
-    const subRow = (label: string, sub: string, key: 'usb' | 'sik' | 'udp') => (
+    const subRow = (label: string, sub: string, key: 'usb' | 'sik' | 'udp', tip?: string) => (
         <div style={{ paddingLeft: 16 }}>
-            <PrefRow label={label} sub={sub}
+            <PrefRow label={label} sub={sub} tip={tip}
                 right={<Switch label={label} value={config[key]} disabled={off} onChange={v => set({ [key]: v })} />} />
         </div>
     )
@@ -76,22 +76,21 @@ export function AutoConnectGroup() {
         <>
             <PrefRow
                 label="Auto-connect to vehicles"
-                sub={desktop
-                    ? 'Connects by itself when a flight controller or telemetry radio is plugged in, or a simulator starts sending on UDP 14550, like QGroundControl.'
-                    : 'Reconnects USB devices this browser has already been allowed to use (with the + button on the Link card) as soon as they are plugged in. A browser cannot open a new device on its own: pick it once with +, after that it connects by itself. The desktop app also finds new devices and UDP simulators.'}
-                tip="It never takes over a link you already have. After you disconnect, every device that was plugged in at that moment is left alone until you unplug it and plug it back in. A device is only used once a MAVLink heartbeat has been heard from it."
+                sub={desktop ? 'Connects when a drone or radio is plugged in, or a simulator starts.' : 'Connects again when a USB device you have used before is plugged in.'}
+                tip={`${desktop ? '' : 'A browser needs you to pick a new device once, with the + button on the Link card. The desktop app also finds new devices and simulators. '}It never replaces a link you already have. After you disconnect, a device is left alone until you plug it in again.`}
                 right={<Switch label="Auto-connect to vehicles" value={config.enabled} onChange={v => set({ enabled: v })} />}
             />
             {browserNoSerial && (
                 <p style={{ ...S_NOTE, padding: '8px 0 0' }}>This browser has no USB serial support, so only the desktop app can auto-connect here.</p>
             )}
-            {subRow('USB flight controllers', 'Pixhawk, Cube, Holybro, ARK and other PX4 or ArduPilot boards on a USB cable.', 'usb')}
+            {subRow('USB flight controllers', 'Pixhawk, Cube, Holybro, ARK and other PX4 or ArduPilot boards.', 'usb')}
             {subRow('SiK / 3DR telemetry radios', 'FTDI and CP210x radios, opened at 57600 baud.', 'sik')}
-            {desktop && subRow('UDP 14550 (simulator and companion)', 'PX4 SITL and most companion computers send here. If you fly with a HYRAK air unit, pick it on the Link card once and auto-connect uses it.', 'udp')}
+            {desktop && subRow('UDP 14550 (simulator and companion)', 'PX4 SITL and most companion computers.', 'udp', 'To use a Hyrak air unit, pick it on the Link card once. Auto-connect uses it after that.')}
             {desktop && (
                 <div style={{ paddingLeft: 32 }}>
                     <PrefRow label="Also accept UDP from other computers"
-                        sub="Off: only a simulator or program on this computer is connected automatically. Turn on for a companion computer, air unit or simulator elsewhere on your network. Anything on that network could then send a heartbeat and be connected, so only use it on a network you trust."
+                        sub="Only on a network you trust."
+                        tip="Off: only programs on this computer connect. On: a companion computer, air unit or simulator elsewhere on your network can connect too, and so can anything else there."
                         right={<Switch label="Also accept UDP from other computers" value={config.udpLan} disabled={off || !config.udp} onChange={v => set({ udpLan: v })} />} />
                 </div>
             )}
@@ -114,9 +113,6 @@ export function AutoConnectGroup() {
                     ))}
                 </ul>
             )}
-            <p style={{ ...S_NOTE, padding: '12px 0 0' }}>
-                Saved on this {desktop ? 'computer' : 'browser'} only.
-            </p>
         </>
     )
 }

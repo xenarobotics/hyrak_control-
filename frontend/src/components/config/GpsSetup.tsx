@@ -18,7 +18,7 @@ import { Play, Square } from 'lucide-react'
 import { getSocket } from '@/lib/socket'
 import { useDroneStore } from '@/store/drone'
 import { useVehicleParams } from '@/lib/vehicleParams'
-import { Btn, Chip, Grid, Note, Panel, ParamRow, ParamSourceBar, Readout, ReloadButton, SubTabs, T, Tip, Toggle, FOCUS_RING, type ParamSpec, type Tone } from '@/components/config/kit'
+import { Btn, Chip, Grid, Note, Panel, ParamRow, ParamSourceRow, Readout, SubTabs, T, Tip, Toggle, FOCUS_RING, type ParamSpec, type Tone } from '@/components/config/kit'
 import { BitmaskRow, SpecRows, WriteLog, useSetupLive, type GpsRaw } from '@/components/config/setupKit'
 
 const FIX: Record<number, { label: string; tone: Tone }> = {
@@ -85,10 +85,7 @@ export function GpsSetup() {
     const live = useSetupLive()
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-                <div style={{ flex: 1, minWidth: 0 }}><ParamSourceBar what="GPS settings" /></div>
-                <ReloadButton />
-            </div>
+            <ParamSourceRow />
             <SubTabs label="GPS and RTK" value={tab} onChange={setTab} tabs={[
                 { id: 'status', label: 'Status' },
                 { id: 'receivers', label: 'Receivers' },
@@ -125,7 +122,7 @@ const mm = (v?: number) => v == null || v <= 0 || v >= 4294967295 ? null : v / 1
 function StatusTab({ live, at }: { live: ReturnType<typeof useSetupLive>['data']; at: number }) {
     const connected = useDroneStore(s => s.telemetryStatus === 'connected')
     const gps = useDroneStore(s => s.telemetry?.gps)
-    if (!connected) return <Note>Connect a drone to see its GPS. The settings on the other tabs show PX4 defaults until then.</Note>
+    if (!connected) return <Note>Fix, satellites and accuracy show here.</Note>
     const r1 = live.GPS_RAW_INT
     const r2 = live.GPS2_RAW
     return (
@@ -288,7 +285,7 @@ function NtripPanel() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <Grid min={360}>
                 <Panel title="NTRIP caster" hint="RTK corrections over the internet"
-                    right={<Tip text="HYRAK's cloud connects to the caster and forwards its RTCM corrections to the drone's GPS over this session's link, the way QGroundControl does from a laptop. The username and password are sent to the server for this session only, kept in memory while corrections run, and never stored or logged." />}>
+                    right={<Tip text="Hyrak's cloud connects to the caster and forwards its RTCM corrections to the drone's GPS over this session's link, the way QGroundControl does from a laptop. The username and password are sent to the server for this session only, kept in memory while corrections run, and never stored or logged." />}>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
                         {field('host', 'Caster host', { placeholder: 'rtk2go.com', width: 220 })}
                         {field('port', 'Port', { mode: 'numeric', width: 90 })}

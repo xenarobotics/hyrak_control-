@@ -38,13 +38,13 @@ export default function ResetPage() {
         setBusy(false)
         if (r.ok) { setDone(true); return }
         setError(r.status === 404 || r.status === 410
-            ? 'This reset link is not valid any more. It may have been used or expired. Ask HYRAK for a new one.'
+            ? 'This reset link is not valid any more. It may have been used or expired. Ask Hyrak for a new one.'
             : r.error)
     }
 
     if (done) {
         return (
-            <AuthFrame title="Password changed" sub="HYRAK">
+            <AuthFrame title="Password changed" sub="Hyrak">
                 <p style={AUTH_NOTE}>Sign in with your new password.</p>
                 <Link href="/login" style={AUTH_PRIMARY}>
                     Go to sign in

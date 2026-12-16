@@ -7,7 +7,6 @@
 
 import React, { useState } from 'react'
 import { useDroneStore } from '@/store/drone'
-import { WifiOff } from 'lucide-react'
 import { Chip, Grid, Note, Panel, T } from '@/components/config/kit'
 import { useConfigLive } from '@/lib/configLive'
 import { LevelBar, LevelScale, levelOf } from './LevelBar'
@@ -27,9 +26,7 @@ export function VibrationPanel() {
 
     if (!connected) {
         return (
-            <Note icon={<WifiOff size={15} style={{ color: T.muted, flexShrink: 0, marginTop: 2 }} />}>
-                <b>No drone connected.</b> Connect one from the Fly tab to read its vibration levels.
-            </Note>
+            <Note>The drone&apos;s vibration levels show here.</Note>
         )
     }
     const worst = v ? Math.max(v.vibration_x ?? 0, v.vibration_y ?? 0, v.vibration_z ?? 0) : null

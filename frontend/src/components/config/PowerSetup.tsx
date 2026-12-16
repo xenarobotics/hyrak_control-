@@ -13,7 +13,7 @@ import { useDroneStore } from '@/store/drone'
 import { useVehicleParams, writeParam } from '@/lib/vehicleParams'
 import { droneAction } from '@/lib/droneAction'
 import {
-    Btn, Chip, Dialog, Grid, Note, NumberBox, Panel, ParamRow, ParamSourceBar, Readout, ReloadButton, SubTabs, T, mix,
+    Btn, Chip, Dialog, Grid, Note, NumberBox, Panel, ParamRow, ParamSourceRow, Readout, SubTabs, T, mix,
     resolveKey, type ParamSpec,
 } from '@/components/config/kit'
 
@@ -69,10 +69,7 @@ export function PowerSetup() {
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-                <div style={{ flex: 1, minWidth: 0 }}><ParamSourceBar what="the battery setup" /></div>
-                <ReloadButton />
-            </div>
+            <ParamSourceRow />
 
             <SubTabs label="Battery" value={tab} onChange={setTab} tabs={[
                 { id: '1', label: 'Battery 1' },
@@ -115,7 +112,7 @@ function LiveBattery() {
     const crit = (vp.get('BAT_CRIT_THR') ?? 0.07) * 100
     const tone = pct == null ? undefined : pct <= crit ? 'danger' as const : pct <= low ? 'warn' as const : 'ok' as const
     return (
-        <Panel title="Now" hint={connected ? 'live from the drone' : 'connect a drone for live readings'}
+        <Panel title="Now" hint={connected ? 'live from the drone' : undefined}
             right={<Battery size={16} style={{ color: T.muted }} aria-hidden />}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 16 }}>
                 <Readout label="Pack voltage" value={v != null ? v.toFixed(2) : '-'} unit="V" />
@@ -154,7 +151,7 @@ function PackRange({ n }: { n: number }) {
                 {pos != null && <span style={{ position: 'absolute', top: -4, bottom: -4, left: `calc(${pos * 100}% - 2px)`, width: 4, borderRadius: 2, background: T.text, transition: 'left var(--dur) var(--ease-out)' }} />}
             </div>
             <p style={{ margin: 0, fontSize: 13, color: T.muted }}>
-                {cells}S pack. {live != null ? <>Live {live.toFixed(2)} V, {(live / cells).toFixed(2)} V per cell.</> : 'Connect a drone to see where the pack sits now.'}
+                {cells}S pack. {live != null ? <>Live {live.toFixed(2)} V, {(live / cells).toFixed(2)} V per cell.</> : null}
             </p>
         </div>
     )

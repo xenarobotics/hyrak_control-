@@ -9,7 +9,7 @@
 
 import React from 'react'
 import { useVehicleParams } from '@/lib/vehicleParams'
-import { Grid, Note, Panel, ParamSourceBar, ReloadButton, T, type ParamSpec } from '@/components/config/kit'
+import { Grid, Note, Panel, ParamSourceRow, T, type ParamSpec } from '@/components/config/kit'
 import { BitmaskRow, SpecRows, WriteLog, useVehicleClass } from '@/components/config/setupKit'
 
 const SPEEDS: ParamSpec[] = [
@@ -71,21 +71,18 @@ export function FlightBehaviour() {
     const vxy = vp.get('MPC_XY_VEL_MAX'), cruise = vp.get('MPC_XY_CRUISE')
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-                <div style={{ flex: 1, minWidth: 0 }}><ParamSourceBar what="flight behaviour" /></div>
-                <ReloadButton />
-            </div>
+            <ParamSourceRow />
             {vp.ready && a1 != null && a2 != null && a2 > a1 && <Note tone="warn">The final-speed height ({a2} m) is above the slow-down height ({a1} m). PX4 needs it lower.</Note>}
             {vp.ready && vxy != null && cruise != null && cruise > vxy && <Note tone="warn">Mission cruise speed ({cruise} m/s) is above the max horizontal speed ({vxy} m/s); PX4 caps it at the max.</Note>}
             <Grid min={360}>
-                <Panel title="Speeds" hint="Position mode, missions and HYRAK's automatic flight"><SpecRows specs={SPEEDS} /></Panel>
+                <Panel title="Speeds" hint="Position mode, missions and Hyrak's automatic flight"><SpecRows specs={SPEEDS} /></Panel>
                 <Panel title="Smoothness" hint="acceleration, jerk and turning"><SpecRows specs={SMOOTH} /></Panel>
                 <Panel title="Takeoff and landing" hint="final landing speed is on Safety"><SpecRows specs={TAKEOFF_LAND} /></Panel>
                 <Panel title="Missions"><SpecRows specs={MISSION.filter(s => s.key !== 'NAV_FW_ALT_RAD' || vc.fw)} /></Panel>
                 <Panel title="Weathervane"><SpecRows specs={WEATHERVANE} empty={<p style={{ margin: 0, fontSize: 13, color: T.muted }}>This firmware has no weathervane.</p>} /></Panel>
                 <Panel title="Pilot override" hint="sticks take over from automatic flight">
-                    <BitmaskRow k="COM_RC_OVERRIDE" label="Moving the sticks takes over in" bits={[[0, 'Missions and Return'], [1, 'Offboard (HYRAK tracking, follow)']]}
-                        tip="Moving the sticks past the threshold switches to Position mode. Offboard is how HYRAK flies tracking, follow and avoidance." />
+                    <BitmaskRow k="COM_RC_OVERRIDE" label="Moving the sticks takes over in" bits={[[0, 'Missions and Return'], [1, 'Offboard (Hyrak tracking, follow)']]}
+                        tip="Moving the sticks past the threshold switches to Position mode. Offboard is how Hyrak flies tracking, follow and avoidance." />
                 </Panel>
             </Grid>
             <WriteLog />

@@ -138,7 +138,7 @@ export function UpdatePrompt() {
                 {stage === 'available' && (
                     <>
                         <p style={{ color: 'hsl(var(--app-text-muted))' }}>
-                            HYRAK {version} is ready to download.
+                            Hyrak {version} is ready to download.
                         </p>
                         <div className="flex gap-2">
                             <button
@@ -220,7 +220,7 @@ export function UpdatePrompt() {
                 {stage === 'ready' && (
                     <>
                         <p style={{ color: 'hsl(var(--app-text-muted))' }}>
-                            HYRAK {version} is downloaded. Restart to finish (a few seconds).
+                            Hyrak {version} is downloaded. Restart to finish (a few seconds).
                         </p>
                         <button
                             type="button"

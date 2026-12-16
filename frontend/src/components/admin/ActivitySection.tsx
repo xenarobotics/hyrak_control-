@@ -93,7 +93,7 @@ export function ActivitySection({ workspaceId }: { workspaceId: string }) {
                                 {s.in_air ? <Tag label="In air" tone="amber" /> : s.armed ? <Tag label="ARMED" tone="red" /> : null}
                                 {s.video && <Tag label="Video" tone="emerald" />}
                                 {s.ai_mode !== 'manual-control' && <Tag label={s.ai_mode} tone="violet" />}
-                                {s.takeover && <Tag label={`HYRAK CONTROL (${s.takeover.by})`} tone="red" />}
+                                {s.takeover && <Tag label={`Hyrak control (${s.takeover.by})`} tone="red" />}
                             </div>
                         ))}
                     </div>

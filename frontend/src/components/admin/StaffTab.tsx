@@ -262,7 +262,7 @@ function GrantPanel({ initialLogin, staff, workspaces, zones, onGranted }: {
         setError(''); setOk('')
         const who = login.trim()
         if (!who) { setError('Enter the email or username of the account.'); return }
-        if (!target) { setError(kind === 'manager' ? 'Pick a workspace.' : 'The HYRAK workspace is not visible.'); return }
+        if (!target) { setError(kind === 'manager' ? 'Pick a workspace.' : 'The Hyrak workspace is not visible.'); return }
         if (kind === 'airspace' && draft.length < 3) { setError('Draw the area on the map: an airspace manager always has one.'); return }
         if (draft.length > 0 && draft.length < 3) { setError('An area needs at least 3 vertices, or clear it.'); return }
         const area: GeoPolygon | null = draft.length >= 3 ? polygonFromPoints(draft) : null
@@ -314,7 +314,7 @@ function GrantPanel({ initialLogin, staff, workspaces, zones, onGranted }: {
                             options={[{ value: '', label: 'Pick a workspace' }, ...customers.map(w => ({ value: w.id, label: w.name }))]} />
                     </div>
                 ) : (
-                    <div className="text-[12px] text-app-text-muted">Held on {platform?.name ?? 'HYRAK'}.</div>
+                    <div className="text-[12px] text-app-text-muted">Held on {platform?.name ?? 'Hyrak'}.</div>
                 )}
                 <div>
                     <label htmlFor="grant-title" className={LABEL_CLS}>Title</label>

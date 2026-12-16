@@ -107,24 +107,24 @@ function LockedContent({ reason, workspaceId, workspaceName, onBack }: {
             </div>
             <ul className={s.lockList}>
                 <li><Boxes size={16} aria-hidden /><span>Run a model trained for your job, like spotting cracks, counting crops or finding your equipment.</span></li>
-                <li><Upload size={16} aria-hidden /><span>Pick one HYRAK recommends, search Hugging Face, or upload an .onnx file. HYRAK checks and tests it for you.</span></li>
-                <li><ShieldCheck size={16} aria-hidden /><span>It runs on the HYRAK server like the built-in models, with the same boxes on the video.</span></li>
+                <li><Upload size={16} aria-hidden /><span>Pick one Hyrak recommends, search Hugging Face, or upload an .onnx file. Hyrak checks and tests it for you.</span></li>
+                <li><ShieldCheck size={16} aria-hidden /><span>It runs on the Hyrak server like the built-in models, with the same boxes on the video.</span></li>
             </ul>
             <Callout tone="info" title="How to get it">
                 <span>
-                    {reason ?? 'Custom models are not turned on for this workspace yet.'} Send HYRAK the request below and we switch it on.
-                    The HYRAK models keep working in the meantime.
+                    {reason ?? 'Custom models are not turned on for this workspace yet.'} Send Hyrak the request below and we switch it on.
+                    The Hyrak models keep working in the meantime.
                 </span>
             </Callout>
             <div className={s.field}>
                 <span className={s.label}>Request</span>
                 <pre className={s.inset} style={{ padding: 10, whiteSpace: 'pre-wrap', fontSize: 'var(--cm-small)', margin: 0, fontFamily: 'inherit' }}>{text}</pre>
-                {copied === 'ok' && <p className={s.help} role="status">Copied. Paste it in an email or message to your HYRAK contact.</p>}
+                {copied === 'ok' && <p className={s.help} role="status">Copied. Paste it in an email or message to your Hyrak contact.</p>}
                 {copied === 'failed' && <p className={s.help} role="status">Copying is blocked in this browser. Select the text above and copy it by hand.</p>}
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <button type="button" className={cn(s.btn, s.primary)} onClick={copy}>
-                    <Copy size={13} aria-hidden /> Copy request for HYRAK
+                    <Copy size={13} aria-hidden /> Copy request for Hyrak
                 </button>
                 {onBack && (
                     <button type="button" className={s.btn} onClick={onBack}>
@@ -521,8 +521,8 @@ function AddFlow({ open, onOpenChange, workspaceId, onSaved, addState, reason, w
     return (
         <SlideOver open={open} onOpenChange={close} title={addState === 'none' ? 'Browse models' : 'Add a model'}
             description={addState === 'none'
-                ? 'Models HYRAK recommends for drones, and every vision model on Hugging Face.'
-                : 'Pick one HYRAK recommends, browse every vision model on Hugging Face, or bring your own. HYRAK checks it and runs it on the live video.'}
+                ? 'Models Hyrak recommends for drones, and every vision model on Hugging Face.'
+                : 'Pick one Hyrak recommends, browse every vision model on Hugging Face, or bring your own. Hyrak checks it and runs it on the live video.'}
             head={addState === 'add' ? stepper : undefined} foot={foot}>
             {stage === 'choose' && (
                 <div className={s.tabs} role="tablist" aria-label="Where the model comes from" onKeyDown={onTabKey}>
@@ -570,7 +570,7 @@ function AddFlow({ open, onOpenChange, workspaceId, onSaved, addState, reason, w
                                     actions={<button type="button" className={s.btn} onClick={() => setLockAsk(true)}>
                                         <Lock size={13} aria-hidden /> See how to get it
                                     </button>}>
-                                    <span>Ask HYRAK to turn on Custom models for this workspace. The HYRAK models keep working.</span>
+                                    <span>Ask Hyrak to turn on Custom models for this workspace. The Hyrak models keep working.</span>
                                 </Callout>
                             )}
                             {browseErr && (
@@ -621,7 +621,7 @@ function AddFlow({ open, onOpenChange, workspaceId, onSaved, addState, reason, w
                             ))}
                         </div>
                         {detectedTask && task !== detectedTask && (
-                            <p className={s.help}>HYRAK read this model as &quot;{TASK_WORDS[detectedTask].title.toLowerCase()}&quot;. Changing it runs the test again.</p>
+                            <p className={s.help}>Hyrak read this model as &quot;{TASK_WORDS[detectedTask].title.toLowerCase()}&quot;. Changing it runs the test again.</p>
                         )}
                     </div>
 
@@ -740,7 +740,7 @@ function ChooseStep({ file, fileErr, link, linkErr, inspect, hfFile, chooseErr, 
                     onChange={e => onLink(e.target.value)} onBlur={onLinkBlur} onFocus={onLinkFocus} />
                 {linkErr
                     ? <p id="cm-hf-err" className={s.fieldErr} role="alert">{linkErr}</p>
-                    : <p id="cm-hf-help" className={s.help}>A public model repo that contains an .onnx file. HYRAK pins the exact version.</p>}
+                    : <p id="cm-hf-help" className={s.help}>A public model repo that contains an .onnx file. Hyrak pins the exact version.</p>}
                 <HfSummary inspect={inspect} hfFile={hfFile} onHfFile={onHfFile}
                     onEdit={() => linkInput.current?.focus()} />
             </div>

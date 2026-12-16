@@ -88,7 +88,7 @@ if (typeof window !== 'undefined' && isDesktopApp()) {
  *  SRT destination; omit it for a preview-only run (no AI uplink). */
 export async function startGstPipeline(alloc?: RelayAllocation): Promise<string | null> {
     if (!isDesktopApp()) {
-        throw new Error('GStreamer video needs the HYRAK desktop app - a browser tab cannot run a pipeline.')
+        throw new Error('GStreamer video needs the Hyrak desktop app - a browser tab cannot run a pipeline.')
     }
     await stopGstPipeline()
     lastError = null

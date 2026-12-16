@@ -143,7 +143,7 @@ export function ParametersSetup() {
 
     const exportFile = () => {
         if (!vp.params) return
-        const lines = ['# Onboard parameters for Vehicle 1', `# Saved by HYRAK ${new Date().toISOString()}`, '#', '# Vehicle-Id\tComponent-Id\tName\tValue\tType']
+        const lines = ['# Onboard parameters for Vehicle 1', `# Saved by Hyrak ${new Date().toISOString()}`, '#', '# Vehicle-Id\tComponent-Id\tName\tValue\tType']
         for (const [k, p] of Object.entries(vp.params).sort(([a], [b]) => a.localeCompare(b))) {
             lines.push(`1\t1\t${k}\t${p.type === 'int' ? Math.round(p.value) : Number(p.value.toPrecision(9))}\t${p.type === 'int' ? 6 : 9}`)
         }
@@ -202,7 +202,7 @@ export function ParametersSetup() {
             </div>
 
             {/* Where the values come from */}
-            <ParamSourceBar what="parameters" />
+            <ParamSourceBar />
             {live && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderRadius: 8, flexWrap: 'wrap',
                     background: mix(T.ok, 6), border: `1px solid ${mix(T.ok, 22)}` }}>
@@ -250,10 +250,10 @@ export function ParametersSetup() {
                     <>
                         <nav aria-label="Parameter groups" className="hidden md:flex"
                             style={{ flex: '0 0 230px', flexDirection: 'column', gap: 2, position: 'sticky', top: 8, maxHeight: 'calc(100vh - 120px)', overflowY: 'auto', paddingRight: 2 }}>
-                            <SidebarItem label={ALL} count={base.length} style={ALL_STYLE} active={activeGroup === ALL} onClick={() => pickGroup(ALL)} />
+                            <SidebarItem label={ALL} count={base.length} icon={ALL_STYLE.icon} active={activeGroup === ALL} onClick={() => pickGroup(ALL)} />
                             <div aria-hidden style={{ height: 1, background: T.border, margin: '4px 6px' }} />
                             {groups.map(([g, n]) => (
-                                <SidebarItem key={g} label={g} count={n} style={groupStyle(g)} active={g === activeGroup} onClick={() => pickGroup(g)} />
+                                <SidebarItem key={g} label={g} count={n} icon={groupStyle(g).icon} active={g === activeGroup} onClick={() => pickGroup(g)} />
                             ))}
                             {!expert && (
                                 <button type="button" onClick={() => setExpert(true)} className={FOCUS_RING}
@@ -349,18 +349,16 @@ function Segmented<V extends string>({ value, onChange, options, label }: {
     )
 }
 
-function SidebarItem({ label, count, style, active, onClick }: {
-    label: string; count: number; style: { color: string; icon: React.ElementType }; active: boolean; onClick: () => void
+function SidebarItem({ label, count, icon: Icon, active, onClick }: {
+    label: string; count: number; icon: React.ElementType; active: boolean; onClick: () => void
 }) {
-    const Icon = style.icon
     return (
         <button type="button" onClick={onClick} aria-current={active ? 'true' : undefined} title={label}
-            className={FOCUS_RING + ' transition-colors ' + (active ? '' : 'hover:bg-app-surface-2')}
-            style={{ display: 'flex', alignItems: 'center', gap: 9, minHeight: 34, padding: '6px 10px', borderRadius: 6, border: 'none', borderLeft: `3px solid ${active ? style.color : 'transparent'}`,
-                background: active ? mix(style.color, 10) : 'transparent', cursor: 'pointer', width: '100%', textAlign: 'left', flexShrink: 0 }}>
-            <Icon size={15} aria-hidden style={{ color: active ? style.color : T.muted, flexShrink: 0 }} />
-            <span style={{ flex: 1, minWidth: 0, fontSize: 13, color: active ? T.text : T.muted, fontWeight: active ? 700 : 500, lineHeight: 1.3 }}>{label}</span>
-            <span style={{ fontSize: 12, fontVariantNumeric: 'tabular-nums', color: active ? style.color : T.subtle, fontWeight: active ? 700 : 500 }}>{count}</span>
+            className={FOCUS_RING + ' transition-colors ' + (active ? 'bg-app-accent-soft text-app-selected-ink' : 'bg-transparent text-app-text-muted hover:bg-app-surface-2')}
+            style={{ display: 'flex', alignItems: 'center', gap: 9, minHeight: 34, padding: '6px 12px', borderRadius: 999, border: 'none', cursor: 'pointer', width: '100%', textAlign: 'left', flexShrink: 0 }}>
+            <Icon size={15} aria-hidden style={{ flexShrink: 0 }} />
+            <span style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: active ? 700 : 500, lineHeight: 1.3 }}>{label}</span>
+            <span style={{ fontSize: 12, fontVariantNumeric: 'tabular-nums', fontWeight: active ? 700 : 500 }}>{count}</span>
         </button>
     )
 }
@@ -662,7 +660,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
                 onChange={e => { const f = e.target.files?.[0]; if (f) read(f); e.target.value = '' }} />
             {!diff && (
                 <>
-                    <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55, color: T.text }}>Pick a .params file. HYRAK compares it with the drone first and writes only the values you tick.</p>
+                    <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55, color: T.text }}>Pick a .params file. Hyrak compares it with the drone first and writes only the values you tick.</p>
                     {readErr && <Note tone="warn">{readErr}</Note>}
                     <div><Btn kind="primary" onClick={() => fileRef.current?.click()}><FileUp size={15} /> Choose file</Btn></div>
                 </>

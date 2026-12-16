@@ -41,7 +41,7 @@ export function TakeoverBanner() {
                 <ShieldAlert size={20} className="shrink-0 mt-0.5" style={{ color: toneColor('danger') }} aria-hidden />
                 <span className="flex flex-col gap-1 min-w-0">
                     <span className="text-[14px] font-bold">
-                        HYRAK operations has control ({takeover.by})
+                        Hyrak operations has control ({takeover.by})
                     </span>
                     <span className="text-[13px] leading-relaxed text-app-text-muted">
                         Your commands, including hold, return and land, are held until they hand
@@ -58,7 +58,7 @@ export function TakeoverBanner() {
             style={toastStyle('info')}>
             <Info size={18} className="shrink-0" style={{ color: toneColor('info') }} aria-hidden />
             <span>
-                HYRAK operations ({intervention.by}) sent {ACTION_LABELS[intervention.action] ?? intervention.action} to your drone.
+                Hyrak operations ({intervention.by}) sent {ACTION_LABELS[intervention.action] ?? intervention.action} to your drone.
             </span>
         </div>
     )

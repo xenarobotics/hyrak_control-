@@ -143,11 +143,14 @@ export function ActionBar({ avoid }: { avoid?: AvoidanceStatus | null }) {
 
             <span aria-hidden className="hidden md:block w-px h-6 bg-app-border shrink-0 mx-1" />
 
+            {/* Phone: one row until there is a drone to fly a mission with. */}
+            <div className={cn('contents', !linked && 'max-md:hidden')}>
             <BarButton icon={start.icon} label={inMission && !finished ? 'Mission flying' : start.label} tone="go"
                 disabled={!linked || (inMission && !finished)} active={inMission && !finished}
                 pending={pend('start_mission', 'arm_and_start_mission', 'restart_mission', 'arm_and_restart_mission')}
                 onClick={() => sendAction(start.action)} title={inMission ? 'Mission is flying. Hold pauses it.' : start.title}
                 why={!linked ? NO_LINK : 'Mission is flying. Hold pauses it.'} />
+            </div>
 
             {/* The drone's attachments, inline (only when it has some). */}
             <AttachmentStrip frame={strip => (

@@ -12,7 +12,7 @@ import React from 'react'
 import { ShieldCheck } from 'lucide-react'
 import { useMissionStore } from '@/store/mission'
 import { useVehicleParams, writeParam } from '@/lib/vehicleParams'
-import { Chip, Grid, Note, Panel, ParamRow, ParamSourceBar, ReloadButton, T, Toggle, mix, type ParamSpec } from '@/components/config/kit'
+import { Chip, Grid, Note, Panel, ParamRow, ParamSourceRow, T, Toggle, mix, type ParamSpec } from '@/components/config/kit'
 import { LOW_BAT_ACT_SPEC } from '@/components/config/PowerSetup'
 
 const LOSS_OPTS = [
@@ -36,9 +36,9 @@ const GF_OPTS = [
 const S = {
     rcAct: { key: 'NAV_RCL_ACT', label: 'Action', options: LOSS_OPTS, def: 2, tip: 'What PX4 does when the RC receiver loses the transmitter.' },
     rcT: { key: 'COM_RC_LOSS_T', label: 'Timeout', unit: 's', def: 0.5, min: 0, max: 35, step: 0.1, decimals: 1, tip: 'How long without RC before the action starts.' },
-    dlAct: { key: 'NAV_DLL_ACT', label: 'Action', options: LOSS_OPTS, def: 0, tip: 'What PX4 does when it stops hearing the ground station. In HYRAK the ground station is the cloud.' },
+    dlAct: { key: 'NAV_DLL_ACT', label: 'Action', options: LOSS_OPTS, def: 0, tip: 'What PX4 does when it stops hearing the ground station. In Hyrak the ground station is the cloud.' },
     dlT: { key: 'COM_DL_LOSS_T', label: 'Timeout', unit: 's', def: 10, min: 5, max: 300, step: 1, decimals: 0, tip: 'How long without the ground station before the action starts.' },
-    oblAct: { key: 'COM_OBL_RC_ACT', label: 'Action', options: OBL_OPTS, def: 0, tip: 'What PX4 does when Offboard setpoints stop. HYRAK flies tracking, follow and avoidance in Offboard.' },
+    oblAct: { key: 'COM_OBL_RC_ACT', label: 'Action', options: OBL_OPTS, def: 0, tip: 'What PX4 does when Offboard setpoints stop. Hyrak flies tracking, follow and avoidance in Offboard.' },
     oblT: { key: 'COM_OF_LOSS_T', label: 'Timeout', unit: 's', def: 1, min: 0, max: 60, step: 0.1, decimals: 1, tip: 'How long without an Offboard setpoint before the action starts.' },
     gfAct: { key: 'GF_ACTION', label: 'Breach action', options: GF_OPTS, def: 2, tip: 'What PX4 does when the aircraft crosses a fence.' },
     gfR: { key: 'GF_MAX_HOR_DIST', label: 'Max distance from home', unit: 'm', def: 0, min: 0, max: 10000, step: 10, decimals: 0, tip: '0 = no limit.' },
@@ -59,7 +59,7 @@ function evaluate(p: (k: string) => number | null): { block: string[]; warn: str
     if (dll === 0) block.push('Data link loss action is Disabled: the aircraft does nothing if the cloud link is lost. Set Hold or Return.')
     else if (dll === 5 || dll === 6) block.push(`Data link loss action is ${dll === 5 ? 'Terminate: a link loss would cut the motors' : 'Lockdown: a link loss would freeze the aircraft'}. Set Hold or Return.`)
     if (obl === 6 || obl === 7) block.push(`Offboard loss action is ${obl === 6 ? 'Terminate' : 'Disarm'}: losing cloud control would ${obl === 6 ? 'cut the motors' : 'disarm in the air'}. Set Hold.`)
-    if (t != null && (t < 3 || t > 30)) warn.push(`Data link timeout is ${t} s: outside the 3 to 30 s HYRAK expects.`)
+    if (t != null && (t < 3 || t > 30)) warn.push(`Data link timeout is ${t} s: outside the 3 to 30 s Hyrak expects.`)
     if (of != null && of < 0.5) warn.push(`Offboard loss timeout is ${of} s: tighter than internet jitter, so cloud control may trip it.`)
     if (of != null && of > 5) warn.push(`Offboard loss timeout is ${of} s: the aircraft keeps a stale command that long.`)
     return { block, warn }
@@ -76,10 +76,7 @@ export function SafetySetup() {
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-                <div style={{ flex: 1, minWidth: 0 }}><ParamSourceBar what="the failsafes" /></div>
-                <ReloadButton />
-            </div>
+            <ParamSourceRow />
 
             {vp.ready && (
                 <section style={{ display: 'flex', gap: 12, alignItems: 'flex-start', padding: '14px 16px', borderRadius: 10,
@@ -88,7 +85,7 @@ export function SafetySetup() {
                     <ShieldCheck size={20} style={{ color: block.length ? T.danger : warn.length ? T.warn : T.ok, flexShrink: 0, marginTop: 1 }} aria-hidden />
                     <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
                         <div style={{ fontSize: 15, fontWeight: 700, color: T.text }}>
-                            {block.length ? 'HYRAK will refuse to arm with these settings' : warn.length ? 'HYRAK will arm, with warnings' : 'Link-loss failsafes pass HYRAK\'s pre-flight check'}
+                            {block.length ? 'Hyrak will refuse to arm with these settings' : warn.length ? 'Hyrak will arm, with warnings' : 'Link-loss failsafes pass Hyrak\'s pre-flight check'}
                         </div>
                         {[...block, ...warn].map(l => <div key={l} style={{ fontSize: 13, color: T.text, lineHeight: 1.5 }}>{l}</div>)}
                     </div>
@@ -157,7 +154,7 @@ export function SafetySetup() {
                     <ParamRow spec={S.hitl} />
                     {vp.ready && (vp.get('SYS_HITL') ?? 0) !== 0 && <Note tone="warn">Simulation mode is on. The aircraft will not fly for real until it is Off and the flight controller rebooted.</Note>}
                 </Panel>
-                <Panel title="Terrain following" hint="a HYRAK mission setting">
+                <Panel title="Terrain following" hint="a Hyrak mission setting">
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                         <span style={{ flex: 1, fontSize: 14, color: T.text, lineHeight: 1.5 }}>
                             {terrainFollow ? 'On: missions hold the same height above the ground over hills.' : 'Off: mission heights are measured from the home point.'}

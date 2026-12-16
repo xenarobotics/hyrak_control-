@@ -54,7 +54,7 @@ export async function probeDroneNetwork(): Promise<ProbeReport> {
         return {
             addresses: [],
             results: [],
-            error: 'Reachability checks need the HYRAK desktop app - a browser tab cannot open a socket.',
+            error: 'Reachability checks need the Hyrak desktop app - a browser tab cannot open a socket.',
         }
     }
     const probe = nativeBridge()?.probeNetwork

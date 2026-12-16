@@ -158,7 +158,7 @@ export function MembersGroup() {
             {canManage && addRole && (
                 <form onSubmit={e => void add(e)} noValidate style={{ padding: '12px 0 4px' }}>
                     <p style={{ ...S_NOTE, marginBottom: 8 }}>
-                        Add someone who already has a HYRAK account. For a new person, create an invite link below.
+                        Add someone who already has a Hyrak account. For a new person, create an invite link below.
                     </p>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end' }}>
                         <div style={{ flex: '2 1 180px', minWidth: 0 }}>

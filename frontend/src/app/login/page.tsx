@@ -74,7 +74,7 @@ function LoginForm() {
             <AuthButton busy={busy} busyText="Signing in">Sign in</AuthButton>
             <p style={AUTH_NOTE}>
                 No account? Ask your workspace owner for an invite link.
-                Forgot your password? Ask HYRAK for a reset link.
+                Forgot your password? Ask Hyrak for a reset link.
             </p>
         </AuthFrame>
     )

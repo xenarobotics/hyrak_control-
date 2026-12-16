@@ -55,7 +55,7 @@ export function ProfileGroup() {
                 outgoing email exists. A founder changes it from the console. */}
             <PrefRow label="Email"
                 sub={user.email_verified ? 'Verified - sign in with this or your username'
-                    : user.email ? 'Not verified - sign in with your username' : 'Ask HYRAK to add one'}
+                    : user.email ? 'Not verified - sign in with your username' : 'Ask Hyrak to add one'}
                 right={<span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <span style={{ fontSize: 14, color: 'hsl(var(--app-text))', overflowWrap: 'anywhere' }}>{user.email || '-'}</span>
                     {user.email && <Pill tone={user.email_verified ? 'cyan' : 'amber'}>{user.email_verified ? 'Verified' : 'Not verified'}</Pill>}

@@ -212,7 +212,7 @@ export function VideoStream({ bare = false, cleanFeed = false, noOsd = false, re
             )}
 
             {/* OSD overlay - fly tab only */}
-            {isStreaming && !noOsd && <VideoOSD stats={stats} />}
+            {isStreaming && !noOsd && (!bare || record) && <VideoOSD stats={stats} />}
 
             {/* PiP local feed - only useful as a comparison while viewing the AI-processed remote feed */}
             {isStreaming && localStream && !isRaw && (

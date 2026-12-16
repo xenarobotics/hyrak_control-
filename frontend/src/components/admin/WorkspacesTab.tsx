@@ -30,7 +30,7 @@ import { OptionSelect } from '@/components/config/OptionSelect'
 
 const AreaMap = dynamic(() => import('@/components/admin/AreaMap'), { ssr: false })
 
-const KIND_TAG: Record<WorkspaceKind, string> = { platform: 'HYRAK', organization: 'Org', individual: 'Individual', client: 'Client' }
+const KIND_TAG: Record<WorkspaceKind, string> = { platform: 'Hyrak', organization: 'Org', individual: 'Individual', client: 'Client' }
 
 type CreateDraft = { kind: WorkspaceKind; parentId: string | null; parentName: string }
 
@@ -297,7 +297,7 @@ function WorkspaceDetail({ ws, list, zones, isFounder, onChanged, onDeleted, onS
                         )}
                         {isFounder && ws.kind !== 'platform' && (
                             <Btn onClick={toggleCloudSim} disabled={busy === 'cloud_sim'}
-                                title="Premium: a per-session simulator on the HYRAK server">
+                                title="Premium: a per-session simulator on the Hyrak server">
                                 {cloudSim ? 'Turn off cloud sim' : 'Turn on cloud sim'}
                             </Btn>
                         )}
@@ -427,7 +427,7 @@ function OperatingArea({ ws, parent, zones, canEdit, onChanged }: {
                             ? 'Site zones of this workspace, and area zones without their own area, must lie inside this outline.'
                             : canEdit
                                 ? 'No operating area yet. Draw one so the workspace can add site zones.'
-                                : 'No operating area yet. HYRAK staff set it.'}
+                                : 'No operating area yet. Hyrak staff set it.'}
                     </div>
                 )}
                 <Notice error={error} ok={ok} />

@@ -122,7 +122,7 @@ export function LogsSetup() {
                     <Btn kind="danger" onClick={() => setErasing(true)} disabled={!grounded || !logs?.length || running}
                         title={!grounded ? 'Disarm and land first' : undefined}><Trash2 size={14} /> Erase all</Btn>
                 </>}>
-                {!connected && <p style={{ margin: 0, padding: '8px 0', fontSize: 14, color: T.muted }}>Connect a drone to list the logs on its SD card. HYRAK&apos;s own flight records are below.</p>}
+                {!connected && <p style={{ margin: 0, padding: '8px 0', fontSize: 14, color: T.muted }}>The logs on the drone&apos;s SD card are listed here.</p>}
                 {listErr && <Note tone="warn">{listErr}</Note>}
                 {job?.state === 'failed' && <Note tone="danger">Log {job.id}: {job.error}</Note>}
                 {listing && !logs && (
@@ -259,10 +259,10 @@ function FlightRecords() {
     }, [load])
 
     return (
-        <Panel title="HYRAK flight records" hint={droneId ? 'This drone, last 20 flights' : 'Your workspace, last 20 flights'}
+        <Panel title="Hyrak flight records" hint={droneId ? 'This drone, last 20 flights' : 'Your workspace, last 20 flights'}
             right={<Btn onClick={() => void load()}><RefreshCw size={14} /> Refresh</Btn>}>
             <p style={{ margin: 0, fontSize: 13, color: T.muted, lineHeight: 1.5 }}>
-                HYRAK records every flight it sees, armed to disarmed, at 1 Hz: position, height, speed, battery and mode. Kept on the server, so they survive an erased SD card.
+                Hyrak records every flight it sees, armed to disarmed, at 1 Hz: position, height, speed, battery and mode. Kept on the server, so they survive an erased SD card.
             </p>
             {rows === null ? (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: T.muted, fontSize: 14 }}><Loader size={15} className="animate-spin" /> Loading flights</div>

@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect, useRef, useState } from 'react'
 import { useDroneStore } from '@/store/drone'
 import { ArtificialHorizon } from './ArtificialHorizon'
 import { AltitudeTape } from './AltitudeTape'
@@ -96,7 +97,23 @@ function RollArc({ roll }: { roll: number }) {
 export function VideoOSD({ stats }: Props) {
     const telemetry = useDroneStore(s => s.telemetry)
     const { elapsed, running } = useFlightTimer()
-    const { config, updateWidget, setPreset } = useOSDConfig()
+    const { config: full, updateWidget, setPreset } = useOSDConfig()
+    // A small picture has room for the horizon, battery and GPS only; the
+    // rest is in the Setup panel beside it.
+    const rootRef = useRef<HTMLDivElement>(null)
+    const [compact, setCompact] = useState(false)
+    const linked = !!telemetry
+    useEffect(() => {
+        const el = rootRef.current
+        if (!el) return
+        const ro = new ResizeObserver(([e]) => setCompact(e.contentRect.width < 520))
+        ro.observe(el)
+        return () => ro.disconnect()
+    }, [linked, full.enabled])
+    const config = compact ? {
+        ...full, armedMode: false, coordinates: false, altitudeTape: false, speedTape: false,
+        networkStats: false, homeDistance: false, climbRate: false, verticalSpeed: false, headingTape: false,
+    } : full
 
     const armed = telemetry?.flight_mode.is_armed ?? false
     const mode = telemetry?.flight_mode.mode ?? 'NO LINK'
@@ -130,15 +147,24 @@ export function VideoOSD({ stats }: Props) {
         )
     }
 
+    // Nothing connected: no instruments. Zeros read as "battery empty, no GPS".
+    if (!linked) {
+        return (
+            <div style={{ position: 'absolute', top: 56, left: 10, pointerEvents: 'none' }}>
+                <GP style={{ color: MUTED }}>No drone connected</GP>
+            </div>
+        )
+    }
+
     return (
-        <div style={{
+        <div ref={rootRef} style={{
             position: 'absolute', inset: 0,
             pointerEvents: 'none', userSelect: 'none', overflow: 'hidden',
         }}>
 
             {/* ── TOP LEFT - armed + mode + timer ── */}
             {config.armedMode && (
-                <div style={{ position: 'absolute', top: 10, left: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div style={{ position: 'absolute', top: 56, left: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
                     <div style={{ display: 'flex', gap: 6 }}>
                         <GP style={{
                             borderColor: armed ? 'var(--overlay-danger)' : 'var(--overlay-border)',
@@ -165,9 +191,9 @@ export function VideoOSD({ stats }: Props) {
             )}
 
             {/* ── TOP CENTER - roll arc ── */}
-            <div style={{ position: 'absolute', top: 0, left: '50%', transform: 'translateX(-50%)', pointerEvents: 'none' }}>
+            {!compact && <div style={{ position: 'absolute', top: 0, left: '50%', transform: 'translateX(-50%)', pointerEvents: 'none' }}>
                 <RollArc roll={roll} />
-            </div>
+            </div>}
 
             {/* ── TOP RIGHT - OSD config + battery + GPS ── */}
             {/* top: 52 keeps clear of the corner button the host page pins at the top right */}
@@ -176,7 +202,7 @@ export function VideoOSD({ stats }: Props) {
                 display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6,
                 pointerEvents: 'auto',
             }}>
-                <OSDConfigPanel config={config} onUpdate={updateWidget} onPreset={setPreset} />
+                {!compact && <OSDConfigPanel config={full} onUpdate={updateWidget} onPreset={setPreset} />}
 
                 {config.batteryWidget && (
                     <GP style={{

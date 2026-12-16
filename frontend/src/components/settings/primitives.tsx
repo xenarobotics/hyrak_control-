@@ -4,8 +4,23 @@
 // (Account, Workspace): the label/sub/control row, plus the small inputs,
 // buttons and status lines those groups need.
 
+import { useState } from 'react'
 import { Info } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+
+/** The info button: opens on hover and focus, and on tap where there is no
+ *  hover. */
+export function InfoTip({ text, label = 'More about this setting' }: { text: string; label?: string }) {
+    const [open, setOpen] = useState(false)
+    return (
+        <Tooltip open={open} onOpenChange={setOpen}>
+            <TooltipTrigger aria-label={label} closeOnClick={false} onClick={() => setOpen(true)} className="bg-transparent text-app-text-muted hover:bg-app-surface-2 hover:text-app-text transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-app-accent" style={{ border: 'none', padding: 5, margin: -5, borderRadius: 999, cursor: 'help', display: 'flex' }}>
+                <Info size={14} />
+            </TooltipTrigger>
+            <TooltipContent style={{ maxWidth: 280, fontSize: 13, lineHeight: 1.5 }}>{text}</TooltipContent>
+        </Tooltip>
+    )
+}
 
 export function PrefRow({ label, sub, tip, right }: { label: React.ReactNode; sub?: React.ReactNode; tip?: string; right: React.ReactNode }) {
     return (
@@ -15,14 +30,7 @@ export function PrefRow({ label, sub, tip, right }: { label: React.ReactNode; su
             <div style={{ flex: '1 1 220px', minWidth: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <span style={{ fontSize: 14, fontWeight: 600, color: 'hsl(var(--app-text))' }}>{label}</span>
-                    {tip && (
-                        <Tooltip>
-                            <TooltipTrigger aria-label="More about this setting" className="bg-transparent text-app-text-muted hover:bg-app-surface-2 hover:text-app-text transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-app-accent" style={{ border: 'none', padding: 5, margin: -5, borderRadius: 999, cursor: 'help', display: 'flex' }}>
-                                <Info size={14} />
-                            </TooltipTrigger>
-                            <TooltipContent style={{ maxWidth: 280, fontSize: 13, lineHeight: 1.5 }}>{tip}</TooltipContent>
-                        </Tooltip>
-                    )}
+                    {tip && <InfoTip text={tip} />}
                 </div>
                 {sub && <p style={{ fontSize: 13, color: 'hsl(var(--app-text-muted))', margin: '2px 0 0', lineHeight: 1.45, maxWidth: '70ch' }}>{sub}</p>}
             </div>
@@ -136,10 +144,10 @@ export function describeDevice(label: string | null | undefined): { name: string
     if (!raw) return { name: 'Unnamed device', script: false }
     const script = /^(python|node|curl|wget|okhttp|go-http|axios|postman|insomnia|java|ruby|php|undici|deno|bun)\b/i.test(raw)
     if (script) return { name: raw.replace(/\//, ' '), script: true }
-    const browser = /edg\//i.test(raw) ? 'Edge' : /firefox\//i.test(raw) ? 'Firefox' : /electron\//i.test(raw) ? 'HYRAK desktop app'
+    const browser = /edg\//i.test(raw) ? 'Edge' : /firefox\//i.test(raw) ? 'Firefox' : /electron\//i.test(raw) ? 'Hyrak desktop app'
         : /chrome\//i.test(raw) ? 'Chrome' : /safari\//i.test(raw) ? 'Safari' : null
     const os = /android/i.test(raw) ? 'Android' : /iphone|ipad|ios/i.test(raw) ? 'iOS' : /windows/i.test(raw) ? 'Windows'
         : /mac os|macintosh/i.test(raw) ? 'macOS' : /linux|x11/i.test(raw) ? 'Linux' : null
     if (browser) return { name: os ? `${browser} on ${os}` : browser, script: false }
-    return { name: raw, script: false }
+    return { name: raw.replace(/^HYRAK\b/, 'Hyrak'), script: false }
 }

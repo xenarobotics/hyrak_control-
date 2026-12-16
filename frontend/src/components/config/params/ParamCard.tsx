@@ -79,7 +79,9 @@ export const ParamCard = React.memo(function ParamCard({ row, live, pending, fai
     const value = row.value ?? m?.d ?? null
     const justSaved = useJustSaved(savedAt)
     const kind = kindOf(row)
-    const borderL = failed || row.danger ? T.danger : row.session ? T.warn : mix(gs.color, 45)
+    // Coloured only for something to act on: a refused write, or a value
+    // changed since loading. Everything else keeps the plain edge.
+    const borderL = failed ? T.danger : row.session ? T.warn : T.border
     const def = m?.d
 
     const commit = (v: number) => {
@@ -98,7 +100,7 @@ export const ParamCard = React.memo(function ParamCard({ row, live, pending, fai
                         style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2, padding: 0, border: 'none', background: 'none', cursor: 'pointer', textAlign: 'left', textUnderlineOffset: 3, textDecorationColor: mix('hsl(var(--app-text))', 30) }}>
                         <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                             <span style={{ fontSize: 14, fontWeight: 650, color: T.text, lineHeight: 1.35, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{row.name}</span>
-                            {row.danger && <AlertTriangle size={13} aria-label="Can make the drone unsafe" style={{ color: T.danger, flexShrink: 0 }} />}
+                            {row.danger && <AlertTriangle size={13} aria-label="Can make the drone unsafe" style={{ color: T.warn, flexShrink: 0 }} />}
                             {row.session && <span title="Changed since the parameters were loaded" aria-label="Changed since loading" style={{ width: 7, height: 7, borderRadius: '50%', background: T.warn, flexShrink: 0 }} />}
                         </span>
                         <span className="font-code" style={{ fontSize: 12, color: T.muted, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>{key}</span>
@@ -250,7 +252,7 @@ function Control({ kind, row, value, pending, commit, onOpen }: {
                     <span style={{ fontSize: 16, fontWeight: 700, color: T.text, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>{fmtValue(value, m, row.isFloat)}{unit(m)}</span>
                     {label && <span style={{ fontSize: 12, color: T.muted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={label}>{label}</span>}
                 </span>
-                <MiniBtn color={kind === 'guarded' ? T.danger : T.accent} onClick={onOpen} title={kind === 'guarded' ? `Change ${key} in the editor` : 'Pick the bits'}>
+                <MiniBtn color={kind === 'guarded' ? T.warn : T.accent} onClick={onOpen} title={kind === 'guarded' ? `Change ${key} in the editor` : 'Pick the bits'}>
                     <SlidersHorizontal size={12} /> {kind === 'guarded' ? 'Change' : 'Choose'}
                 </MiniBtn>
             </div>

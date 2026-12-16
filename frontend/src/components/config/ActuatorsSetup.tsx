@@ -27,7 +27,7 @@ import { droneAction, droneActionNoWait } from '@/lib/droneAction'
 import { OptionSelect } from '@/components/config/OptionSelect'
 import { Segmented } from '@/components/ui/segmented'
 import {
-    Btn, Chip, Dialog, Grid, Note, NumberBox, Panel, ParamRow, ParamSourceBar, ReloadButton, SubTabs, T, Tip, Toggle, mix, FOCUS_RING,
+    Btn, Chip, Dialog, Grid, Note, NumberBox, Panel, ParamRow, ParamSourceRow, SubTabs, T, Tip, Toggle, mix, FOCUS_RING,
     type ParamSpec,
 } from '@/components/config/kit'
 import {
@@ -80,10 +80,7 @@ export function ActuatorsSetup() {
     const [tab, setTab] = useState<'geometry' | 'outputs' | 'test'>('geometry')
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-                <div style={{ flex: 1, minWidth: 0 }}><ParamSourceBar what="the motor and output setup" /></div>
-                <ReloadButton />
-            </div>
+            <ParamSourceRow />
             <SubTabs label="Actuators" value={tab} onChange={setTab} tabs={[
                 { id: 'geometry', label: 'Geometry' },
                 { id: 'outputs', label: 'Outputs' },
@@ -124,7 +121,7 @@ function Geometry() {
                     <RotorDiagram rotors={rotors} selected={sel} onPick={setSel} />
                     <Legend />
                 </Panel>
-                {showRotors && <RotorTable rotors={rotors} demo={demo} selected={sel} onSelect={setSel} tilt={frame === 3 || frame === 8} />}
+                {showRotors && <RotorTable rotors={rotors} selected={sel} onSelect={setSel} tilt={frame === 3 || frame === 8} />}
             </Grid>
             {showSurfaces && <Surfaces />}
         </div>
@@ -195,7 +192,7 @@ export function RotorDiagram({ rotors, selected, onPick, spinning, pickMode, lab
     )
 }
 
-function RotorTable({ rotors, demo, selected, onSelect, tilt }: { rotors: Rotor[]; demo: boolean; selected: number | null; onSelect: (i: number | null) => void; tilt: boolean }) {
+function RotorTable({ rotors, selected, onSelect, tilt }: { rotors: Rotor[]; selected: number | null; onSelect: (i: number | null) => void; tilt: boolean }) {
     const vp = useVehicleParams()
     const [axis, setAxis] = useState(false)
     const edit = vp.ready
@@ -249,7 +246,6 @@ function RotorTable({ rotors, demo, selected, onSelect, tilt }: { rotors: Rotor[
                     </tbody>
                 </table>
             </div>
-            {demo && <p style={{ margin: 0, fontSize: 13, color: T.muted }}>Connect a drone to edit its own geometry.</p>}
         </Panel>
     )
 }
@@ -537,7 +533,7 @@ function Testing() {
                 <div style={{ flex: '1 1 260px', minWidth: 0 }}>
                     <div style={{ fontSize: 15, fontWeight: 700, color: T.text }}>{enabled ? 'Testing is on. Motors can spin.' : 'Propellers off before testing'}</div>
                     <div style={{ fontSize: 13, color: T.muted, marginTop: 2 }}>
-                        {block ?? (enabled ? `Escape or Stop halts everything. Anything idle for ${IDLE_STOP_MS / 1000} s stops by itself.` : 'Switch on to unlock the sliders. Each one starts at Stop.')}
+                        {(connected ? block : null) ?? (enabled ? `Escape or Stop halts everything. Anything idle for ${IDLE_STOP_MS / 1000} s stops by itself.` : 'Switch on to unlock the sliders. Each one starts at Stop.')}
                     </div>
                 </div>
                 <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 600, color: T.text }}>
