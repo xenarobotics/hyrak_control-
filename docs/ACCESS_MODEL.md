@@ -413,7 +413,8 @@ ship unclassified.
 
 * On telemetry connect the registry records the drone with the session's
   workspace: an **unassigned** drone is claimed by that workspace (audit
-  `drone.claimed`). Simulated drones are never claimed and never block.
+  `drone.claimed`). Simulated drones never block; only the cloud simulator
+  (8c) belongs to a customer, the others stay on HYRAK.
 * A drone that belongs to a workspace where the user lacks `fly` is
   read-only for that session: commands answer `{code: "drone_not_in_workspace"}`
   with a message naming the fix (ask its owner to move it).
@@ -913,8 +914,9 @@ connect flow as every other link, with origin `start_cloud_sim`.
   the workspace cap), assigned by the server instead of the FC's UID
   (PX4 SITL reports the same UID everywhere). A real FC's UID is hex, so
   no other link can produce one.
-* The record is stored simulated and never claimed (it stays on HYRAK),
-  and `drone_fly` is true for the session holding the link. The rule of 8a
+* The record is stored simulated and belongs to the workspace the sim was
+  started for, so its flights, permits and history are that customer's.
+  `drone_fly` is true for the session holding the link. The rule of 8a
   becomes: the ownership check is skipped only when the record is
   simulated AND the session's link is simulator-type, which is either a
   staff server-sim link (`SIM_LINK`) or the session's own cloud sim
@@ -957,6 +959,10 @@ connect flow as every other link, with origin `start_cloud_sim`.
   start. Instances are recorded in `simulation/.cloud_sim/instances.json`;
   on startup the backend sweeps every recorded instance by its marker
   (orphans of a crash or a hard restart) and removes their working dirs.
+* **Page reload.** A reloaded page is a new session. Its status answers
+  `reattach: "ready"` when the same user's sim in the same workspace has
+  lost its page, and `start_cloud_sim {reattach: true}` hands the running
+  sim over. Never under a HYRAK takeover, never for another user.
 * **Teardown.** On `stop_cloud_sim` (and Disconnect while the cloud sim is
   the link), when the session ends (its socket did not return within the
   90 s resume window), after `CLOUD_SIM_IDLE_MINUTES` on the ground

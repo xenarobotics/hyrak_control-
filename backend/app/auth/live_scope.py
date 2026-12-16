@@ -20,7 +20,8 @@ permission engine (app/auth/perms.py) over the user's memberships:
     read-only. An unassigned drone (one the registry has never seen) is
     claimed by the session's workspace on first connect. A simulated drone
     (a registry record marked simulated, on a server-side simulator link)
-    is never claimed and never blocks.
+    never blocks; the staff Gazebo sim is never claimed, a cloud simulator
+    belongs to the workspace it was started for.
 
 Why staff are special: staff sessions keep the compatibility rank checks
 (require_operator and friends) exactly as before, so nothing a founder or a
@@ -237,13 +238,14 @@ async def identify_drone(session, hardware_uid: str, *, link_kind: str) -> Optio
 
     The one exception for customers is CLOUD_SIM_LINK: the cloud simulator
     the server launched for this session, identified by the synthetic UID
-    the server gave it (never read from the link). It is stored simulated
-    and unclaimed like the staff Gazebo sim."""
+    the server gave it (never read from the link). It is stored simulated,
+    and belongs to the workspace it was started for, so its flights, permits
+    and history are the customer's own."""
     from app.registry import drones as drone_registry
 
-    sim_link = ((link_kind == SIM_LINK and bool(getattr(session, "is_staff", False)))
-                or (link_kind == CLOUD_SIM_LINK and hardware_uid.startswith(CLOUD_SIM_UID_PREFIX)))
-    claim = None if sim_link else session.workspace_id
+    cloud_sim = link_kind == CLOUD_SIM_LINK and hardware_uid.startswith(CLOUD_SIM_UID_PREFIX)
+    sim_link = cloud_sim or (link_kind == SIM_LINK and bool(getattr(session, "is_staff", False)))
+    claim = None if (sim_link and not cloud_sim) else session.workspace_id
     session.link_simulated = sim_link
     drone = await drone_registry.upsert_seen(hardware_uid, is_simulated=sim_link,
                                              claim_workspace_id=claim)

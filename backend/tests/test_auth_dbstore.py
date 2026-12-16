@@ -266,11 +266,23 @@ async def test_registry_claims_only_unseen_real_drones(db):
     # A staff session on HYRAK: the default placement, nothing to audit.
     h = await registry.upsert_seen(staff, is_simulated=False, claim_workspace_id=PLATFORM_WORKSPACE_ID)
     assert h["workspace_id"] == PLATFORM_WORKSPACE_ID and "claimed" not in h
+    # A cloud simulator belongs to the workspace it was started for; one
+    # filed under HYRAK earlier moves, and it does not block a deletion.
+    cs = f"cloudsim-{org.id}-0"
+    old = await registry.upsert_seen(cs, is_simulated=True)
+    assert old["workspace_id"] == PLATFORM_WORKSPACE_ID and old["name"] == "Cloud simulator"
+    own = await registry.upsert_seen(cs, is_simulated=True, claim_workspace_id=org.id)
+    assert own["id"] == old["id"] and own["workspace_id"] == org.id and own["claimed"] is True
+    assert (await db.workspace_usage(org.id))["drones"] == 1      # the real one only
     async with get_session() as ses:
         await ses.execute(text("DELETE FROM drones WHERE hardware_uid IN (:a, :b, :c)"),
                           {"a": real, "b": sim, "c": staff})
         await ses.commit()
     assert await db.delete_workspace(org.id)
+    assert (await db.get_drone(own["id"]))["workspace_id"] == PLATFORM_WORKSPACE_ID
+    async with get_session() as ses:
+        await ses.execute(text("DELETE FROM drones WHERE hardware_uid = :a"), {"a": cs})
+        await ses.commit()
 
 
 async def test_live_scope_and_claim_on_postgres(db, monkeypatch):

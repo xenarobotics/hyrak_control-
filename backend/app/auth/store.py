@@ -400,7 +400,8 @@ class MemoryStore:
     async def workspace_usage(self, workspace_id: str) -> dict:
         return {
             "children": sum(1 for w in self._workspaces.values() if w.parent_id == workspace_id),
-            "drones": sum(1 for d in self._drones.values() if d.get("workspace_id") == workspace_id),
+            "drones": sum(1 for d in self._drones.values() if d.get("workspace_id") == workspace_id
+                          and not str(d.get("hardware_uid") or "").startswith("cloudsim-")),
             "zones": sum(1 for z in self._zones.values() if z.workspace_id == workspace_id),
         }
 
@@ -795,15 +796,22 @@ class DbStore:
             children = (await db.execute(select(func.count()).select_from(Workspace)
                                          .where(Workspace.parent_id == workspace_id))).scalar_one()
             drones = (await db.execute(select(func.count()).select_from(Drone)
-                                       .where(Drone.workspace_id == workspace_id))).scalar_one()
+                                       .where(Drone.workspace_id == workspace_id,
+                                              # Its cloud simulator is no vehicle to move first.
+                                              ~Drone.hardware_uid.startswith("cloudsim-")))).scalar_one()
             zones = (await db.execute(select(func.count()).select_from(Zone)
                                       .where(Zone.workspace_id == workspace_id))).scalar_one()
         return {"children": int(children), "drones": int(drones), "zones": int(zones)}
 
     async def delete_workspace(self, workspace_id: str) -> bool:
-        from sqlalchemy import delete as sa_delete
-        from app.db.models import Workspace
+        from sqlalchemy import delete as sa_delete, update
+        from app.db.models import Drone, Workspace
         async with self._session() as db:
+            # The cloud simulator's record (no real vehicle) does not hold
+            # the workspace back; its row is kept for the flights that name it.
+            await db.execute(update(Drone).where(Drone.workspace_id == workspace_id,
+                                                 Drone.hardware_uid.startswith("cloudsim-"))
+                             .values(workspace_id=PLATFORM_WORKSPACE_ID))
             res = await db.execute(sa_delete(Workspace).where(Workspace.id == workspace_id))
             await db.commit()
             return bool(res.rowcount)

@@ -29,7 +29,7 @@ import {
 export const SERVER_SITL_ADDRESS = 'udp://:14600'
 import { useDrone } from '@/hooks/useDrone'
 import { useAccess, useActiveWorkspace } from '@/hooks/useAccess'
-import { requestCloudSimStatus, startCloudSim, stopCloudSim, useCloudSimStore } from '@/store/cloudSim'
+import { CLOUD_SIM_SOURCE, requestCloudSimStatus, startCloudSim, stopCloudSim, useCloudSimStore } from '@/store/cloudSim'
 import { getLocalRelayUrl } from '@/lib/localRfRelay'
 import { getSiyiTelemetryTarget, startSiyiTelemetry } from '@/lib/siyiTelemetryRelay'
 import { isDesktopApp, nativeAutoConnect } from '@/lib/nativeBridge'
@@ -52,7 +52,7 @@ export interface LinkOption {
 /** The server-launched per-session simulator (docs/ACCESS_MODEL.md 8b).
  *  A premium extra, below the desktop "SITL" link, which stays the default
  *  way to fly a simulator. Never merged with 'sitl' or 'sitl-server'. */
-export const CLOUD_SIM_LINK = 'cloud-sim'
+export const CLOUD_SIM_LINK = CLOUD_SIM_SOURCE
 /** udp:14550 through the desktop relay, where QGC listens. Desktop only. */
 export const UDP_14550_LINK = 'udp-14550'
 export const CLOUD_SIM_PREMIUM_NOTE = 'Premium feature, not enabled for this workspace. Your own PX4 / Gazebo connects free through the SITL link.'

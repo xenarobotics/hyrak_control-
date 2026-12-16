@@ -532,14 +532,66 @@ async def test_ready_sim_links_the_session_as_a_simulated_drone(live_sim, monkey
             break
         await asyncio.sleep(0.02)
     assert dialled[-1] == inst.address == f"udpin://127.0.0.1:{inst.ports.backend}"
-    assert seen == [(inst.hardware_uid, True, None)]         # simulated, never claimed
+    assert seen == [(inst.hardware_uid, True, w.iith["id"])]   # simulated, and the customer's own
     assert s.link_simulated is True and s.drone_fly is True
     st = lv.rec.of("cloud_sim_status", "p")[-1]
     assert st["state"] == "ready" and st["linked"] is True
+    # Several requests at once (a reloading page) open one link, not three.
+    tel = lv.sm.get_telemetry(s.session_id)
+    tel.is_connected = False
+    before, slow = dialled.count(inst.address), FakeTel.connect
+
+    async def slow_connect(self, address):
+        await asyncio.sleep(0.05)
+        return await slow(self, address)
+    monkeypatch.setattr(FakeTel, "connect", slow_connect)
+    await asyncio.gather(*(lv.sio.handlers["/"]["start_cloud_sim"]("p", {}) for _ in range(3)))
+    assert dialled.count(inst.address) == before + 1
     # Stopping the sim releases the link.
     await lv.sio.handlers["/"]["stop_cloud_sim"]("p")
     assert lv.rec.of("telemetry_status", "p")[-1]["status"] == "disconnected"
     assert s.link_simulated is False
+
+
+async def test_a_reloaded_page_gets_its_flying_sim_back(live_sim, monkeypatch):
+    from app import server
+    from app.sessions import takeover
+    from test_live_scope import world, connect, session, ok, hdr
+    lv = live_sim
+    w = await world(lv)
+    ok(lv.cl.patch(f"/api/workspaces/{w.iith['id']}", headers=hdr(w.founder[1]),
+                   json={"features": {"cloud_sim": True}}))
+    h = lv.sio.handlers["/"]
+    monkeypatch.setattr(server, "SESSION_GRACE_S", 0.3)
+    await connect(lv, "p", w.pat[1])
+    old = session(lv, "p")
+    await h["start_cloud_sim"]("p", {})
+    inst = lv.m.for_session(old.session_id)
+    # The old page still looks open: wait, and leave its sim alone.
+    await connect(lv, "p2", w.pat[1])
+    new = session(lv, "p2")
+    assert (await h["cloud_sim_status"]("p2"))["reattach"] == "waiting"
+    out = await h["start_cloud_sim"]("p2", {"reattach": True})
+    assert out["state"] == "none" and inst.session_id == old.session_id
+    # Someone else in the same workspace is never offered it.
+    await connect(lv, "v", w.vic[1])
+    await h["disconnect"]("p")
+    assert "reattach" not in await h["cloud_sim_status"]("v")
+    # Nor does a reload shake off a HYRAK takeover.
+    with monkeypatch.context() as mp:
+        mp.setattr(takeover, "is_taken_over", lambda sid: sid == old.session_id)
+        assert "reattach" not in await h["cloud_sim_status"]("p2")
+    assert (await h["cloud_sim_status"]("p2"))["reattach"] == "ready"
+    out = await h["start_cloud_sim"]("p2", {"reattach": True})
+    assert out["state"] == "starting" and "reattach" not in out
+    assert inst.session_id == new.session_id and len(lv.fake.started) == 1
+    # The old session's teardown leaves it running.
+    await asyncio.sleep(0.6)
+    assert inst.sim_id not in lv.fake.stopped and lv.m.for_session(new.session_id) is inst
+    await h["stop_cloud_sim"]("p2")
+    # Nothing left to take back: asking starts nothing.
+    out = await h["start_cloud_sim"]("p2", {"reattach": True})
+    assert out["state"] == "none" and len(lv.fake.started) == 1
 
 
 # ── link kind and identity rules ─────────────────────────────────────────
@@ -564,7 +616,7 @@ async def test_customer_cloud_sim_identity_is_simulated_only_with_its_uid(monkey
     s = SimpleNamespace(is_staff=False, workspace_id="ws-a", session_id="s", user_id="u",
                         username="pat", client_ip="", memberships=())
     await live_scope.identify_drone(s, "cloudsim-ws-a-0", link_kind=live_scope.CLOUD_SIM_LINK)
-    assert seen[-1] == ("cloudsim-ws-a-0", True, None)
+    assert seen[-1] == ("cloudsim-ws-a-0", True, "ws-a")
     assert s.link_simulated is True and s.drone_fly is True
     # A UID that is not the server's synthetic one gets the normal rules,
     # whatever the link kind says.

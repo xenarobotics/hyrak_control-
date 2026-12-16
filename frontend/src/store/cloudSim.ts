@@ -11,7 +11,11 @@
 
 import { create } from 'zustand'
 import { getSocket } from '@/lib/socket'
+import { setTelemetrySource } from '@/lib/linkSettings'
 import { useDroneStore } from '@/store/drone'
+
+/** The link picker's value for this simulator. */
+export const CLOUD_SIM_SOURCE = 'cloud-sim'
 
 export type CloudSimState = 'none' | 'starting' | 'ready' | 'stopping' | 'error'
 
@@ -24,6 +28,9 @@ export interface CloudSimStatus {
     code?: string
     ended?: string
     linked?: boolean
+    /** This user's simulator is still flying without a page ("ready"), or its
+     *  old page has not been noticed as gone yet ("waiting"). */
+    reattach?: 'ready' | 'waiting'
     boot_s?: number
     idle_minutes?: number
     idle_stop_in_s?: number
@@ -49,6 +56,26 @@ export function cloudSimErrorText(s: CloudSimStatus | null): string | null {
 }
 
 let listening = false
+// A reload can reach the server before the old page is noticed as gone (up
+// to 5 s), so "waiting" is asked again a few times, then taken as what it
+// says: the simulator is open in another tab.
+let waits = 0
+const MAX_WAITS = 6
+
+/** After a page reload: link the simulator that is still flying. Never
+ *  over another link, and never starts a new simulator. */
+function reattachAfterReload(s: CloudSimStatus): void {
+    if (!s.reattach || useDroneStore.getState().telemetryStatus !== 'disconnected') return
+    if (s.reattach === 'ready') {
+        setTelemetrySource(CLOUD_SIM_SOURCE)
+        useDroneStore.getState().setTelemetryError(null)
+        useDroneStore.getState().setTelemetryStatus('connecting')
+        getSocket().emit('start_cloud_sim', { reattach: true })
+    } else if (waits < MAX_WAITS) {
+        waits += 1
+        setTimeout(() => getSocket().emit('cloud_sim_status'), 1500)
+    }
+}
 
 /** One socket listener for the whole app, installed on first use. While a
  *  start is pending the telemetry pill shows "connecting"; a refusal or a
@@ -65,9 +92,11 @@ export function ensureCloudSimListener(): void {
             drone.setTelemetryError(cloudSimErrorText(s) ?? 'The cloud simulator could not be started.')
             drone.setTelemetryStatus('error')
         }
-        if (s.state === 'none' && drone.telemetryStatus === 'connecting') {
+        // "ready" while connecting: an answer from before our own request.
+        if (s.state === 'none' && s.reattach !== 'ready' && drone.telemetryStatus === 'connecting') {
             drone.setTelemetryStatus('disconnected')
         }
+        reattachAfterReload(s)
     })
 }
 

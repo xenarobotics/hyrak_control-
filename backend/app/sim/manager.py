@@ -148,6 +148,16 @@ class CloudSimManager:
                 return inst
         return None
 
+    def adopt(self, inst: SimInstance, session) -> None:
+        """Hand a running sim to another session of the same user and
+        workspace (the caller checks both): the page was reloaded. The old
+        session's teardown no longer finds it, so it keeps flying."""
+        logger.info(f"cloud sim {inst.sim_id[:8]}: session {inst.session_id[:8]} -> "
+                    f"{session.session_id[:8]} ({session.username}, page reloaded)")
+        inst.session_id = session.session_id
+        self.last_end.pop(session.session_id, None)
+        self._persist()
+
     def counts(self, workspace_id: str) -> tuple[int, int]:
         live = self.live()
         return sum(1 for i in live if i.workspace_id == workspace_id), len(live)
