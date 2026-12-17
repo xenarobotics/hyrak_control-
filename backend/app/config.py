@@ -336,6 +336,10 @@ class Settings(BaseSettings):
     # There the round trip is a few ms, so 150 would be pure added delay.
     # 60 leaves room for Wi-Fi jitter (44 ms worst measured on a direct hop).
     relay_latency_local_ms: int = Field(default=60)
+    # Live relay listeners one customer workspace may hold at once. The
+    # public range has 100 ports for the whole server; without a cap one
+    # workspace's sessions could take them all.
+    relay_max_per_workspace: int = Field(default=4)
 
     # Database - local Postgres for now; swapping to a managed provider
     # (Supabase/RDS are both Postgres) is just changing this URL.

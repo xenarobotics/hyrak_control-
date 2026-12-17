@@ -336,6 +336,16 @@ def register_webrtc_events(
             return {"error": "Only the SRT relay transport is available in this workspace",
                     "code": "forbidden"}
 
+        # A customer workspace holds a bounded share of the server's relay
+        # ports. Re-allocating for a session that already has one is free.
+        owner = None
+        if getattr(session, "workspace_id", None) and not session.is_staff:
+            owner = str(session.workspace_id)
+            held = relay_video_source.count_for_owner(owner, except_session=session.session_id)
+            if held >= cfg.relay_max_per_workspace:
+                return {"error": f"This workspace already has {held} video relays open. "
+                                 f"Stop a stream and try again.", "code": "busy"}
+
         # Host first: the delay window depends on which path the client takes.
         host = cfg.relay_public_host
         if cfg.relay_prefer_local_host:
@@ -359,6 +369,7 @@ def register_webrtc_events(
                 functools.partial(
                     relay_video_source.allocate,
                     session.session_id, transport=transport, latency_ms=latency_ms,
+                    owner=owner,
                 ),
             )
         except Exception as e:

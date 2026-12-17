@@ -100,23 +100,42 @@ _STDERR_RING_LINES = 60
 DEFAULT_LATENCY_MS = 150
 
 
+# Ports handed to a live RelayIngest, by (kind, port). The bind probe below
+# is not enough by itself: the LOOPBACK port is bound by nothing until the
+# consumer opens it (ffmpeg only sends to it), so two sessions allocating
+# close together both saw it free, got the same port, and one session's
+# reader could then receive the other session's video. A port stays here
+# from allocation until the ingest closes.
+_reserved_ports: set[tuple[str, int]] = set()
+_reserved_lock = threading.Lock()
+
+
 def _free_port(base: int, limit: int, kind: str) -> int:
-    """First port in the range nothing is currently bound to. Racy in
-    principle; in practice the caller binds within milliseconds and the
-    ranges are private to this process.
+    """First port in the range that no live ingest holds and nothing is
+    bound to, reserved for the caller until _release_port.
 
     No SO_REUSEADDR on the probe: with it, a port another ffmpeg listener
     (or a dying one) still holds binds "successfully" and is handed out
     twice, so two sessions' relays fight over one listener."""
-    for port in range(base, limit):
-        sock_type = socket.SOCK_DGRAM if kind == "udp" else socket.SOCK_STREAM
-        with socket.socket(socket.AF_INET, sock_type) as s:
-            try:
-                s.bind(("0.0.0.0", port))
-                return port
-            except OSError:
+    with _reserved_lock:
+        for port in range(base, limit):
+            if (kind, port) in _reserved_ports:
                 continue
+            sock_type = socket.SOCK_DGRAM if kind == "udp" else socket.SOCK_STREAM
+            with socket.socket(socket.AF_INET, sock_type) as s:
+                try:
+                    s.bind(("0.0.0.0", port))
+                except OSError:
+                    continue
+            _reserved_ports.add((kind, port))
+            return port
     raise RuntimeError(f"No free {kind} port in {base}-{limit}")
+
+
+def _release_port(kind: str, port: int | None) -> None:
+    if port is not None:
+        with _reserved_lock:
+            _reserved_ports.discard((kind, port))
 
 
 def _listen_url(transport: str, port: int, latency_ms: int, passphrase: str = "") -> str:
@@ -150,18 +169,26 @@ class RelayIngest:
     """One inbound relay: an ffmpeg listener plus the loopback port its
     remuxed output lands on. Created per session."""
 
-    def __init__(self, session_id: str, transport: str = "srt", latency_ms: int = DEFAULT_LATENCY_MS):
+    def __init__(self, session_id: str, transport: str = "srt",
+                 latency_ms: int = DEFAULT_LATENCY_MS, owner: str | None = None):
         if transport not in VALID_TRANSPORTS:
             raise ValueError(f"transport must be one of {VALID_TRANSPORTS}, got {transport!r}")
         self.session_id = session_id
         self.transport = transport
         self.latency_ms = latency_ms
+        # The customer workspace this listener counts against, or None for
+        # staff. See count_for_owner.
+        self.owner = owner
         self.token = uuid.uuid4().hex[:12]
-        self.public_port = _free_port(
-            _PUBLIC_PORT_BASE, _PUBLIC_PORT_LIMIT,
-            "udp" if transport in ("srt", "udp") else "tcp",
-        )
-        self.loopback_port = _free_port(_LOOPBACK_PORT_BASE, _LOOPBACK_PORT_LIMIT, "udp")
+        self._public_kind = "udp" if transport in ("srt", "udp") else "tcp"
+        self.public_port: int | None = None
+        self.loopback_port: int | None = None
+        self.public_port = _free_port(_PUBLIC_PORT_BASE, _PUBLIC_PORT_LIMIT, self._public_kind)
+        try:
+            self.loopback_port = _free_port(_LOOPBACK_PORT_BASE, _LOOPBACK_PORT_LIMIT, "udp")
+        except Exception:
+            _release_port(self._public_kind, self.public_port)
+            raise
         self.proc: subprocess.Popen | None = None
         # Bounded ring of ffmpeg's most recent stderr lines, filled by a
         # draining thread - see _drain_stderr for why a thread is required.
@@ -314,6 +341,8 @@ class RelayIngest:
             if self.proc.poll() is None:
                 self.proc.kill()
         self.proc = None
+        _release_port(self._public_kind, self.public_port)
+        _release_port("udp", self.loopback_port)
         logger.info(f"Relay ingest for session {self.session_id[:8]} closed")
 
 
@@ -326,7 +355,15 @@ _ingests: dict[str, RelayIngest] = {}
 _ingests_lock = threading.Lock()
 
 
-def allocate(session_id: str, transport: str = "srt", latency_ms: int = DEFAULT_LATENCY_MS) -> RelayIngest:
+def count_for_owner(owner: str, *, except_session: str | None = None) -> int:
+    """Live listeners held by one customer workspace."""
+    with _ingests_lock:
+        return sum(1 for sid, i in _ingests.items()
+                   if i.owner == owner and sid != except_session and _alive(i))
+
+
+def allocate(session_id: str, transport: str = "srt", latency_ms: int = DEFAULT_LATENCY_MS,
+             owner: str | None = None) -> RelayIngest:
     """Reserve a listener for this session and start ffmpeg waiting on it.
 
     IDEMPOTENT, and that is load-bearing. This used to release-then-recreate
@@ -353,8 +390,12 @@ def allocate(session_id: str, transport: str = "srt", latency_ms: int = DEFAULT_
     if existing is not None:
         existing.close()
 
-    ingest = RelayIngest(session_id, transport=transport, latency_ms=latency_ms)
-    ingest.start()
+    ingest = RelayIngest(session_id, transport=transport, latency_ms=latency_ms, owner=owner)
+    try:
+        ingest.start()
+    except Exception:
+        ingest.close()      # give the two ports back
+        raise
     with _ingests_lock:
         raced = _ingests.get(session_id)
         if raced is not None and _alive(raced) and raced.transport == transport:

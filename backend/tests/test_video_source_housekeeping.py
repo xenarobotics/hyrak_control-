@@ -104,8 +104,8 @@ class _FakeIngest:
     started_locked = []
     closed_locked = []
 
-    def __init__(self, session_id, transport="srt", latency_ms=0):
-        self.session_id, self.transport = session_id, transport
+    def __init__(self, session_id, transport="srt", latency_ms=0, owner=None):
+        self.session_id, self.transport, self.owner = session_id, transport, owner
         self.public_port = 3478
         self.proc = None
         self.closed = False
@@ -176,3 +176,42 @@ def test_concurrent_allocates_for_one_session_keep_a_single_ingest(fake_ingests)
     assert len(results) == 2 and results[0] is results[1]
     assert rvs.get("race") is results[0] and not results[0].closed
     assert len(rvs._ingests) == 1
+
+
+def test_free_port_never_hands_one_port_to_two_callers():
+    """Nothing binds the loopback port between allocation and the consumer
+    opening it, so the bind probe alone gave two sessions the same port and
+    one could read the other's video. A handed-out port is reserved until
+    it is released."""
+    base, limit = 45310, 45314
+    got = [rvs._free_port(base, limit, "udp") for _ in range(4)]
+    try:
+        assert sorted(got) == [base, base + 1, base + 2, base + 3]
+        with pytest.raises(RuntimeError):
+            rvs._free_port(base, limit, "udp")
+        rvs._release_port("udp", base + 2)
+        assert rvs._free_port(base, limit, "udp") == base + 2
+    finally:
+        for p in range(base, limit):
+            rvs._release_port("udp", p)
+
+
+def test_ingest_ports_are_distinct_and_returned_on_close(monkeypatch):
+    monkeypatch.setattr(rvs, "_PUBLIC_PORT_BASE", 45320)
+    monkeypatch.setattr(rvs, "_PUBLIC_PORT_LIMIT", 45324)
+    monkeypatch.setattr(rvs, "_LOOPBACK_PORT_BASE", 45330)
+    monkeypatch.setattr(rvs, "_LOOPBACK_PORT_LIMIT", 45334)
+    a = rvs.RelayIngest("session-a", owner="ws-1")
+    b = rvs.RelayIngest("session-b", owner="ws-2")
+    try:
+        assert a.loopback_port != b.loopback_port
+        assert a.public_port != b.public_port
+        assert a.token != b.token
+    finally:
+        a.close()
+        b.close()
+    c = rvs.RelayIngest("session-c")
+    try:
+        assert (c.public_port, c.loopback_port) == (45320, 45330)
+    finally:
+        c.close()
