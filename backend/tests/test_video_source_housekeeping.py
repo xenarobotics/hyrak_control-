@@ -215,3 +215,34 @@ def test_ingest_ports_are_distinct_and_returned_on_close(monkeypatch):
         assert (c.public_port, c.loopback_port) == (45320, 45330)
     finally:
         c.close()
+
+
+def test_owner_limit_counts_dead_and_pending_listeners(monkeypatch):
+    """A customer workspace holds at most `owner_limit` listeners. A dead
+    one still counts (it holds its ports), a claim is made under the same
+    lock as the check, and a failed start gives the claim back."""
+    monkeypatch.setattr(rvs, "RelayIngest", _FakeIngest)
+    monkeypatch.setattr(rvs, "_ingests", {})
+    monkeypatch.setattr(rvs, "_pending", {})
+    _FakeIngest.gate = None
+    rvs.allocate("s1", owner="ws", owner_limit=2)
+    rvs.allocate("s2", owner="ws", owner_limit=2)
+    assert rvs.count_for_owner("ws") == 2          # the fakes are "dead": still counted
+    with pytest.raises(rvs.RelayLimitError):
+        rvs.allocate("s3", owner="ws", owner_limit=2)
+    rvs.allocate("s1", owner="ws", owner_limit=2)   # the session's own slot is free to redo
+    rvs.allocate("other", owner="ws2", owner_limit=2)   # another workspace is unaffected
+    rvs.allocate("staff", owner=None, owner_limit=2)    # staff are not limited
+    assert rvs._pending == {}
+    rvs.release("s2")
+    rvs.allocate("s3", owner="ws", owner_limit=2)
+    assert rvs.count_for_owner("ws") == 2
+
+    class _Boom(_FakeIngest):
+        def start(self):
+            raise RuntimeError("ffmpeg missing")
+    monkeypatch.setattr(rvs, "RelayIngest", _Boom)
+    rvs.release("s3")
+    with pytest.raises(RuntimeError):
+        rvs.allocate("s4", owner="ws", owner_limit=2)
+    assert rvs._pending == {} and rvs.count_for_owner("ws") == 1

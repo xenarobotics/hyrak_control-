@@ -355,15 +355,30 @@ _ingests: dict[str, RelayIngest] = {}
 _ingests_lock = threading.Lock()
 
 
+class RelayLimitError(RuntimeError):
+    """The owner already holds its share of relay listeners."""
+
+
+# Allocations in flight per owner: counted with the registered listeners so
+# two requests arriving together cannot both pass the limit.
+_pending: dict[str, int] = {}
+
+
 def count_for_owner(owner: str, *, except_session: str | None = None) -> int:
-    """Live listeners held by one customer workspace."""
+    """Listeners one customer workspace holds, registered or being started.
+    A dead one still counts: it holds its ports until it is closed."""
     with _ingests_lock:
-        return sum(1 for sid, i in _ingests.items()
-                   if i.owner == owner and sid != except_session and _alive(i))
+        return _count_for_owner_locked(owner, except_session)
+
+
+def _count_for_owner_locked(owner: str, except_session: str | None) -> int:
+    return (sum(1 for sid, i in _ingests.items()
+                if getattr(i, "owner", None) == owner and sid != except_session)
+            + _pending.get(owner, 0))
 
 
 def allocate(session_id: str, transport: str = "srt", latency_ms: int = DEFAULT_LATENCY_MS,
-             owner: str | None = None) -> RelayIngest:
+             owner: str | None = None, owner_limit: int | None = None) -> RelayIngest:
     """Reserve a listener for this session and start ffmpeg waiting on it.
 
     IDEMPOTENT, and that is load-bearing. This used to release-then-recreate
@@ -375,7 +390,12 @@ def allocate(session_id: str, transport: str = "srt", latency_ms: int = DEFAULT_
     had already begun pushing to the old port is now talking to nothing.
 
     An existing, live relay for the same session with the same transport is
-    therefore reused as-is. Only a missing or dead one is rebuilt."""
+    therefore reused as-is. Only a missing or dead one is rebuilt.
+
+    With `owner` and `owner_limit`, raises RelayLimitError when the owner
+    already holds that many listeners. The check and the claim happen under
+    one lock, so concurrent requests cannot both slip through."""
+    limit_hit = claimed = False
     with _ingests_lock:
         existing = _ingests.get(session_id)
         if existing is not None:
@@ -387,16 +407,40 @@ def allocate(session_id: str, transport: str = "srt", latency_ms: int = DEFAULT_
                 return existing
             # Dead or wrong transport: unregister now, tear down outside.
             _ingests.pop(session_id, None)
+        if owner is not None and owner_limit is not None:
+            if _count_for_owner_locked(owner, session_id) >= owner_limit:
+                limit_hit = True
+            else:
+                _pending[owner] = _pending.get(owner, 0) + 1
+                claimed = True
     if existing is not None:
         existing.close()
+    if limit_hit:
+        raise RelayLimitError(f"owner already holds {owner_limit} relay listeners")
 
-    ingest = RelayIngest(session_id, transport=transport, latency_ms=latency_ms, owner=owner)
+    def _unclaim_locked() -> None:
+        if claimed:
+            left = _pending.get(owner, 0) - 1
+            if left > 0:
+                _pending[owner] = left
+            else:
+                _pending.pop(owner, None)
+
+    try:
+        ingest = RelayIngest(session_id, transport=transport, latency_ms=latency_ms, owner=owner)
+    except Exception:
+        with _ingests_lock:
+            _unclaim_locked()
+        raise
     try:
         ingest.start()
     except Exception:
         ingest.close()      # give the two ports back
+        with _ingests_lock:
+            _unclaim_locked()
         raise
     with _ingests_lock:
+        _unclaim_locked()   # the registration below is what counts from here
         raced = _ingests.get(session_id)
         if raced is not None and _alive(raced) and raced.transport == transport:
             # Another allocate for the same session won while ffmpeg was
