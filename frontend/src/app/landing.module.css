@@ -1,0 +1,259 @@
+/* The app's front door, styled to match hyrak.com (~/hyrak-cf
+   src/app/globals.css, "Chrome" tokens): ink or paper surfaces, one orange
+   accent, pill buttons, Inter for everything. Light follows the site's paper
+   sections, dark its ink sections, keyed off the app's own .dark class so
+   the landing obeys the theme toggle like every other page. */
+
+.page {
+  --l-bg: #f5f5f7;
+  --l-raised: #ffffff;
+  --l-line: rgba(0, 0, 0, 0.1);
+  --l-line-strong: rgba(0, 0, 0, 0.22);
+  --l-fg: #1d1d1f;
+  --l-mid: #6e6e73;
+  --l-accent: #ff5a1f;
+  --l-accent-hi: #ff7a45;
+  --l-accent-ink: #0a0a0b;
+  /* Small orange text on paper needs the deep accent for contrast. */
+  --l-accent-text: #bd3c0a;
+  --l-ease: cubic-bezier(0.16, 1, 0.3, 1);
+
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--l-bg);
+  color: var(--l-fg);
+  font-family: var(--font-inter), "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+:global(.dark) .page {
+  --l-bg: #0a0a0b;
+  --l-raised: #141416;
+  --l-line: rgba(255, 255, 255, 0.1);
+  --l-line-strong: rgba(255, 255, 255, 0.22);
+  --l-fg: #f5f5f7;
+  --l-mid: #a1a1a6;
+  --l-accent-text: #ff7a45;
+}
+
+.nav {
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-inline: clamp(16px, 4vw, 56px);
+  border-bottom: 1px solid var(--l-line);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: inherit;
+  text-decoration: none;
+}
+
+.navLinks {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 2.5vw, 28px);
+}
+
+.navLink {
+  font-size: 14px;
+  color: var(--l-mid);
+  text-decoration: none;
+  transition: color 0.2s var(--l-ease);
+}
+.navLink:hover { color: var(--l-fg); }
+
+.main {
+  flex: 1;
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
+  padding: clamp(56px, 10vw, 128px) clamp(16px, 4vw, 56px) 64px;
+  display: grid;
+  /* Rows hug their content: as a flex:1 grid the rows otherwise stretch to
+     fill a tall screen and open big gaps between the heading and buttons. */
+  align-content: start;
+  gap: clamp(48px, 8vw, 96px);
+}
+
+.hero {
+  display: grid;
+  align-content: start;
+  gap: 20px;
+  justify-items: start;
+}
+
+.wordmark {
+  margin: 0;
+  font-weight: 800;
+  font-size: clamp(2.6rem, 8vw, 6rem);
+  line-height: 0.95;
+  letter-spacing: -0.035em;
+}
+
+.lead {
+  margin: 0;
+  max-width: 34ch;
+  font-size: clamp(1.15rem, 1.6vw, 1.375rem);
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  color: var(--l-mid);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.btn,
+.btnGhost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 46px;
+  padding-inline: 24px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background 0.2s var(--l-ease),
+    border-color 0.2s var(--l-ease),
+    color 0.2s var(--l-ease),
+    transform 0.2s var(--l-ease);
+}
+
+.btn {
+  background: var(--l-accent);
+  color: var(--l-accent-ink);
+  border: 1px solid var(--l-accent);
+}
+.btn:hover { background: var(--l-accent-hi); border-color: var(--l-accent-hi); transform: translateY(-1px); }
+
+.btnGhost {
+  background: transparent;
+  color: var(--l-fg);
+  border: 1px solid var(--l-line-strong);
+}
+.btnGhost:hover { border-color: var(--l-fg); transform: translateY(-1px); }
+
+.btn:focus-visible,
+.btnGhost:focus-visible,
+.navLink:focus-visible,
+.brand:focus-visible,
+.select:focus-visible {
+  outline: 2px solid var(--l-accent);
+  outline-offset: 3px;
+}
+
+.btnDisabled {
+  composes: btnGhost;
+  color: var(--l-mid);
+  cursor: not-allowed;
+}
+.btnDisabled:hover { transform: none; border-color: var(--l-line-strong); }
+
+.ways {
+  display: grid;
+  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+}
+
+.way {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  padding: clamp(24px, 3vw, 36px);
+  border-radius: 20px;
+  background: var(--l-raised);
+  border: 1px solid var(--l-line);
+}
+
+.wayTitle {
+  margin: 0;
+  font-size: clamp(1.35rem, 2vw, 1.6rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.wayText {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--l-mid);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.select {
+  height: 46px;
+  min-width: 0;
+  flex: 1 1 200px;
+  padding-inline: 16px;
+  border-radius: 999px;
+  border: 1px solid var(--l-line-strong);
+  background: transparent;
+  color: var(--l-fg);
+  font: inherit;
+  font-size: 15px;
+}
+.select option { color: #1d1d1f; background: #ffffff; }
+
+.hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--l-mid);
+}
+
+.code {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-size: 13px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--l-line);
+  word-break: break-all;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 24px clamp(16px, 4vw, 56px);
+  border-top: 1px solid var(--l-line);
+  font-size: 13px;
+  color: var(--l-mid);
+}
+.foot a { color: inherit; text-decoration: none; }
+.foot a:hover { color: var(--l-fg); }
+.footLinks { display: flex; flex-wrap: wrap; gap: 20px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .btn, .btnGhost, .navLink { transition: none; }
+  .btn:hover, .btnGhost:hover { transform: none; }
+}

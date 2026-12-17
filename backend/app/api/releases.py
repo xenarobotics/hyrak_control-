@@ -72,7 +72,62 @@ def _stream(path: Path, start: int, length: int):
             yield chunk
 
 
+# /releases/latest/<platform>: a stable link to the newest installer, for
+# hyrak.com's download buttons, which otherwise pin a version and go stale.
+# Read from the same electron-updater manifests the app and the updater use,
+# so "latest" always means what the updater would install.
+_LATEST_MANIFEST = {
+    "windows": ("latest.yml", ".exe", False),
+    "linux": ("latest-linux.yml", ".AppImage", False),
+    "linux-arm64": ("latest-linux-arm64.yml", ".AppImage", True),
+    "mac-arm64": ("latest-mac.yml", ".dmg", True),
+    "mac-x64": ("latest-mac.yml", ".dmg", False),
+}
+_ARM_RE = re.compile(r"(?:arm64|aarch64)", re.IGNORECASE)
+_MANIFEST_FILE_RE = re.compile(r"^\s*(?:-\s*url|path):\s*['\"]?(.+?)['\"]?\s*$", re.MULTILINE)
+
+
+def latest_file(releases_dir: Path, platform: str) -> str | None:
+    """The installer the platform's manifest names, or None. Same rules as
+    frontend/src/lib/desktopReleases.ts pickFile: an arch-less name counts
+    as x64, and a lone candidate wins when the arch can't discriminate."""
+    spec = _LATEST_MANIFEST.get(platform)
+    if spec is None:
+        return None
+    manifest, ext, arm = spec
+    try:
+        text = _resolve(releases_dir, manifest).read_text(errors="replace")
+    except HTTPException:
+        return None
+    names = [n for n in _MANIFEST_FILE_RE.findall(text) if n.endswith(ext)]
+    names = list(dict.fromkeys(names))
+    if not names:
+        return None
+    match = [n for n in names if bool(_ARM_RE.search(n)) == arm]
+    pick = match[0] if match else (names[0] if len(names) == 1 else None)
+    if pick is None:
+        return None
+    try:
+        _resolve(releases_dir, pick)
+    except HTTPException:
+        return None
+    return pick
+
+
 def register_releases_routes(app, releases_dir: Path):
+    # Registered before the catch-all below so "latest/windows" is never
+    # looked up as a file.
+    @app.api_route("/releases/latest/{platform}", methods=["GET", "HEAD"])
+    async def latest_release(platform: str):
+        name = latest_file(releases_dir, platform)
+        if name is None:
+            raise HTTPException(status_code=404, detail="No build for this platform")
+        from urllib.parse import quote
+        return Response(
+            status_code=302,
+            headers={"Location": f"/releases/{quote(name)}", "Cache-Control": "no-store"},
+        )
+
     # HEAD as well as GET: electron-updater issues HEAD to size the artifact
     # before downloading, and a 405 there aborts the update before a single
     # byte is fetched. FastAPI's @get does NOT imply HEAD.
