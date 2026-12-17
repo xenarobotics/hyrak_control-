@@ -18,10 +18,9 @@ import { useWebRTCContext } from '@/contexts/WebRTCContext'
 import { useDroneStore } from '@/store/drone'
 import {
     getVideoSource, setVideoSource, needsCameraSelection, type VideoSource,
-    VIDEO_SOURCES, videoSourcesFor, sourceGroupsFor,
+    VIDEO_SOURCES, videoSourcesFor, sourceGroupsFor, sourceRunsHere,
 } from '@/lib/videoSource'
 import { useAccess } from '@/hooks/useAccess'
-import { isDesktopApp } from '@/lib/nativeBridge'
 import { setParams, type AvoidanceStatus } from '@/lib/avoidance'
 import { PersonCalibration } from './PersonCalibration'
 import { useAvoidanceLive } from './useAvoidanceLive'
@@ -117,11 +116,11 @@ export function LinkCluster({ avoid }: { avoid: AvoidanceStatus | null }) {
     const link = useDroneStore(s => s.telemetry?.link_ok)
     // Customer-only accounts get the customer-safe sources (lib/videoSource).
     const { isCustomer } = useAccess()
-    const catalogue = videoSourcesFor(isCustomer)
     // Connecting the drone link is a command; viewers keep their video.
     const { viewOnly } = useLiveScope()
     const [menu, setMenu] = useState<'telem' | 'video' | null>(null)
     const [src, setSrc] = useState<VideoSource>(() => getVideoSource())
+    const catalogue = videoSourcesFor(isCustomer, src)
     const [sensorBusy, setSensorBusy] = useState(false)
     // An empty page's "Connect" opens the telemetry menu here.
     useEffect(() => {
@@ -149,7 +148,6 @@ export function LinkCluster({ avoid }: { avoid: AvoidanceStatus | null }) {
     const srcLabel = VIDEO_SOURCES.find(v => v.value === src)?.label ?? src
     const camIdx = cameras.findIndex(c => c.deviceId === selectedCameraId)
     const camLabel = needsCam && camIdx >= 0 ? cameraLabel(cameras[camIdx].label, camIdx) : undefined
-    const desktopApp = isDesktopApp()
 
     type Sense = 'range' | 'camera' | 'bench'
     const sense: Sense = avoid?.params?.use_range_sensor !== 0 ? 'range' : avoid?.params?.mono_bench ? 'bench' : 'camera'
@@ -203,12 +201,12 @@ export function LinkCluster({ avoid }: { avoid: AvoidanceStatus | null }) {
                 {menu === 'video' && (
                     <Menu onClose={() => setMenu(null)}>
                         {isStreaming && <p className="px-2 pt-1 text-[13px] text-app-warn">Changing source or camera restarts the stream.</p>}
-                        {sourceGroupsFor(isCustomer).map(group => (
+                        {sourceGroupsFor(isCustomer, src).map(group => (
                             <div key={group}>
                                 <Section title={group} />
                                 {catalogue.filter(v => v.group === group).map(v => (
                                     <Item key={v.value} active={v.value === src}
-                                        label={v.label + (v.desktopOnly && !desktopApp ? '  (desktop)' : '')}
+                                        label={v.label + (sourceRunsHere(v) ? '' : '  (desktop app)')}
                                         onClick={() => pickSource(v.value)} />
                                 ))}
                             </div>

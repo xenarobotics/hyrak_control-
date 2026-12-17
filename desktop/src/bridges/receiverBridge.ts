@@ -671,7 +671,8 @@ function uplinkSink(cfg: ReceiverConfig): string[] {
                 'mode=caller',
                 `latency=${cfg.uplinkLatencyMs ?? 150}`,
                 ...(cfg.uplinkStreamId
-                    ? [`streamid=${cfg.uplinkStreamId}`, `passphrase=${cfg.uplinkStreamId}`, 'pbkeylen=16']
+                    // Key in `passphrase` only: SRT sends a stream id in clear text.
+                    ? [`passphrase=${cfg.uplinkStreamId}`, 'pbkeylen=16']
                     : []),
                 // The preview keeps running even with the server unreachable.
                 'wait-for-connection=false', 'sync=false',
@@ -751,8 +752,8 @@ function uplinkUrl(cfg: ReceiverConfig): string {
         default:
             return `srt://${hostPort}?mode=caller&latency=${(cfg.uplinkLatencyMs ?? 150) * 1000}`
                 + (cfg.uplinkStreamId
-                    ? `&streamid=${encodeURIComponent(cfg.uplinkStreamId)}`
-                    + `&passphrase=${encodeURIComponent(cfg.uplinkStreamId)}&pbkeylen=16`
+                    // Key in `passphrase` only: SRT sends a stream id in clear text.
+                    ? `&passphrase=${encodeURIComponent(cfg.uplinkStreamId)}&pbkeylen=16`
                     : '')
     }
 }
@@ -997,7 +998,7 @@ export class ReceiverBridge implements NativeBridge {
             receiving: gotVideo,
             uplink: cfg.uplinkHost && cfg.uplinkPort
                 ? `${cfg.uplinkTransport ?? 'srt'}://${cfg.uplinkHost}:${cfg.uplinkPort}`
-                + (cfg.uplinkStreamId ? ' (streamid=***, passphrase=***)' : '')
+                + (cfg.uplinkStreamId ? ' (passphrase=***)' : '')
                 : null,
         }
         if (!gotVideo) meta.warning = waitingMessage(cfg)

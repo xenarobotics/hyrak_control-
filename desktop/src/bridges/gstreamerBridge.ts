@@ -345,7 +345,10 @@ function buildPipeline(cfg: GstPreviewConfig, accel: 'hardware' | 'software'): s
         `latency=${cfg.srtLatencyMs ?? DEFAULT_SRT_LATENCY_MS}`,
         ...(cfg.streamId
             ? [
-                `streamid=${cfg.streamId}`,
+                // The key goes ONLY in `passphrase`. It used to be sent as `streamid`
+                // too, and SRT carries the stream id in clear text in its
+                // handshake: anyone on the path could read the key, then decrypt
+                // or inject the stream. The listener never read the stream id.
                 // Must match relay_video_source.py's listener: passphrase +
                 // pbkeylen 16, enforced encryption. streamid alone
                 // authenticates nothing — the listener never inspected it.
@@ -363,7 +366,7 @@ function buildPipeline(cfg: GstPreviewConfig, accel: 'hardware' | 'software'): s
 /** Redacted uplink description for status/logs. streamId IS the passphrase. */
 function srtUri(cfg: GstPreviewConfig): string {
     return `srt://${cfg.srtHost}:${cfg.srtPort} (mode=caller, latency=${cfg.srtLatencyMs ?? DEFAULT_SRT_LATENCY_MS}ms`
-        + (cfg.streamId ? ', streamid=***, passphrase=***)' : ')')
+        + (cfg.streamId ? ', passphrase=***)' : ')')
 }
 
 export class GstreamerBridge implements NativeBridge {

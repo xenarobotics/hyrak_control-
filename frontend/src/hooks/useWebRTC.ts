@@ -184,7 +184,7 @@ export function useWebRTC() {
         setLastError(null)
 
         const socket = getSocket()
-        const videoSource = getVideoSource()
+        let videoSource = getVideoSource()
 
         // Stop EVERY local video producer, not just this source's.
         //
@@ -243,10 +243,19 @@ export function useWebRTC() {
                 await new Promise((r) => setTimeout(r, 1500))
             } catch (e) {
                 const msg = getLastGstError() ?? (e as Error).message
-                console.error('[air-unit-gst] start failed:', msg)
-                setLastError(msg)
-                setStreamStatus('error')
-                return
+                if (isDesktopApp() && /GStreamer not installed/i.test(msg)) {
+                    // "Radio (air unit)" is one choice for the operator. Where
+                    // this computer has no GStreamer (Windows, most Macs), the
+                    // same radio video goes up over the same SRT relay through
+                    // the bundled ffmpeg instead: the relay block below.
+                    console.warn('[air-unit-gst] GStreamer is not installed - using the built-in SRT relay')
+                    videoSource = 'air_unit_srt'
+                } else {
+                    console.error('[air-unit-gst] start failed:', msg)
+                    setLastError(msg)
+                    setStreamStatus('error')
+                    return
+                }
             }
         }
 

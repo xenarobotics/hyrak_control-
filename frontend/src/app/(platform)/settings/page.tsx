@@ -32,7 +32,7 @@ import {
 } from '@/lib/linkSettings'
 import { setStatusBarEnabled } from '@/lib/statusBarSettings'
 import { videoSourcesFor, sourceGroupsFor, specFor, sourceNeeds,
-    getVideoSource, setVideoSource, getSiyiRtspUrl, setSiyiRtspUrl, getAirUnitVideoPort, setAirUnitVideoPort, getAirUnitFanoutPort, setAirUnitFanoutPort, type VideoSource, getRelayTransport, setRelayTransport, getRelayLatencyMs, setRelayLatencyMs, type RelayTransport, getRtspTransport, setRtspTransport, type RtspTransport, getPreviewFragMode, setPreviewFragMode, type PreviewFragMode, getLiveEdgeClamp, setLiveEdgeClamp, getGstJitterMs, setGstJitterMs, getGstAccel, setGstAccel, type GstAccel,
+    getVideoSource, setVideoSource, sourceRunsHere, getRelayLatencyChoice, clearRelayLatencyMs, MIN_RELAY_LATENCY_MS, getSiyiRtspUrl, setSiyiRtspUrl, getAirUnitVideoPort, setAirUnitVideoPort, getAirUnitFanoutPort, setAirUnitFanoutPort, type VideoSource, getRelayTransport, setRelayTransport, setRelayLatencyMs, type RelayTransport, getRtspTransport, setRtspTransport, type RtspTransport, getPreviewFragMode, setPreviewFragMode, type PreviewFragMode, getLiveEdgeClamp, setLiveEdgeClamp, getGstJitterMs, setGstJitterMs, getGstAccel, setGstAccel, type GstAccel,
     getReceiverHost, setReceiverHost, getReceiverTransport, setReceiverTransport,
     getReceiverLatencyMs, setReceiverLatencyMs, getReceiverAccel, setReceiverAccel,
     getReceiverPassthrough, setReceiverPassthrough,
@@ -518,7 +518,7 @@ function VideoGroup() {
     const [airUnitPort, setAirUnitPort] = useState(() => getAirUnitVideoPort())
     const [fanoutPort, setFanoutPort] = useState(() => getAirUnitFanoutPort())
     const [relayTransport, setRelayTransportState] = useState<RelayTransport>(() => getRelayTransport())
-    const [relayLatency, setRelayLatencyState] = useState(() => getRelayLatencyMs())
+    const [relayLatency, setRelayLatencyState] = useState<number | ''>(() => getRelayLatencyChoice() ?? '')
     const [rtspTransport, setRtspTransportState] = useState<RtspTransport>(() => getRtspTransport())
     const [fragMode, setFragModeState] = useState<PreviewFragMode>(() => getPreviewFragMode())
     const [liveEdge, setLiveEdgeState] = useState(() => getLiveEdgeClamp())
@@ -551,7 +551,7 @@ function VideoGroup() {
                     }}>
                         <SelectTrigger aria-label="Video source" className="w-[280px] max-w-full overflow-hidden text-[13px] [&>span]:min-w-0 [&>span]:truncate">
                             <SelectValue>
-                                {(() => { const s = videoSourcesFor(isCustomer).find(x => x.value === source); return s ? s.label : source })()}
+                                {(() => { const s = videoSourcesFor(isCustomer, source).find(x => x.value === source); return s ? s.label : source })()}
                             </SelectValue>
                         </SelectTrigger>
                         <SelectContent alignItemWithTrigger={false} align="end">
@@ -562,12 +562,12 @@ function VideoGroup() {
                                 could not be selected. Exactly the class of bug the
                                 data-driven catalogue above was introduced to kill,
                                 reintroduced two lines from it. */}
-                            {sourceGroupsFor(isCustomer).map(group => (
+                            {sourceGroupsFor(isCustomer, source).map(group => (
                                 <SelectGroup key={group}>
                                     <SelectLabel>{group}</SelectLabel>
-                                    {videoSourcesFor(isCustomer).filter(s => s.group === group).map(s => (
+                                    {videoSourcesFor(isCustomer, source).filter(s => s.group === group).map(s => (
                                         <SelectItem key={s.value} value={s.value}>
-                                            {s.label}{s.desktopOnly ? ' (desktop)' : ''}
+                                            {s.label}{sourceRunsHere(s) ? '' : ' (desktop app)'}
                                         </SelectItem>
                                     ))}
                                 </SelectGroup>
@@ -595,9 +595,9 @@ function VideoGroup() {
                             The server must reach the source itself, not this computer.
                         </div>
                     )}
-                    {specFor(source)!.desktopOnly && !isDesktopApp() && (
+                    {!sourceRunsHere(specFor(source)!) && (
                         <div style={{ marginTop: 6, color: 'var(--app-warn)' }}>
-                            Needs the desktop app. A browser uses the camera instead.
+                            Needs the desktop app or a ground unit. A browser uses the camera instead.
                         </div>
                     )}
                 </div>
@@ -729,7 +729,7 @@ function VideoGroup() {
 
             {sourceNeeds(source, 'relay') && (
                 <>
-                    <PrefRow
+                    {!isCustomer && <PrefRow
                         label="Uplink transport"
                         sub="How the video reaches the server."
                         tip="SRT resends lost packets within a time limit: the best choice. TCP is for networks that block UDP, and can stall. UDP never resends: local networks only."
@@ -744,26 +744,30 @@ function VideoGroup() {
                                 ]}
                             />
                         }
-                    />
+                    />}
                     {relayTransport === 'srt' && (
                         <PrefRow
-                            label="SRT latency window"
-                            sub="Buffer for resending lost packets, ms (min 80)."
-                            tip="Longer survives more loss but adds delay. Use about 300 ms through a relay server, 80 to 120 ms on a local network. Below 80 ms nothing can be resent. With the GStreamer source your own picture is not delayed, only the AI boxes."
+                            label="SRT delay"
+                            sub="Buffer for resending lost packets, ms. Empty = automatic."
+                            tip="Automatic uses a short buffer when this device and the server share a network, and a longer one through the relay server. A longer buffer survives more loss but adds delay. Set a number only to tune a link: 40 to 80 ms on a local network, 150 to 300 ms over mobile data."
                             right={
                                 <input
                                     type="number"
-                                    min={20}
+                                    min={MIN_RELAY_LATENCY_MS}
                                     max={2000}
                                     step={10}
+                                    placeholder="Auto"
+                                    aria-label="SRT delay in milliseconds, empty for automatic"
                                     value={relayLatency}
                                     onChange={e => {
+                                        if (e.target.value === '') {
+                                            setRelayLatencyState(''); clearRelayLatencyMs(); return
+                                        }
                                         const v = Number(e.target.value)
                                         setRelayLatencyState(v)
-                                        // Floor matches getRelayLatencyMs: below ~80ms SRT cannot complete a
-                                        // NAK plus resend at any real RTT, so the value would be stored and
-                                        // then silently ignored.
-                                        if (v >= 80 && v <= 2000) setRelayLatencyMs(v)
+                                        // Below the floor the value would be stored
+                                        // and then silently ignored.
+                                        if (v >= MIN_RELAY_LATENCY_MS && v <= 2000) setRelayLatencyMs(v)
                                     }}
                                     style={{
                                         padding: '6px 10px', borderRadius: 6, width: 100,

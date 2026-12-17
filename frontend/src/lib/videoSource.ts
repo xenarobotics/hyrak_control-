@@ -1,4 +1,5 @@
 import { getUser, isCustomer } from './auth'
+import { hasVideoUplink, isDesktopApp } from './nativeBridge'
 
 // Where the video feed for a stream comes from - the browser's own camera
 // (default), the backend reading a UDP RTP/H.265 stream directly from a
@@ -227,22 +228,21 @@ export function needsCameraSelection(v: VideoSource): boolean {
 
 // ── Customer-only accounts (docs/ACCESS_MODEL.md section 8a) ─────────────
 //
-// A customer's session reaches only its own workspace, so every source the
-// SERVER opens or allocates for is staff-only: the server reading a UDP port
-// or pulling an RTSP URL (it would reach whatever the server's network
-// reaches, and the mesh units / video wall ride on air_unit_udp), and every
-// mode that needs a relay listener (allocate_video_relay is staff-only).
-// The two DataChannel modes are staff-only too: the server feeds the pushed
-// RTP into a loopback port from one fixed pool (5800-5900) shared by every
-// session, and datachannel_video_offer is a staff event.
-// What is left produces a WebRTC track in this browser and needs nothing
-// from the server but the session's own peer connection: the browser's own
-// camera (including the desktop's virtual webcam) and RTSP decoded on this
-// machine (rtsp_camera). The server re-checks every one of these.
+// A customer's session reaches only its own workspace, so the sources where
+// the SERVER opens something on its own network are staff-only: the server
+// reading a UDP port or pulling an RTSP URL (it would reach whatever the
+// server's network reaches, and the mesh units / video wall ride on
+// air_unit_udp). The two DataChannel modes are staff-only too: the server
+// feeds the pushed RTP into a loopback port from one fixed pool (5800-5900)
+// shared by every session, and datachannel_video_offer is a staff event.
+//
+// The relay sources (SRT pushed to the session's own listener, admitted by a
+// per-allocation passphrase) are open to customers: that is how a customer's
+// desktop app or ground unit sends its radio video. The server allows a
+// customer the SRT transport only, and re-checks every one of these
+// (CUSTOMER_BLOCKED_VIDEO_SOURCES in backend/app/auth/socket_classes.py).
 export const STAFF_ONLY_SOURCES: readonly VideoSource[] = [
     'air_unit_udp', 'siyi_rtsp',                        // the server opens the stream
-    'rtsp_relay', 'air_unit_srt', 'air_unit_gst',       // relay allocation
-    'hyrak_receiver',                                   // ground decoder (relay allocation)
     'rtsp_datachannel', 'air_unit_datachannel',         // shared loopback port pool
 ]
 
@@ -254,7 +254,10 @@ export function getVideoSource(): VideoSource {
     if (typeof window === 'undefined') return 'camera'
     try {
         const v = localStorage.getItem(KEY)
-        const picked = (SOURCES as string[]).includes(v ?? '') ? (v as VideoSource) : 'camera'
+        // Nothing chosen yet: a ground unit (a host that offers only the
+        // video uplink) starts on its radio, everything else on the webcam.
+        const fallback: VideoSource = hasVideoUplink() && !isDesktopApp() ? 'air_unit_gst' : 'camera'
+        const picked = (SOURCES as string[]).includes(v ?? '') ? (v as VideoSource) : fallback
         // A choice left over from a staff session in this browser never
         // reaches a customer's stream: they get the webcam instead.
         return isStaffOnlySource(picked) && isCustomer(getUser()) ? 'camera' : picked
@@ -326,6 +329,9 @@ export function setAirUnitFanoutPort(port: number): void {
 
 export function getRelayTransport(): RelayTransport {
     if (typeof window === 'undefined') return DEFAULT_RELAY_TRANSPORT
+    // The server refuses a customer anything but SRT (tcp and udp listeners
+    // have no admission control), so never ask for them.
+    if (isCustomer(getUser())) return 'srt'
     try {
         const v = localStorage.getItem(RELAY_TRANSPORT_KEY)
         return (RELAY_TRANSPORTS as string[]).includes(v ?? '') ? (v as RelayTransport) : DEFAULT_RELAY_TRANSPORT
@@ -338,22 +344,36 @@ export function setRelayTransport(t: RelayTransport): void {
     if (typeof window !== 'undefined') localStorage.setItem(RELAY_TRANSPORT_KEY, t)
 }
 
-export function getRelayLatencyMs(): number {
-    if (typeof window === 'undefined') return DEFAULT_RELAY_LATENCY_MS
+// Below this a stored value is treated as stale. It was 80 when every push
+// went through the public relay (RTT >= 35 ms, and SRT needs 2.5-4x RTT to
+// resend). A client on the server's own network has an RTT of a few ms, so
+// 40 is a real choice there; the 20 an old build once stored is still
+// rejected.
+export const MIN_RELAY_LATENCY_MS = 40
+
+/** The operator's own SRT window, or null for "let the server choose": a
+ *  short window when this machine and the server share a network, the full
+ *  one through the public relay (see on_allocate_video_relay). */
+export function getRelayLatencyChoice(): number | null {
+    if (typeof window === 'undefined') return null
     try {
-        const v = Number(localStorage.getItem(RELAY_LATENCY_KEY))
-        // Floor raised 20 -> 80. A stored 20ms silently overrode the default
-        // and produced a listener running at latency=20000us, which SRT
-        // reported as "RCV-DROPPED N packet(s) ... delayed" followed by
-        // corrupt MPEG-TS downstream. SRT needs 2.5-4x RTT for a NAK plus
-        // resend, and RTT is >=35ms to anywhere real (41ms to our own relay),
-        // so anything under ~80ms cannot retransmit at all - it only adds its
-        // own delay. Values below the floor are treated as stale and fall back
-        // to the default rather than being honoured.
-        return v >= 80 && v <= 2000 ? v : DEFAULT_RELAY_LATENCY_MS
+        const raw = localStorage.getItem(RELAY_LATENCY_KEY)
+        if (raw === null || raw === '') return null
+        const v = Number(raw)
+        return v >= MIN_RELAY_LATENCY_MS && v <= 2000 ? v : null
     } catch {
-        return DEFAULT_RELAY_LATENCY_MS
+        return null
     }
+}
+
+/** The window to assume when the server has not answered yet. */
+export function getRelayLatencyMs(): number {
+    return getRelayLatencyChoice() ?? DEFAULT_RELAY_LATENCY_MS
+}
+
+/** Back to "let the server choose". */
+export function clearRelayLatencyMs(): void {
+    if (typeof window !== 'undefined') localStorage.removeItem(RELAY_LATENCY_KEY)
 }
 
 export function setRelayLatencyMs(ms: number): void {
@@ -658,7 +678,8 @@ export type SourceNeed = 'udpPort' | 'fanout' | 'rtspUrl' | 'rtspXport'
 export interface SourceSpec {
     value: VideoSource
     label: string
-    group: 'Browser' | 'Air unit (RF)' | 'RTSP camera' | 'Ground decoder'
+    group: 'Camera' | 'Radio (air unit)' | 'Network camera' | 'Ground decoder'
+        | 'Advanced: server reads directly'
     /** One line the operator can act on - what it does and what it requires. */
     blurb: string
     needs: SourceNeed[]
@@ -666,74 +687,97 @@ export interface SourceSpec {
      *  reach the source. This is the single most common misconfiguration. */
     serverReaches?: boolean
     desktopOnly?: boolean
+    /** Also runs on a host that offers only the 'video-uplink' capability
+     *  (the handheld ground unit): see hasVideoUplink(). */
+    uplinkHost?: boolean
+    /** Superseded by another entry. Kept valid so a stored choice still
+     *  works, and listed only while it is the current choice. */
+    legacy?: boolean
 }
 
+// One entry per thing the operator has, not per transport. The radio used to
+// be two entries that did the same job ("Air unit -> SRT" with an ffmpeg
+// preview, "Air unit -> GStreamer" with a hardware-decoded one, both pushing
+// SRT to the same relay listener). It is one entry now: 'air_unit_gst', which
+// falls back to the ffmpeg path by itself where GStreamer is not installed
+// (see startStream in hooks/useWebRTC.ts). 'air_unit_srt' stays a valid value
+// for that fallback and for a choice stored by an older build.
 export const VIDEO_SOURCES: SourceSpec[] = [
     {
-        value: 'hyrak_receiver', label: 'Hyrak Receiver', group: 'Ground decoder',
-        blurb: 'The ground decoder over Ethernet. Nothing else to install.',
-        needs: ['receiver', 'relay'], desktopOnly: true,
-    },
-    {
-        value: 'camera', label: 'Camera (webcam)', group: 'Browser',
+        value: 'camera', label: 'Camera (webcam)', group: 'Camera',
         blurb: 'A camera on this device. Works anywhere.',
         needs: ['capture'],
     },
     {
-        value: 'rtsp_camera', label: 'RTSP as camera', group: 'RTSP camera',
+        value: 'air_unit_gst', label: 'Radio (air unit)', group: 'Radio (air unit)',
+        blurb: 'The radio video on this device, sent to the server unchanged over SRT. The best choice for a radio link.',
+        needs: ['udpPort', 'gst', 'relay'], desktopOnly: true, uplinkHost: true,
+    },
+    {
+        value: 'air_unit_srt', label: 'Radio (air unit), basic preview', group: 'Radio (air unit)',
+        blurb: 'The same as Radio (air unit), with the older preview. Used automatically where GStreamer is not installed.',
+        needs: ['udpPort', 'relay', 'preview'], desktopOnly: true, legacy: true,
+    },
+    {
+        value: 'air_unit_datachannel', label: 'Radio, for networks that block SRT', group: 'Radio (air unit)',
+        blurb: 'Sends the radio video unchanged through any router or firewall. Uses more of this computer.',
+        needs: ['udpPort', 'fanout', 'preview'], desktopOnly: true,
+    },
+    {
+        value: 'rtsp_relay', label: 'Network camera (RTSP)', group: 'Network camera',
+        blurb: 'This computer opens the camera and sends the original video over SRT, with a local preview. Best for a network camera.',
+        needs: ['rtspUrl', 'rtspXport', 'relay', 'preview'], desktopOnly: true,
+    },
+    {
+        value: 'rtsp_datachannel', label: 'Network camera, for networks that block SRT', group: 'Network camera',
+        blurb: 'Sends the original video through any router or firewall, with no quality lost.',
+        needs: ['rtspUrl', 'rtspXport', 'preview'], desktopOnly: true,
+    },
+    {
+        value: 'rtsp_camera', label: 'Network camera, sent like a webcam', group: 'Network camera',
         blurb: 'This computer opens the camera and sends it like a webcam. Works through any router, at slightly lower quality.',
         needs: ['rtspUrl', 'rtspXport', 'capture'],
     },
     {
-        value: 'siyi_rtsp', label: 'SIYI (RTSP, server pulls)', group: 'RTSP camera',
-        blurb: 'The server opens the camera address itself. Only when both are on the same network.',
-        needs: ['rtspUrl'], serverReaches: true,
+        value: 'hyrak_receiver', label: 'Ground decoder (Hyrak Receiver)', group: 'Ground decoder',
+        blurb: 'The ground decoder box over Ethernet, sent to the server over SRT. Nothing else to install.',
+        needs: ['receiver', 'relay'], desktopOnly: true,
     },
     {
-        value: 'rtsp_relay', label: 'RTSP relay', group: 'RTSP camera',
-        blurb: 'This computer passes the original video on and shows a local preview. Best for a network camera.',
-        needs: ['rtspUrl', 'rtspXport', 'relay', 'preview'], desktopOnly: true,
-    },
-    {
-        value: 'rtsp_datachannel', label: 'RTSP → DataChannel', group: 'RTSP camera',
-        blurb: 'Passes the original video on through any router, with no quality lost.',
-        needs: ['rtspUrl', 'rtspXport', 'preview'], desktopOnly: true,
-    },
-    {
-        value: 'air_unit_gst', label: 'Air unit → GStreamer', group: 'Air unit (RF)',
-        blurb: 'Best on Linux: local preview and original video to the server. Needs GStreamer installed.',
-        needs: ['udpPort', 'gst', 'relay'], desktopOnly: true,
-    },
-    {
-        value: 'air_unit_datachannel', label: 'Air unit → DataChannel', group: 'Air unit (RF)',
-        blurb: 'Passes the radio video on unchanged, through any router. Uses more of this computer.',
-        needs: ['udpPort', 'fanout', 'preview'], desktopOnly: true,
-    },
-    {
-        value: 'air_unit_srt', label: 'Air unit → SRT', group: 'Air unit (RF)',
-        blurb: 'Copies the radio video to the server with a fixed delay. The server needs an open UDP port.',
-        needs: ['udpPort', 'relay', 'preview'], desktopOnly: true,
-    },
-    {
-        value: 'air_unit_udp', label: 'Air unit (UDP, server reads)', group: 'Air unit (RF)',
+        value: 'air_unit_udp', label: 'Radio video port on the server', group: 'Advanced: server reads directly',
         blurb: 'The server reads the radio video itself. Only when the ground station runs on the server.',
         needs: ['udpPort'], serverReaches: true,
     },
+    {
+        value: 'siyi_rtsp', label: 'Network camera opened by the server', group: 'Advanced: server reads directly',
+        blurb: 'The server opens the camera address itself. Only when both are on the same network.',
+        needs: ['rtspUrl'], serverReaches: true,
+    },
 ]
+
+/** True when this host can run the source: any host for the browser ones,
+ *  the desktop app for the native ones, and a ground unit that offers the
+ *  video uplink for the radio. */
+export function sourceRunsHere(spec: SourceSpec): boolean {
+    if (!spec.desktopOnly) return true
+    return isDesktopApp() || (!!spec.uplinkHost && hasVideoUplink())
+}
 
 /** Group names in catalogue order, de-duplicated. Adding a source with a new
  *  group is now enough to make it appear. */
 export const SOURCE_GROUPS = [...new Set(VIDEO_SOURCES.map(s => s.group))]
 
 /** The catalogue a picker shows: everything for staff, the customer-safe
- *  sources for a customer-only account (see STAFF_ONLY_SOURCES). */
-export function videoSourcesFor(customer: boolean): SourceSpec[] {
-    return customer ? VIDEO_SOURCES.filter(s => !isStaffOnlySource(s.value)) : VIDEO_SOURCES
+ *  sources for a customer-only account (see STAFF_ONLY_SOURCES). A legacy
+ *  entry is listed only while it is `current`. */
+export function videoSourcesFor(customer: boolean, current?: VideoSource): SourceSpec[] {
+    return VIDEO_SOURCES.filter(s =>
+        !(customer && isStaffOnlySource(s.value)) && (!s.legacy || s.value === current))
 }
 
 /** Group names that still have a source in `videoSourcesFor(customer)`. */
-export function sourceGroupsFor(customer: boolean): SourceSpec['group'][] {
-    return [...new Set(videoSourcesFor(customer).map(s => s.group))]
+export function sourceGroupsFor(customer: boolean, current?: VideoSource): SourceSpec['group'][] {
+    return [...new Set(videoSourcesFor(customer, current).map(s => s.group))]
 }
 
 export function specFor(source: VideoSource): SourceSpec | undefined {

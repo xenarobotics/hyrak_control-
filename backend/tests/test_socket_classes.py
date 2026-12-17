@@ -87,10 +87,53 @@ def test_drone_events_and_safety_names():
 
 
 def test_server_video_sources_match_signaling():
-    """The customer-blocked video sources are exactly signaling's
+    """The server-sourced video sources are exactly signaling's
     server-sourced list (the two must not drift)."""
     from app.webrtc import signaling
     src = inspect.getsource(signaling)
     for s in classes.SERVER_VIDEO_SOURCES:
         assert f'"{s}"' in src
     assert "camera" not in classes.SERVER_VIDEO_SOURCES
+
+
+def test_relay_sources_are_open_to_customers_and_the_rest_are_not():
+    """SRT pushed to the session's own listener is how a customer's desktop
+    app or ground unit sends radio video. Sources where the server opens
+    something itself, or takes a shared ingest port, stay staff only."""
+    from app.webrtc import signaling
+    assert classes.RELAY_VIDEO_SOURCES < classes.SERVER_VIDEO_SOURCES
+    assert set(signaling._RELAY_SOURCES) == set(classes.RELAY_VIDEO_SOURCES)
+    assert classes.CUSTOMER_BLOCKED_VIDEO_SOURCES == {
+        "air_unit_udp", "siyi_rtsp", "rtsp_datachannel", "air_unit_datachannel"}
+    assert classes.EVENTS["allocate_video_relay"] == classes.SESSION_COMMAND
+    assert classes.EVENTS["release_video_relay"] == classes.SESSION_COMMAND
+    assert classes.EVENTS["datachannel_video_offer"] == classes.STAFF
+
+
+def test_frontend_video_source_lists_match_the_server():
+    """frontend/src/lib/videoSource.ts spells the same lists out again. When
+    they disagree nothing errors: the peer connects and the feed is black
+    (a server-sourced value missing from one side), or a customer is offered
+    a source the server then refuses."""
+    import pathlib
+    import re
+    ts = (pathlib.Path(__file__).resolve().parents[2]
+          / "frontend" / "src" / "lib" / "videoSource.ts").read_text()
+
+    def quoted(block: str) -> set[str]:
+        return set(re.findall(r"'([a-z_]+)'", block))
+
+    body = ts[ts.index("export function isServerSourced"):]
+    body = re.sub(r"//[^\n]*", "", body[:body.index("\n}\n")])
+    assert quoted(body) == set(classes.SERVER_VIDEO_SOURCES)
+
+    staff = ts[ts.index("export const STAFF_ONLY_SOURCES"):]
+    staff = staff[staff.index("= [") + 3:]
+    staff = re.sub(r"//[^\n]*", "", staff[:staff.index("]")])
+    assert quoted(staff) == set(classes.CUSTOMER_BLOCKED_VIDEO_SOURCES)
+
+    all_sources = ts[ts.index("const SOURCES: VideoSource[] = [") + len("const SOURCES: VideoSource[] = ["):]
+    all_sources = quoted(all_sources[:all_sources.index("]")])
+    assert all_sources - {"camera", "rtsp_camera"} == set(classes.SERVER_VIDEO_SOURCES)
+    catalogue = set(re.findall(r"value: '([a-z_]+)', label:", ts))
+    assert catalogue == all_sources

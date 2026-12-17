@@ -255,6 +255,19 @@ async def test_offer_video_sources_and_ai_modes_for_customers(live):
     assert errors(live, "p")[-1]["code"] == "forbidden"
     await h["offer"]("p", {"videoSource": "camera", "type": "offer"})        # passes the gate
     assert errors(live, "p")[-1]["msg"] == "offer is missing sdp"
+    # SRT pushed to the session's own relay listener is open to a customer
+    # (a desktop app or a ground unit sending radio video).
+    for relay_source in ("air_unit_gst", "air_unit_srt", "rtsp_relay", "hyrak_receiver"):
+        await h["offer"]("p", {"videoSource": relay_source, "type": "offer"})
+        assert errors(live, "p")[-1]["msg"] == "offer is missing sdp", relay_source
+    for blocked in ("siyi_rtsp", "rtsp_datachannel", "air_unit_datachannel"):
+        await h["offer"]("p", {"videoSource": blocked, "sdp": "x", "type": "offer"})
+        assert errors(live, "p")[-1]["code"] == "forbidden", blocked
+    # The relay itself: a customer gets SRT only, the unauthenticated
+    # transports are refused before anything is bound.
+    for transport in ("tcp", "udp"):
+        out = await h["allocate_video_relay"]("p", {"transport": transport})
+        assert out.get("code") == "forbidden", transport
     await h["offer"]("op", {"videoSource": "air_unit_udp", "type": "offer"})  # staff: allowed
     assert errors(live, "op")[-1]["msg"] == "offer is missing sdp"
     await h["set_analysis_mode"]("p", {"mode": "3d-reconstruction"})

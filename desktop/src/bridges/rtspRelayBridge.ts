@@ -205,7 +205,10 @@ function uplinkUrl(cfg: RtspRelayConfig): string {
         const latencyUs = Math.round((cfg.latencyMs ?? DEFAULT_SRT_LATENCY_MS) * 1000)
         const params = [`mode=caller`, `latency=${latencyUs}`]
         if (cfg.streamId) {
-            params.push(`streamid=${encodeURIComponent(cfg.streamId)}`)
+            // The key goes ONLY in `passphrase`. It used to be sent as
+            // `streamid` too, and SRT carries the stream id in clear text in
+            // its handshake: anyone on the path could read the key, then
+            // decrypt or inject the stream. The listener never read it.
             // The same per-session secret, used as the SRT crypto passphrase.
             //
             // `streamid` alone authenticated NOTHING: the server's listener

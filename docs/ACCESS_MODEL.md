@@ -535,15 +535,21 @@ desktop's native serial, native RF, local RF agent and SIYI relays.
 sim on server" on udp:14600) and `connect_rf_bridge` (the shared RF bridge
 and ground-station relay) are staff only.
 
-**Video sources a customer can use:** only the WebRTC track their own
-browser sends (`videoSource` "camera" or any other client-side source;
-the server consumes it from the peer connection). Every server-sourced
-`videoSource` is refused for customers with `forbidden`, because each has
-the server open something: `siyi_rtsp` (the server dials an RTSP URL),
-`air_unit_udp` (a shared UDP feed port), `rtsp_relay`, `air_unit_srt`,
-`air_unit_gst`, `hyrak_receiver` (a public relay port from
-allocate_video_relay), `rtsp_datachannel`, `air_unit_datachannel` (a
-loopback port from a fixed pool shared by all sessions). A customer's
+**Video sources a customer can use (changed 2026-12-17):** the WebRTC
+track their own browser sends (`videoSource` "camera" or any other
+client-side source), and the SRT relay sources `rtsp_relay`,
+`air_unit_srt`, `air_unit_gst` and `hyrak_receiver`. Those push to the
+session's own listener from `allocate_video_relay`, which is now a session
+command (it needs the right to fly): one listener per session, on a port
+the server picks, admitted by a per-allocation passphrase. This is how a
+customer's desktop app or ground unit sends radio video. A customer gets
+the SRT transport only; the tcp and udp relay transports have no admission
+control and stay staff only. Still refused for customers with `forbidden`,
+because the server opens something itself: `siyi_rtsp` (the server dials an
+RTSP URL), `air_unit_udp` (a shared UDP feed port), `rtsp_datachannel` and
+`air_unit_datachannel` (a loopback port from a fixed pool shared by all
+sessions). The lists are `RELAY_VIDEO_SOURCES` and
+`CUSTOMER_BLOCKED_VIDEO_SOURCES` in `backend/app/auth/socket_classes.py`. A customer's
 offer also has its `iceServers` replaced by the server's own list, so the
 server never dials a TURN host the customer typed.
 

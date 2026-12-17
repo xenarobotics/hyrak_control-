@@ -331,6 +331,11 @@ class Settings(BaseSettings):
     # DEFAULT_RELAY_LATENCY_MS in frontend/src/lib/videoSource.ts - this value
     # is the one that actually wins (see allocate_video_relay).
     relay_latency_ms: int = Field(default=150)
+    # The same window when the client pushes straight to this machine over a
+    # shared network (see _relay_host_for) and has not chosen a value itself.
+    # There the round trip is a few ms, so 150 would be pure added delay.
+    # 60 leaves room for Wi-Fi jitter (44 ms worst measured on a direct hop).
+    relay_latency_local_ms: int = Field(default=60)
 
     # Database - local Postgres for now; swapping to a managed provider
     # (Supabase/RDS are both Postgres) is just changing this URL.

@@ -16,7 +16,7 @@ from aiortc.mediastreams import MediaStreamError
 from aiortc.sdp import candidate_from_sdp
 
 from app.auth import socket_classes
-from app.auth.socket_guard import require_session_view, require_staff
+from app.auth.socket_guard import require_session_fly, require_session_view, require_staff
 from app.sessions import observer
 from app.webrtc.peer_registry import PeerRegistry, PeerEntry
 from app.webrtc.stream_track import MultiModeVideoStreamTrack
@@ -32,7 +32,7 @@ relay = MediaRelay()
 # Feed-port ownership lives on PeerEntry.feed_port (peer_registry.py) and is
 # released by PeerRegistry.remove.
 
-_RELAY_SOURCES = ("rtsp_relay", "air_unit_srt", "air_unit_gst", "hyrak_receiver")
+_RELAY_SOURCES = tuple(sorted(socket_classes.RELAY_VIDEO_SOURCES))
 
 
 def _validate_offer(data) -> str | None:
@@ -314,9 +314,12 @@ def register_webrtc_events(
         network with us is told to push there directly instead of out through
         `relay_public_host` and back. See `_relay_host_for`.
 
-        Staff only: it binds a public relay port (docs/ACCESS_MODEL.md 8a)."""
-        if not await require_staff(sid, "allocate_video_relay"):
-            return {"error": "allocate_video_relay is staff only", "code": "forbidden"}
+        Needs the right to fly. A customer session gets SRT only: its
+        listener is admitted by a per-allocation passphrase, while the tcp
+        and udp transports accept whoever connects first
+        (docs/ACCESS_MODEL.md 8a)."""
+        if not await require_session_fly(sid, "allocate_video_relay", quiet=True):
+            return {"error": "allocate_video_relay needs fly access", "code": "forbidden"}
         session = session_manager.get_by_socket(sid)
         if not session:
             return {"error": "No session"}
@@ -324,11 +327,31 @@ def register_webrtc_events(
         from app.config import get_settings
         from app.webrtc import relay_video_source
         cfg = get_settings()
-        data = data or {}
+        data = data if isinstance(data, dict) else {}
         transport = data.get("transport") or cfg.relay_default_transport
-        latency_ms = int(data.get("latencyMs") or cfg.relay_latency_ms)
         if transport not in relay_video_source.VALID_TRANSPORTS:
             return {"error": f"transport must be one of {relay_video_source.VALID_TRANSPORTS}"}
+        if (transport != "srt" and getattr(session, "workspace_id", None)
+                and not session.is_staff):
+            return {"error": "Only the SRT relay transport is available in this workspace",
+                    "code": "forbidden"}
+
+        # Host first: the delay window depends on which path the client takes.
+        host = cfg.relay_public_host
+        if cfg.relay_prefer_local_host:
+            host = _relay_host_for(session.client_ip, cfg.relay_public_host)
+        local = bool(host) and host != cfg.relay_public_host
+
+        # The client's own choice wins. With none, pick by path: a short
+        # window on a shared network, the full one through the public relay.
+        try:
+            asked = int(data.get("latencyMs") or 0)
+        except (TypeError, ValueError):
+            asked = 0
+        if asked > 0:
+            latency_ms = max(20, min(asked, 2000))
+        else:
+            latency_ms = cfg.relay_latency_local_ms if local else cfg.relay_latency_ms
 
         try:
             ingest = await asyncio.get_event_loop().run_in_executor(
@@ -341,15 +364,15 @@ def register_webrtc_events(
         except Exception as e:
             logger.error(f"Relay allocation failed for {session.session_id[:8]}: {e}")
             return {"error": str(e)}
+        # A reused listener keeps the window it was started with.
+        latency_ms = getattr(ingest, "latency_ms", latency_ms)
 
-        host = cfg.relay_public_host
-        if cfg.relay_prefer_local_host:
-            host = _relay_host_for(session.client_ip, cfg.relay_public_host)
-        if host != cfg.relay_public_host:
+        if local:
             logger.info(
                 f"Relay for {session.session_id[:8]}: client {session.client_ip} shares a "
                 f"network - pushing to {host}:{ingest.public_port} instead of "
-                f"{cfg.relay_public_host or '(unset)'}, skipping the internet round trip"
+                f"{cfg.relay_public_host or '(unset)'}, skipping the internet round trip "
+                f"({latency_ms} ms window)"
             )
 
         return {
@@ -367,7 +390,7 @@ def register_webrtc_events(
 
     @sio.on("release_video_relay")
     async def on_release_video_relay(sid, data=None):
-        if not await require_staff(sid, "release_video_relay"):
+        if not await require_session_fly(sid, "release_video_relay", quiet=True):
             return {"ok": False, "code": "forbidden"}
         session = session_manager.get_by_socket(sid)
         if not session:
@@ -482,10 +505,11 @@ def register_webrtc_events(
             return
         source = data.get("videoSource", "camera") if isinstance(data, dict) else "camera"
         if (getattr(session, "workspace_id", None) and not session.is_staff
-                and source in socket_classes.SERVER_VIDEO_SOURCES):
-            # Every server-sourced feed has the SERVER open something (an
-            # RTSP URL, a shared UDP feed port, a relay ingest): staff only.
-            # A customer's video is the track their own browser sends.
+                and source in socket_classes.CUSTOMER_BLOCKED_VIDEO_SOURCES):
+            # The server would open something on its own network (an RTSP
+            # URL, a shared UDP feed port) or take a shared ingest port:
+            # staff only. A customer's video is the track their browser
+            # sends, or SRT pushed to the session's own relay listener.
             await sio.emit("error", {"msg": f"Video source {source} is not available in this "
                                             f"workspace - use a camera on this device",
                                      "event": "offer", "code": "forbidden"}, to=sid)

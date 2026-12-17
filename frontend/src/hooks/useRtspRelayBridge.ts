@@ -20,7 +20,7 @@ import { getSocket } from '@/lib/socket'
 import {
     getSiyiRtspUrl,
     getRelayTransport,
-    getRelayLatencyMs,
+    getRelayLatencyChoice,
     getRtspTransport,
     getPreviewFragDurationUs,
     type RelayTransport,
@@ -58,7 +58,9 @@ export async function allocateRelay(): Promise<RelayAllocation> {
         )
         socket.emit(
             'allocate_video_relay',
-            { transport: getRelayTransport(), latencyMs: getRelayLatencyMs() },
+            // No latencyMs unless the operator set one: the server then
+            // picks by path (short on a shared network, full via the relay).
+            { transport: getRelayTransport(), ...(getRelayLatencyChoice() ? { latencyMs: getRelayLatencyChoice() } : {}) },
             (res: RelayAllocation & { error?: string }) => {
                 clearTimeout(timer)
                 resolve(res)

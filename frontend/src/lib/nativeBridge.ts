@@ -72,9 +72,18 @@ export interface HyrakNativeFirmwareApi {
 }
 
 interface HyrakNative {
-    isElectron: true
+    // True only in the desktop app. A host that offers part of the native
+    // surface (the handheld ground unit's own shell) leaves it unset and
+    // lists what it has in `capabilities` instead, so none of the other
+    // desktop-only paths (UDP and serial bridges, the updater, auto-connect)
+    // turn on there.
+    isElectron?: boolean
+    /** Named features of a partial host. Known: 'video-uplink' = the
+     *  'gstreamer-preview' bridge can push the radio video to the relay
+     *  listener over SRT (the page draws no local preview of its own). */
+    capabilities?: string[]
     bridge: HyrakNativeBridgeApi
-    updater: HyrakNativeUpdaterApi
+    updater?: HyrakNativeUpdaterApi
     autoConnect?: HyrakNativeAutoConnectApi
     firmware?: HyrakNativeFirmwareApi
 }
@@ -87,6 +96,21 @@ declare global {
 
 export function isDesktopApp(): boolean {
     return typeof window !== 'undefined' && !!window.hyrakNative?.isElectron
+}
+
+/** True when this host can run `capability`: the desktop app has all of
+ *  them, a partial host only the ones it lists. */
+export function hasNativeCapability(capability: string): boolean {
+    if (typeof window === 'undefined' || !window.hyrakNative) return false
+    if (window.hyrakNative.isElectron) return true
+    return Array.isArray(window.hyrakNative.capabilities)
+        && window.hyrakNative.capabilities.includes(capability)
+}
+
+/** The radio video can be pushed to the server over SRT from this host:
+ *  the desktop app, or a ground unit whose shell offers the uplink. */
+export function hasVideoUplink(): boolean {
+    return hasNativeCapability('video-uplink')
 }
 
 export function nativeBridge(): HyrakNativeBridgeApi | null {
@@ -102,5 +126,5 @@ export function nativeFirmware(): HyrakNativeFirmwareApi | null {
 }
 
 export function nativeUpdater(): HyrakNativeUpdaterApi | null {
-    return typeof window !== 'undefined' && window.hyrakNative ? window.hyrakNative.updater : null
+    return typeof window !== 'undefined' && window.hyrakNative ? (window.hyrakNative.updater ?? null) : null
 }

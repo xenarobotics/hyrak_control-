@@ -116,6 +116,14 @@ EVENTS: dict[str, str] = {
     "copilot_cancel": SESSION_COMMAND,
     "copilot_pilot_position": SESSION_COMMAND,  # follow-me only
 
+    # ── video relay (app/webrtc/signaling.py) ───────────────────────────
+    # One SRT listener per session, on a port the SERVER picks, admitted by a
+    # per-allocation passphrase. Needs the right to fly, so a view-only
+    # account cannot bind a port. Customers get SRT only: the tcp and udp
+    # relay transports have no admission control (KNOWN_ISSUES 15).
+    "allocate_video_relay": SESSION_COMMAND,
+    "release_video_relay": SESSION_COMMAND,
+
     # ── staff only ──────────────────────────────────────────────────────
     "connect_telemetry": STAFF,       # arbitrary address: server Gazebo udp:14600, LAN, anything
     "connect_rf_bridge": STAFF,       # the one shared RF bridge / ground-station relay
@@ -123,8 +131,6 @@ EVENTS: dict[str, str] = {
     "set_gallery_mode": STAFF,        # the face gallery is global
     "enrol_person_live": STAFF,       # writes the global face gallery
     "set_crowd_thresholds": STAFF,    # persisted to the server-wide calibration file
-    "allocate_video_relay": STAFF,    # binds a public relay port
-    "release_video_relay": STAFF,
     "datachannel_video_offer": STAFF,  # loopback port from a fixed shared pool
     "datachannel_video_stats": STAFF,
     "wall_offer": STAFF,              # mesh unit feeds on server ports
@@ -242,14 +248,26 @@ SAFETY_MODES = frozenset({"HOLD", "RETURN", "LAND"})
 # engine is one sidecar process for the whole server.
 CUSTOMER_BLOCKED_MODES = frozenset({"3d-reconstruction"})
 
-# WebRTC videoSource values a customer session may not offer: each one has
-# the SERVER open something (an RTSP URL, a shared UDP feed port, a relay
-# or DataChannel ingest port). A customer's video is the track their own
-# browser sends ("camera", or any other client-side source).
+# WebRTC videoSource values where the browser sends no track: the server
+# opens or receives the stream itself. The frontend's isServerSourced() in
+# frontend/src/lib/videoSource.ts must list exactly these; a mismatch is a
+# silent black feed (tests/test_socket_classes.py checks both).
 SERVER_VIDEO_SOURCES = frozenset({
     "air_unit_udp", "siyi_rtsp", "rtsp_relay", "rtsp_datachannel",
     "air_unit_datachannel", "air_unit_srt", "air_unit_gst", "hyrak_receiver",
 })
+
+# The server-sourced values that arrive on the session's own relay listener
+# (allocate_video_relay): pushed over SRT from the desktop app or a ground
+# unit, admitted by passphrase. Open to customers.
+RELAY_VIDEO_SOURCES = frozenset({
+    "rtsp_relay", "air_unit_srt", "air_unit_gst", "hyrak_receiver",
+})
+
+# What a customer session may not offer: the sources where the SERVER opens
+# something on its own network (an RTSP URL, a shared UDP feed port) or
+# takes a port from a pool shared by every session (the DataChannel ingest).
+CUSTOMER_BLOCKED_VIDEO_SOURCES = SERVER_VIDEO_SOURCES - RELAY_VIDEO_SOURCES
 
 
 def is_safety_action(data) -> bool:

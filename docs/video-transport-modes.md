@@ -296,6 +296,44 @@ But it needs the manual selector to exist and be trusted first, and a
 "detected: UDP blocked, using WebRTC" status line so the operator is never
 guessing which path is live.
 
+## The picker since 2026-12-17
+
+The ten values are unchanged on the wire. What the operator sees is grouped
+by what they HAVE, not by transport:
+
+| Entry | Value | Notes |
+|---|---|---|
+| Camera (webcam) | `camera` | |
+| Radio (air unit) | `air_unit_gst` | One entry for the radio over SRT. Falls back to `air_unit_srt` (bundled ffmpeg) by itself where GStreamer is not installed. `air_unit_srt` is listed only while it is the stored choice. |
+| Radio, for networks that block SRT | `air_unit_datachannel` | |
+| Network camera (RTSP) | `rtsp_relay` | |
+| Network camera, for networks that block SRT | `rtsp_datachannel` | |
+| Network camera, sent like a webcam | `rtsp_camera` | |
+| Ground decoder (Hyrak Receiver) | `hyrak_receiver` | |
+| Advanced: server reads directly | `air_unit_udp`, `siyi_rtsp` | Same network as the server only. |
+
+**Ground unit.** A host that is not the desktop app can offer part of the
+native surface: `window.hyrakNative.capabilities = ['video-uplink']` with a
+`bridge` that implements `start/stop('gstreamer-preview', ...)` and
+`onEvent`. `isElectron` stays unset, so no other desktop path turns on. The
+page then offers Radio (air unit), defaults to it, and pushes SRT to the
+relay; `previewUrl` comes back null because the unit draws the picture
+itself. See `hasVideoUplink()` in `frontend/src/lib/nativeBridge.ts`.
+
+**SRT delay is automatic.** With no value set in Settings the page sends no
+`latencyMs` and the server picks: `relay_latency_local_ms` (60) when the
+client pushes straight to the server over a shared network, and
+`relay_latency_ms` (150) through the public relay. A number typed in
+Settings still wins.
+
+**Customers** can use the SRT relay sources (SRT transport only). See
+docs/ACCESS_MODEL.md section 8a.
+
+**Relay.** Oracle Cloud Hyderabad, 129.225.116.105, UDP 3478-3578 down a
+WireGuard tunnel (22 ms from campus). The Vultr relay is gone.
+`air_unit_rtp_relay` (mode 5) is dropped: SRT with the short local window
+covers the same-network case.
+
 ## Settings UX
 
 **Current (2026-10-18):** all ten sources render from one grouped catalogue,

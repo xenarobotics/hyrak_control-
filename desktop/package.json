@@ -1,6 +1,6 @@
 {
   "name": "hyrak-desktop",
-  "version": "0.1.58",
+  "version": "0.1.59",
   "description": "HYRAK desktop app - same site, plus native hardware access (UDP/TCP relays, serial, RTSP) for SITL, swarms, custom air units and multi-camera setups that a browser tab can't reach directly.",
   "author": "Xena Robotics",
   "private": true,

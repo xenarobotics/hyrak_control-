@@ -15,7 +15,7 @@
 //   allocateRelay() -> startGstPipeline() -> (caller sends the offer)
 
 import { useSyncExternalStore } from 'react'
-import { isDesktopApp, nativeBridge, type BridgeEvent } from '@/lib/nativeBridge'
+import { hasVideoUplink, nativeBridge, type BridgeEvent } from '@/lib/nativeBridge'
 import { getAirUnitVideoPort, getGstJitterMs, getGstAccel, getPreviewMaxHeight } from '@/lib/videoSource'
 import type { RelayAllocation } from '@/hooks/useRtspRelayBridge'
 
@@ -54,8 +54,8 @@ export function getLastGstError(): string | null {
     return lastError
 }
 
-if (typeof window !== 'undefined' && isDesktopApp()) {
-    nativeBridge()?.onEvent((event: BridgeEvent) => {
+if (typeof window !== 'undefined' && hasVideoUplink()) {
+    nativeBridge()?.onEvent?.((event: BridgeEvent) => {
         if (event.bridge !== 'gstreamer-preview' || event.id !== GST_BRIDGE_ID) return
         const meta = event.meta ?? {}
         // Only lifecycle events carry `connected`. Informational ones must not
@@ -87,8 +87,8 @@ if (typeof window !== 'undefined' && isDesktopApp()) {
 /** Starts the pipeline. `alloc` comes from allocateRelay() and supplies the
  *  SRT destination; omit it for a preview-only run (no AI uplink). */
 export async function startGstPipeline(alloc?: RelayAllocation): Promise<string | null> {
-    if (!isDesktopApp()) {
-        throw new Error('GStreamer video needs the Hyrak desktop app - a browser tab cannot run a pipeline.')
+    if (!hasVideoUplink()) {
+        throw new Error('Radio video needs the Hyrak desktop app or a ground unit - a browser tab cannot run a pipeline.')
     }
     await stopGstPipeline()
     lastError = null
@@ -129,7 +129,7 @@ export async function startGstPipeline(alloc?: RelayAllocation): Promise<string 
 
 export async function stopGstPipeline(): Promise<void> {
     publish(null)
-    if (!isDesktopApp()) return
+    if (!hasVideoUplink()) return
     try {
         await nativeBridge()?.stop('gstreamer-preview', GST_BRIDGE_ID)
     } catch { /* not running */ }
