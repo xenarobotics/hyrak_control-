@@ -35,6 +35,7 @@ import { LiveSightingsLayer, SightingsLegend } from '@/components/mapdetect/MapD
 import { useActiveWorkspace } from '@/hooks/useAccess'
 import { FOCUS_OVERLAY, OVERLAY } from '@/components/mission/ui'
 import { CopilotMapPreview } from '@/components/copilot/CopilotMapPreview'
+import { GoHereLayer } from './GoHere'
 
 import { hostScale } from '@/lib/embed'
 // With a host scale (the handheld) the map is drawn 1:1 on a dense panel:
@@ -547,8 +548,10 @@ function WaypointMarker({ wp, index, readOnly = false }: { wp: Waypoint; index: 
  */
 // `layer`: force a base layer for this instance (Normal mode uses the plain
 // street map) without touching the operator's saved choice.
-export default function MissionMap({ readOnly = false, follow = false, compact = false, layer, detectionsLegendStyle, avoidanceLegendHost }: {
+export default function MissionMap({ readOnly = false, follow = false, compact = false, layer, detectionsLegendStyle, avoidanceLegendHost, goHere = false }: {
   readOnly?: boolean; follow?: boolean; compact?: boolean; layer?: MapLayer
+  /** Fly tab main map: a click while flying offers "Go here" (GoHere.tsx). */
+  goHere?: boolean
   /** Where the detections legend sits (default: top right, clear of the
    *  Command window's corner pictures). */
   detectionsLegendStyle?: React.CSSProperties
@@ -803,6 +806,9 @@ export default function MissionMap({ readOnly = false, follow = false, compact =
       {/* Copilot's plan preview (Command only): dashed magenta, read from
           the Copilot store, never the mission plan */}
       {readOnly && <CopilotMapPreview />}
+
+      {/* Click-to-go (Fly main map only) */}
+      {readOnly && goHere && <GoHereLayer />}
 
       {/* Live drone - glides between telemetry samples */}
       <SmoothDroneMarker />

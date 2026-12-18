@@ -466,7 +466,7 @@ function DevCommand() {
                             ? <FleetMap />
                             : layout.map3d
                                 ? <MissionMap3D readOnly showNav={mapBig} />
-                                : <MissionMap readOnly follow compact={!mapBig} />)}
+                                : <MissionMap readOnly follow compact={!mapBig} goHere={mapBig} />)}
                         {!mapBig && pipChrome('map', layout.map3d ? 'Map 3D' : 'Map')}
                     </div>
                     {mounted && views.includes('ai') && (

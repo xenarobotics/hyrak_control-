@@ -179,6 +179,10 @@ async def _execute_drone_action(tel, action: str, data: dict) -> dict:
             float(data.get("lng", 0.0)),
             float(data.get("altitude", 10.0)),
         )
+        # The FC's refusal ("Reposition is outside geofence") for the Fly
+        # map's Go here card and the bar's Return.
+        if not ok and getattr(tel, "last_action_error", None):
+            return {"action": action, "ok": False, "msg": tel.last_action_error}
         return {"action": action, "ok": ok}
     logger.warning(f"Unknown action: {action}")
     return {"action": action, "ok": False, "msg": "Unknown action"}
