@@ -9,7 +9,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { FolderOpen, Save, Trash2, Loader2, Pencil, X } from 'lucide-react'
 import { useMissionStore } from '@/store/mission'
 import {
-    deleteMission, fmtWhen, fromWire, getMission, listMissions, requestPlanFit, saveMission, updateMission,
+    deleteMission, fmtWhen, fromWire, getMission, listMissions, optionsFromWire, requestPlanFit, saveMission, updateMission,
     type SavedMission,
 } from '@/lib/planning'
 import { cn } from '@/lib/utils'
@@ -32,6 +32,10 @@ export default function MissionLibrary({ workspaceId, canPlan, droneId, loaded, 
 }) {
     const waypoints = useMissionStore(s => s.waypoints)
     const importWaypoints = useMissionStore(s => s.importWaypoints)
+    const rtlPosition = useMissionStore(s => s.rtlPosition)
+    const terrainFollow = useMissionStore(s => s.terrainFollow)
+    // rtlPosition null means "return to takeoff", which needs no saving.
+    const options = { terrainFollow, returnPoint: rtlPosition }
     const [missions, setMissions] = useState<SavedMission[] | null>(null)
     const [busy, setBusy] = useState<string | null>(null)
     const [error, setError] = useState<string | null>(null)
@@ -58,7 +62,11 @@ export default function MissionLibrary({ workspaceId, canPlan, droneId, loaded, 
         setBusy(m.id); setError(null)
         try {
             const full = await getMission(m.id)
-            importWaypoints(fromWire(full.waypoints ?? [], `saved_${m.id.slice(0, 8)}`))
+            const opts = optionsFromWire(full.report?.plan_options)
+            // Plans saved before options were kept: leave the current
+            // settings alone (undefined), and return to takeoff.
+            importWaypoints(fromWire(full.waypoints ?? [], `saved_${m.id.slice(0, 8)}`),
+                { returnPoint: opts?.returnPoint ?? null, terrainFollow: opts?.terrainFollow })
             onLoaded({ id: m.id, name: m.name || 'Untitled' })
             requestPlanFit()
             onClose()
@@ -71,7 +79,7 @@ export default function MissionLibrary({ workspaceId, canPlan, droneId, loaded, 
         if (!n || waypoints.length === 0) return
         setBusy('save'); setError(null)
         try {
-            const m = await saveMission(workspaceId, n, waypoints, droneId)
+            const m = await saveMission(workspaceId, n, waypoints, droneId, options)
             onLoaded({ id: m.id, name: m.name })
             setName('')
             await refresh()
@@ -83,7 +91,7 @@ export default function MissionLibrary({ workspaceId, canPlan, droneId, loaded, 
         if (!loaded || waypoints.length === 0) return
         setBusy('over'); setError(null)
         try {
-            await updateMission(loaded.id, { waypoints })
+            await updateMission(loaded.id, { waypoints, options })
             await refresh()
         } catch (e) { setError((e as Error).message) }
         finally { setBusy(null) }

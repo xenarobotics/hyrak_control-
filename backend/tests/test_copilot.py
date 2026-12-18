@@ -1318,3 +1318,24 @@ def test_quiet_audio_is_brought_up_and_padded():
     out = stt.prepare(a)
     assert out.size == a.size + 2 * int(0.25 * 16000)
     assert 0.25 < float(np.max(np.abs(out))) <= 0.71
+
+
+# Compass moves (SITL run 2026-12-18: "fly 200 metres north" was not understood).
+@pytest.mark.parametrize("text,north,east", [
+    ("Fly 200 metres north", 200.0, 0.0),
+    ("Move 150 metres north", 150.0, 0.0),
+    ("move north 150 m", 150.0, 0.0),
+    ("go 50 m to the west", 0.0, -50.0),
+    ("head south 30m", -30.0, 0.0),
+])
+def test_compass_moves_parse(text, north, east):
+    from app.copilot.planner import parse_local
+    p = parse_local(text)
+    assert p is not None and p.skill == "move"
+    assert p.args["north_m"] == north and p.args["east_m"] == east
+
+
+def test_move_cannot_mix_relative_and_compass():
+    from app.copilot import skills
+    with pytest.raises(skills.ArgError):
+        skills.validate("move", {"forward_m": 10, "right_m": 0, "north_m": 10, "east_m": 0})

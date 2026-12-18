@@ -239,6 +239,19 @@ def parse_local(text: str) -> Optional[Plan]:
             return _plan("move", forward_m=0.0, right_m=-dist)
         return _plan("move", forward_m=0.0, right_m=dist)
 
+    # Compass moves: "fly 200 metres north", "move north 150 m", "go 50 m to the west".
+    m = re.fullmatch(r"(?:move|go|fly|head|shift|slide)(?: the drone)?(?: by)? " + _NUM + _UNIT +
+                     r" (?:to the |towards? the |towards? )?(north|south|east|west)(?:wards?)?", t) or \
+        re.fullmatch(r"(?:move|go|fly|head|shift|slide)(?: the drone)? (?:to the |towards? the |towards? )?"
+                     r"(north|south|east|west)(?:wards?)?(?: by| for)? " + _NUM + _UNIT, t)
+    if m:
+        g = m.groups()
+        direction, dist = (g[1], g[0]) if g[0].replace(".", "").isdigit() else (g[0], g[1])
+        dist = float(dist)
+        return _plan("move", forward_m=0.0, right_m=0.0,
+                     north_m=dist if direction == "north" else -dist if direction == "south" else 0.0,
+                     east_m=dist if direction == "east" else -dist if direction == "west" else 0.0)
+
     # ── follow / track ──
     if re.fullmatch(r"follow (?:me|myself|the pilot)(?: (?:around|please|now))?", t) or \
             t in ("come with me", "stay with me", "follow along with me"):

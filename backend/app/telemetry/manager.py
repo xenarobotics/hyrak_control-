@@ -1418,16 +1418,49 @@ class TelemetryManager:
         if not ground_amsl and not pos.absolute_altitude_m:
             logger.error("Custom RTL refused: ground altitude unknown (no home or position yet)")
             return False
+        import time as _time
+        self.last_action_error = None
         try:
             absolute_altitude_m = ground_amsl + float(relative_altitude_m)
+            sent = _time.monotonic()
             await self._drone.action.goto_location(
                 float(lat), float(lng), float(absolute_altitude_m), float('nan')
             )
+            # PX4 ACKs DO_REPOSITION as accepted and only then has the
+            # navigator refuse it ("Reposition is outside geofence"), so an
+            # ACCEPTED ack alone reported a move that never happened (SITL run
+            # 2026-12-18, Copilot "go 150 m forward" past a 100 m fence).
+            refusal = await self._reposition_refusal(sent)
+            if refusal:
+                self.last_action_error = refusal
+                logger.warning(f"Custom RTL refused by the FC: {refusal}")
+                return False
             logger.info(f"✅ Custom RTL: repositioning to {lat},{lng} @ {relative_altitude_m}m AGL")
             return True
         except Exception as e:
             logger.error(f"Custom RTL failed: {e}")
             return False
+
+    _REPOSITION_REFUSAL_WAIT_S = 0.8
+
+    async def _reposition_refusal(self, since: float) -> Optional[str]:
+        """A navigator refusal of a reposition that arrived after `since`, or
+        None. Only texts about the reposition or the geofence count: other
+        warnings in the window (battery, GPS) are not a refusal of this."""
+        import time as _time
+        deadline = since + self._REPOSITION_REFUSAL_WAIT_S
+        while True:
+            for ts, sev, text in reversed(self._status_text):
+                if ts < since:
+                    break
+                low = text.lower()
+                if self._severity_rank(sev) >= self._STATUS_MIN_SEVERITY and (
+                        "reposition" in low or "geofence" in low):
+                    return text
+            left = deadline - _time.monotonic()
+            if left <= 0:
+                return None
+            await asyncio.sleep(min(0.1, left))
 
     @_claims_mode_change
     async def do_orbit(self, radius_m: float, velocity_m_s: float, lat: float, lng: float,

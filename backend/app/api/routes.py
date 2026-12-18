@@ -936,7 +936,7 @@ async def save_mission(
     user: AuthUser = Depends(require_signed_in),
 ):
     """Save a hand-drawn plan from the Mission tab. body: {name, waypoints,
-    workspace_id?, drone_id?}. Needs `plan` on the workspace."""
+    plan_options? {terrain_follow, return_point?}, workspace_id?, drone_id?}. Needs `plan` on the workspace."""
     from app.planner import service as mission_service
     from app.db import db_available
     if not isinstance(body, dict):
@@ -949,13 +949,14 @@ async def save_mission(
         raise HTTPException(status_code=400, detail="name required")
     try:
         wps = mission_service.clean_waypoints(body.get("waypoints"))
+        opts = mission_service.clean_plan_options(body.get("plan_options"))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     if not db_available():
         raise HTTPException(status_code=503, detail="Database offline")
     mission = await mission_service.create_manual(
         workspace_id=ws_id, name=name, waypoints=wps, drone_id=drone_id,
-        requested_by=user.username)
+        requested_by=user.username, plan_options=opts)
     if mission is None:
         raise HTTPException(status_code=503, detail="Database offline")
     return {"mission": mission}
@@ -1031,11 +1032,18 @@ async def patch_mission(
             wps = mission_service.clean_waypoints(body.get("waypoints"))
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
+    opts = None
+    if "plan_options" in body:
+        try:
+            opts = mission_service.clean_plan_options(body.get("plan_options"))
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
     name = str(body["name"]).strip() if "name" in body and body["name"] is not None else None
     mission = current
-    if name is not None or wps is not None or drone_id or clear_drone:
+    if name is not None or wps is not None or opts is not None or drone_id or clear_drone:
         mission, err = await mission_service.update(mission_id, name=name, waypoints=wps,
-                                                    drone_id=drone_id, clear_drone=clear_drone)
+                                                    drone_id=drone_id, clear_drone=clear_drone,
+                                                    plan_options=opts)
         if mission is None:
             raise HTTPException(status_code=409, detail=err)
     if status is not None:

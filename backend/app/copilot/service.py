@@ -728,13 +728,13 @@ def _heading(tel) -> float:
         return 0.0
 
 
-def _move_target(tel, forward: float, right: float):
+def _move_target(tel, forward: float, right: float, north_m: float = 0.0, east_m: float = 0.0):
     pos = skills.position(tel)
     if pos is None:
         return None
     h = math.radians(_heading(tel))
-    north = forward * math.cos(h) - right * math.sin(h)
-    east = forward * math.sin(h) + right * math.cos(h)
+    north = north_m + forward * math.cos(h) - right * math.sin(h)
+    east = east_m + forward * math.sin(h) + right * math.cos(h)
     lat, lng = survey.offset(pos[0], pos[1], east, north)
     return lat, lng, pos[2], (pos[0], pos[1])
 
@@ -780,7 +780,8 @@ async def _prepare(session, tel, skill: str, args: dict):
                       "lines": [f"From {pos[2]:.0f} m to {target:.0f} m, holding position."],
                       "hidden": {"_target_alt": target}}
     if skill == "move":
-        mt = _move_target(tel, args["forward_m"], args["right_m"])
+        mt = _move_target(tel, args["forward_m"], args["right_m"],
+                          args.get("north_m", 0.0), args.get("east_m", 0.0))
         if mt is None:
             return "no_position", None
         lat, lng, alt, here = mt
@@ -792,8 +793,14 @@ async def _prepare(session, tel, skill: str, args: dict):
             parts.append(f"{abs(args['forward_m']):g} m {'forward' if args['forward_m'] > 0 else 'back'}")
         if args["right_m"]:
             parts.append(f"{abs(args['right_m']):g} m {'right' if args['right_m'] > 0 else 'left'}")
+        n, e = args.get("north_m", 0.0), args.get("east_m", 0.0)
+        if n:
+            parts.append(f"{abs(n):g} m {'north' if n > 0 else 'south'}")
+        if e:
+            parts.append(f"{abs(e):g} m {'east' if e > 0 else 'west'}")
+        how = "By compass." if (n or e) else "Relative to where the drone faces."
         return None, {"title": "Move " + " and ".join(parts),
-                      "lines": [f"Keeps {alt:.0f} m altitude.", "Relative to where the drone faces."],
+                      "lines": [f"Keeps {alt:.0f} m altitude.", how],
                       "preview": {"waypoints": [{"lat": round(lat, 7), "lng": round(lng, 7),
                                                  "alt": alt}]},
                       "hidden": {"_lat": lat, "_lng": lng, "_alt": alt}}

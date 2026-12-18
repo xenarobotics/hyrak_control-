@@ -9,7 +9,7 @@
 import { apiJson } from './api'
 import { hasRole, isCustomer } from './auth'
 import { hasPerm, type WorkspaceInfo } from './access'
-import type { Waypoint } from '@/types/mission'
+import type { ReturnPoint, Waypoint } from '@/types/mission'
 import type { UploadWp } from './uploadPath'
 
 export interface ZoneHit {
@@ -34,6 +34,8 @@ export interface SavedMission {
     created_at: string | null
     updated_at: string | null
     waypoints?: UploadWp[]
+    /** Saved hand-drawn plans keep their planner settings here. */
+    report?: { plan_options?: WirePlanOptions } & Record<string, unknown>
     editable?: boolean
 }
 
@@ -134,20 +136,37 @@ export async function getMission(id: string): Promise<SavedMission> {
     return r.data.mission
 }
 
-export async function saveMission(ws: string | null, name: string, wps: Waypoint[], droneId?: string | null): Promise<SavedMission> {
+/** Planner settings saved beside a plan's waypoints. Without them a saved
+ *  plan came back with terrain follow off and its custom return point gone. */
+export interface PlanOptions { terrainFollow: boolean; returnPoint: ReturnPoint | null }
+export interface WirePlanOptions { terrain_follow?: boolean; return_point?: ReturnPoint }
+
+export function optionsToWire(o: PlanOptions): WirePlanOptions {
+    return { terrain_follow: o.terrainFollow, ...(o.returnPoint ? { return_point: o.returnPoint } : {}) }
+}
+
+export function optionsFromWire(o: WirePlanOptions | undefined): PlanOptions | null {
+    if (!o) return null
+    return { terrainFollow: !!o.terrain_follow, returnPoint: o.return_point ?? null }
+}
+
+export async function saveMission(ws: string | null, name: string, wps: Waypoint[], droneId?: string | null,
+    options?: PlanOptions): Promise<SavedMission> {
     const r = await apiJson<{ mission?: SavedMission }>('/api/missions', {
         method: 'POST',
-        json: { workspace_id: ws, name, waypoints: toWire(wps), drone_id: droneId ?? null },
+        json: { workspace_id: ws, name, waypoints: toWire(wps), drone_id: droneId ?? null,
+            ...(options ? { plan_options: optionsToWire(options) } : {}) },
     })
     if (!r.ok || !r.data.mission) throw new Error(errorOf(r.data, 'Could not save the mission'))
     return r.data.mission
 }
 
-export async function updateMission(id: string, patch: { name?: string; waypoints?: Waypoint[] }): Promise<SavedMission> {
+export async function updateMission(id: string, patch: { name?: string; waypoints?: Waypoint[]; options?: PlanOptions }): Promise<SavedMission> {
     const r = await apiJson<{ mission?: SavedMission }>(`/api/missions/${encodeURIComponent(id)}`, {
         method: 'PATCH',
         json: { ...(patch.name !== undefined ? { name: patch.name } : {}),
-            ...(patch.waypoints ? { waypoints: toWire(patch.waypoints) } : {}) },
+            ...(patch.waypoints ? { waypoints: toWire(patch.waypoints) } : {}),
+            ...(patch.options ? { plan_options: optionsToWire(patch.options) } : {}) },
     })
     if (!r.ok || !r.data.mission) throw new Error(errorOf(r.data, 'Could not update the mission'))
     return r.data.mission

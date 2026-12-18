@@ -225,8 +225,36 @@ def _path_stats(wps: list[dict]) -> dict:
             "speed_m_s": max(0.5, max(w["speed"] for w in wps))}
 
 
+def clean_plan_options(raw) -> dict:
+    """The planner settings a saved hand-drawn plan keeps beside its
+    waypoints: terrain follow and a custom return point. Stored in the
+    mission's `report` JSON (no schema change). Raises ValueError on bad
+    input; None or {} means "no options"."""
+    import math
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise ValueError("plan_options must be an object")
+    out: dict = {"terrain_follow": bool(raw.get("terrain_follow", False))}
+    rp = raw.get("return_point")
+    if rp is not None:
+        if not isinstance(rp, dict):
+            raise ValueError("return_point must be an object")
+        try:
+            lat, lng = float(rp["lat"]), float(rp["lng"])
+            alt = float(rp.get("altitude", 0))
+        except (KeyError, TypeError, ValueError):
+            raise ValueError("return_point needs numeric lat, lng and altitude")
+        if not all(math.isfinite(v) for v in (lat, lng, alt)) or not (-90 <= lat <= 90) \
+                or not (-180 <= lng <= 180) or not (0 <= alt <= 500):
+            raise ValueError("return_point is out of range")
+        out["return_point"] = {"lat": lat, "lng": lng, "altitude": alt}
+    return out
+
+
 async def create_manual(*, workspace_id: str, name: str, waypoints: list[dict],
-                        drone_id: str | None = None, requested_by: str = "") -> dict | None:
+                        drone_id: str | None = None, requested_by: str = "",
+                        plan_options: dict | None = None) -> dict | None:
     """Save a hand-drawn plan (already cleaned). None when the DB is offline."""
     if not db_available():
         return None
@@ -241,7 +269,8 @@ async def create_manual(*, workspace_id: str, name: str, waypoints: list[dict],
         cruise_alt_m=st["cruise_alt_m"], speed_m_s=st["speed_m_s"],
         waypoints=waypoints, mission_hash=mission_hash(waypoints),
         distance_m=st["distance_m"], est_duration_s=st["est_duration_s"],
-        zones=st["zones"], coverage={}, report={"source": "manual"},
+        zones=st["zones"], coverage={},
+        report={"source": "manual", **({"plan_options": plan_options} if plan_options else {})},
     )
     async with get_session() as db:
         db.add(mission)
@@ -254,7 +283,8 @@ async def create_manual(*, workspace_id: str, name: str, waypoints: list[dict],
 
 async def update(mission_id: str, *, name: str | None = None,
                  waypoints: list[dict] | None = None,
-                 drone_id: str | None = None, clear_drone: bool = False) -> tuple[dict | None, str]:
+                 drone_id: str | None = None, clear_drone: bool = False,
+                 plan_options: dict | None = None) -> tuple[dict | None, str]:
     """Edit a saved plan. Waypoints change only while the mission is still
     'planned' (an uploaded or flown path is a record, not a draft). Returns
     (mission, error)."""
@@ -277,6 +307,9 @@ async def update(mission_id: str, *, name: str | None = None,
             m.goal_lat, m.goal_lng = waypoints[-1]["lat"], waypoints[-1]["lng"]
             m.cruise_alt_m, m.speed_m_s = st["cruise_alt_m"], st["speed_m_s"]
             m.distance_m, m.est_duration_s, m.zones = st["distance_m"], st["est_duration_s"], st["zones"]
+        if plan_options is not None:
+            # Reassign, not mutate: JSONB changes in place are not tracked.
+            m.report = {**(m.report or {}), "plan_options": plan_options}
         if clear_drone:
             m.drone_id = None
         elif drone_id:

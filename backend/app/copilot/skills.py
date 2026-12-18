@@ -42,8 +42,10 @@ SKILLS: Dict[str, Skill] = {s.name: s for s in [
           "Climb or descend: delta_m metres relative (positive is up), or to altitude_m "
           "metres above home. Give exactly one of the two."),
     Skill("move", True, True, True,
-          "Fly relative to the drone's heading: forward_m (negative is back) and right_m "
-          "(negative is left), each -200 to 200 metres. Altitude is kept."),
+          "Fly a set distance, keeping altitude. Either relative to the drone's heading: "
+          "forward_m (negative is back) and right_m (negative is left); or by compass: "
+          "north_m (negative is south) and east_m (negative is west). Use one pair and set "
+          "the other pair to 0. Each -200 to 200 metres."),
     Skill("follow", True, True, True,
           "Follow a target seen on the camera, described in words (\"man in a red shirt\", "
           "\"white car\"), or the pilot themself with target \"me\"."),
@@ -137,11 +139,17 @@ def validate(skill: str, args: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     if skill == "move":
         f = _num(a.get("forward_m"), "forward") or 0.0
         r = _num(a.get("right_m"), "right") or 0.0
+        n = _num(a.get("north_m"), "north") or 0.0
+        e = _num(a.get("east_m"), "east") or 0.0
         _between(f, -MOVE_MAX, MOVE_MAX, "A move forward or back (metres)")
         _between(r, -MOVE_MAX, MOVE_MAX, "A move left or right (metres)")
-        if f == 0 and r == 0:
+        _between(n, -MOVE_MAX, MOVE_MAX, "A move north or south (metres)")
+        _between(e, -MOVE_MAX, MOVE_MAX, "A move east or west (metres)")
+        if (f or r) and (n or e):
+            raise ArgError("say the way to move either relative to the drone or by compass, not both")
+        if f == 0 and r == 0 and n == 0 and e == 0:
             raise ArgError("say how far to move, and which way")
-        return {"forward_m": f, "right_m": r}
+        return {"forward_m": f, "right_m": r, "north_m": n, "east_m": e}
     if skill in ("follow", "track"):
         t = _text(a.get("target"), skill)
         if skill == "track" and t.lower() == "me":
@@ -200,7 +208,7 @@ _INPUTS: Dict[str, Dict[str, Any]] = {
     "return_home": _obj({}),
     "takeoff": _obj({"altitude_m": _NUM}),
     "change_altitude": _obj({"delta_m": _NUM_OR_NULL, "altitude_m": _NUM_OR_NULL}),
-    "move": _obj({"forward_m": _NUM, "right_m": _NUM}),
+    "move": _obj({"forward_m": _NUM, "right_m": _NUM, "north_m": _NUM, "east_m": _NUM}),
     "follow": _obj({"target": _STR}),
     "track": _obj({"target": _STR}),
     "stop_task": _obj({}),
