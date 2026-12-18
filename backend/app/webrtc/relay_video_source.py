@@ -280,11 +280,19 @@ class RelayIngest:
             )
             return player.video
 
-        raise RuntimeError(
-            f"No video arrived on {self.transport}:{self.public_port} within {timeout:.0f}s. "
-            f"The laptop never completed its push - check it is on the camera's network and "
-            f"can reach this server on that port. ffmpeg: "
+        # The pilot sees this text. The sender can be the desktop app or a
+        # ground unit, so it names neither, and the ffmpeg detail (useless to a
+        # pilot, and it read "the laptop never completed its push" on a unit
+        # with no laptop) goes to the log instead.
+        logger.warning(
+            f"Relay session {self.session_id[:8]}: no video on "
+            f"{self.transport}:{self.public_port} within {timeout:.0f}s. ffmpeg: "
             f"{self.stderr_tail().strip() or '(no output)'} (last: {last_err})"
+        )
+        raise RuntimeError(
+            f"The video did not reach the server within {timeout:.0f} s. "
+            f"Check that the sending device is online and its internet "
+            f"connection allows outgoing UDP on port {self.public_port}."
         )
 
     def _start_stderr_drain(self) -> None:
