@@ -1670,3 +1670,33 @@ async def test_stop_during_a_card_holds_and_closes_it(rig):
     assert service.state("sess-1").card is None and "mode:HOLD" in rig.tel.calls
     await service.confirm(rig.s, c["token"], True)
     assert not any(isinstance(x, tuple) and x[0] == "goto" for x in rig.tel.calls)
+
+
+# ── refusals in a pilot's words ──────────────────────────────────────────
+
+def test_every_reason_is_plain_words():
+    for code, text in skills.REASONS.items():
+        assert "_" not in text and text == text.strip() and not text.endswith("."), code
+
+
+@pytest.mark.parametrize("said", ["come back", "go forward 20 metres", "go up 5 metres",
+                                  "orbit here at 20 metres radius"])
+async def test_no_gps_is_said_plainly_before_any_card(rig, said):
+    await on(rig)
+    rig.tel.snapshot.position.latitude_deg = rig.tel.snapshot.position.longitude_deg = 0.0
+    await service.handle_text(rig.s, said)
+    m = last(rig)
+    assert m["status"] == "refused" and "no GPS position yet" in m["text"] and "card" not in m
+    assert service.state("sess-1").card is None
+
+
+async def test_no_link_and_on_the_ground_are_said_plainly(rig):
+    await on(rig)
+    rig.tel.is_connected = False
+    await service.handle_text(rig.s, "land")
+    assert last(rig)["text"] == "I can't land: there is no drone link."
+    rig.tel.is_connected = True
+    rig.tel.snapshot.flight_mode.is_in_air = False
+    rig.tel.snapshot.flight_mode.is_armed = False
+    await service.handle_text(rig.s, "come back")
+    assert last(rig)["text"] == "I can't come back: the drone is not flying."

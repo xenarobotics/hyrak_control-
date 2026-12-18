@@ -878,6 +878,9 @@ async def _prepare(session, tel, skill: str, args: dict):
     if skill == "land":
         return None, {"title": "Land here", "lines": ["Lands where the drone is now."]}
     if skill == "return_home":
+        # PX4 refuses RTL without a position; say so before the card, not after.
+        if pos is None:
+            return "no_position", None
         return None, {"title": "Return home", "lines": ["Flies back to the home point and lands."]}
     if skill == "takeoff":
         alt = args["altitude_m"]

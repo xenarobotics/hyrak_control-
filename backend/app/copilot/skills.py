@@ -248,7 +248,7 @@ REASONS = {
     "dest_red": "that takes the drone into a no-fly (red) zone",
     "dest_orange": "that takes the drone into a restricted (orange) zone without a permit",
     "ceiling": "that climbs into restricted airspace",
-    "no_position": "the drone has no position fix",
+    "no_position": "the drone has no GPS position yet",
     "not_supported": "this drone does not support it",
     "failed": "the drone did not accept the command",
     "copilot_off": "Copilot was switched off",
