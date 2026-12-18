@@ -72,14 +72,14 @@
 
 :root {
   --app-bg: 240 12% 95.5%;
-  --app-surface: 0 0% 100%;
+  --app-surface: 240 20% 99%;
   --app-surface-2: 240 9% 93.5%;
-  --app-raised: 0 0% 100%;
+  --app-raised: 240 20% 99%;
   --app-border: 240 7% 89%;
   --app-border-strong: 214 12% 53.7%;
   --app-text: 240 9% 11%;
   --app-text-muted: 240 4% 38%;
-  --app-text-subtle: 240 3% 46%;
+  --app-text-subtle: 240 3% 40%;
   --app-sidebar: 240 12% 97.5%;
   --app-accent: #E8561A;
   --app-accent-ink: #160B05;
@@ -288,7 +288,7 @@
   --app-border-strong: 220 4% 51%;
   --app-text: 240 11% 96.5%;
   --app-text-muted: 230 5% 68%;
-  --app-text-subtle: 235 4% 54%;
+  --app-text-subtle: 235 4% 60%;
   --app-sidebar: 240 8% 5%;
   --app-accent: #FF5A1F;
   --app-accent-ink: #0A0A0B;

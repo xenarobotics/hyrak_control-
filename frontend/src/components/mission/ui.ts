@@ -52,7 +52,7 @@ export const ovBtn = (active: boolean) =>
   'inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-[6px] text-[13px] font-semibold whitespace-nowrap ' +
   'transition-colors duration-[140ms] ' + FOCUS_OVERLAY + ' ' +
   (active
-    ? 'bg-[color-mix(in_srgb,var(--overlay-accent)_16%,transparent)] text-[color:var(--overlay-accent)]'
+    ? 'bg-[color-mix(in_srgb,var(--overlay-accent)_16%,transparent)] text-[color:var(--overlay-selected-ink)]'
     : 'text-overlay-muted ' + OVERLAY_HOVER)
 
 /** Panel title (18px 700). */

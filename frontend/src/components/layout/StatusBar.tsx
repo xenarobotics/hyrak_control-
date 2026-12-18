@@ -113,7 +113,11 @@ function ActionButton({ onClick, disabled, why, title, active, pending, icon, la
                 data-tone={tone === 'move' ? 'warn' : undefined} data-on={active || undefined}
                 className={cn('hy-pill', compact && '!px-2.5')}>
                 {pending ? <Loader2 size={15} className="animate-spin" /> : <span className={cn(compact && 'hidden sm:inline-flex')}>{icon}</span>}
-                {label}
+                {/* Between the phone layout and 1100 px the bar is too narrow for
+                    every label, and Kill was pushed off screen at 800 px. Hold,
+                    Return and Land drop to their icons there (aria-label and the
+                    tooltip still name them); Kill always keeps its word. */}
+                <span className={cn(!compact && 'hidden min-[1100px]:inline')}>{label}</span>
             </button>
         </span>
     )
