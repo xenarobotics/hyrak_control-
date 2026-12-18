@@ -55,3 +55,46 @@ def test_old_refusal_before_the_command_does_not_count():
     tel = _tel()
     tel._status_text.append((time.monotonic() - 5, "CRITICAL", "Reposition is outside geofence"))
     assert _go(tel) is True
+
+
+# The same accepted-then-refused pattern for an altitude change in the air
+# and for an orbit (Copilot "climb to 150 m" above the fence's max altitude).
+
+def _airborne(tel):
+    tel._snapshot.position = SimpleNamespace(latitude_deg=17.6, longitude_deg=78.1,
+                                             absolute_altitude_m=520.0, relative_altitude_m=20.0)
+    tel._snapshot.flight_mode = SimpleNamespace(is_in_air=True, is_armed=True)
+    tel._snapshot.commanded_altitude_m = None
+    tel._snapshot.altitude_warning = None
+    tel._start_altitude_verify = lambda *_a: None
+    return tel
+
+
+def _climb(tel, alt=150.0):
+    fn = TelemetryManager.goto_altitude
+    fn = getattr(fn, "__wrapped__", fn)
+    return asyncio.run(fn(tel, alt))
+
+
+def test_climb_refused_by_the_geofence_is_a_failure():
+    tel = _airborne(_tel(("CRITICAL", "Reposition is outside geofence")))
+    assert _climb(tel) is False
+    assert "geofence" in tel.last_action_error
+
+
+def test_climb_without_refusal_is_success():
+    tel = _airborne(_tel())
+    assert _climb(tel, 30.0) is True
+    assert tel.last_action_error is None
+
+
+def test_orbit_refused_after_the_ack_is_a_failure():
+    tel = _tel(("CRITICAL", "Orbit is outside geofence"))
+
+    async def do_orbit(*_a):
+        tel._status_text.append((time.monotonic(), "CRITICAL", "Orbit is outside geofence"))
+    tel._drone = SimpleNamespace(action=SimpleNamespace(do_orbit=do_orbit))
+    fn = TelemetryManager.do_orbit
+    fn = getattr(fn, "__wrapped__", fn)
+    assert asyncio.run(fn(tel, 20.0, 2.0, 17.6, 78.1, 20.0)) is False
+    assert "geofence" in tel.last_action_error

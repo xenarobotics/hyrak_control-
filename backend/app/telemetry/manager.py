@@ -1385,10 +1385,19 @@ class TelemetryManager:
             ground_amsl = self._snapshot.home_alt or (
                 pos.absolute_altitude_m - pos.relative_altitude_m
             )
+            self.last_action_error = None
+            sent = time.monotonic()
             await self._drone.action.goto_location(
                 pos.latitude_deg, pos.longitude_deg,
                 float(ground_amsl + float(relative_altitude_m)), float('nan'),
             )
+            # A climb above the geofence's max altitude is ACKed and then
+            # refused by the navigator, exactly like a sideways reposition.
+            refusal = await self._reposition_refusal(sent)
+            if refusal:
+                self.last_action_error = refusal
+                logger.warning(f"Goto altitude refused by the FC: {refusal}")
+                return False
             logger.info(f"✅ Goto altitude {relative_altitude_m} m commanded")
             self._start_altitude_verify(float(relative_altitude_m))
             return True
@@ -1443,10 +1452,12 @@ class TelemetryManager:
 
     _REPOSITION_REFUSAL_WAIT_S = 0.8
 
-    async def _reposition_refusal(self, since: float) -> Optional[str]:
+    async def _reposition_refusal(self, since: float,
+                                  words: tuple = ("reposition", "geofence")) -> Optional[str]:
         """A navigator refusal of a reposition that arrived after `since`, or
-        None. Only texts about the reposition or the geofence count: other
-        warnings in the window (battery, GPS) are not a refusal of this."""
+        None. Only texts with one of `words` (the reposition or the geofence)
+        count: other warnings in the window (battery, GPS) are not a refusal
+        of this."""
         import time as _time
         deadline = since + self._REPOSITION_REFUSAL_WAIT_S
         while True:
@@ -1454,8 +1465,8 @@ class TelemetryManager:
                 if ts < since:
                     break
                 low = text.lower()
-                if self._severity_rank(sev) >= self._STATUS_MIN_SEVERITY and (
-                        "reposition" in low or "geofence" in low):
+                if self._severity_rank(sev) >= self._STATUS_MIN_SEVERITY and \
+                        any(w in low for w in words):
                     return text
             left = deadline - _time.monotonic()
             if left <= 0:
@@ -1483,6 +1494,12 @@ class TelemetryManager:
             await action.do_orbit(float(radius_m), float(velocity_m_s),
                                   OrbitYawBehavior.HOLD_FRONT_TO_CIRCLE_CENTER,
                                   float(lat), float(lng), float(ground_amsl + float(relative_altitude_m)))
+            # Accepted, then refused (geofence, or the orbit itself): not done.
+            refusal = await self._reposition_refusal(sent, ("orbit", "geofence"))
+            if refusal:
+                self.last_action_error = refusal
+                logger.warning(f"Orbit refused by the FC: {refusal}")
+                return False
             logger.info(f"✅ Orbit {radius_m} m at {velocity_m_s} m/s around {lat},{lng}")
             return True
         except ActionError as e:

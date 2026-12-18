@@ -1516,3 +1516,88 @@ async def test_yes_or_cancel_with_nothing_open(rig):
     await service.tick_once("sess-1", now=c["expires_at"] + 0.1)
     await service.handle_text(rig.s, "yes")
     assert "ran out" in last(rig)["text"] and "mode:LAND" not in rig.tel.calls
+
+
+# ── every reply reflects what really happened ────────────────────────────
+
+@pytest.mark.parametrize("skill,args,attr", [
+    ("change_altitude", {"delta_m": 5.0}, "goto_altitude"),
+    ("move", {"forward_m": 20.0, "right_m": 0.0}, "goto_custom_rtl"),
+    ("orbit", {"radius_m": 20.0}, "do_orbit"),
+])
+async def test_a_refusal_after_the_ack_is_never_reported_as_done(rig, skill, args, attr):
+    await on(rig)
+    rig.tel.ok = False
+    rig.tel.last_action_error = "Reposition is outside geofence"
+    await service.run_plan(rig.s, planner.Plan(skill=skill, args=args))
+    c = card(rig)
+    await service.confirm(rig.s, c["token"], True)
+    up = rig.sio.of("copilot_card_update")[-1]
+    assert up["status"] == "refused" and "geofence" in up["message"]
+    m = last(rig)
+    assert m["status"] == "refused" and "geofence" in m["text"]
+    assert not any(w in m["text"] for w in ("Moving", "Going to", "Orbiting"))
+    assert service.state("sess-1").task is None
+
+
+@pytest.mark.parametrize("skill", ["land", "return_home", "takeoff"])
+async def test_a_refused_action_says_why_in_plain_words(rig, monkeypatch, skill):
+    await on(rig)
+    if skill == "takeoff":
+        rig.tel.snapshot.flight_mode.is_in_air = False
+
+    async def refused(session, tel, action, data=None):
+        if action == "arm":
+            return {"ok": True}
+        return {"ok": False, "error": f"{action} failed: <AioRpcError status=StatusCode.UNAVAILABLE>"}
+    monkeypatch.setattr(service, "_guarded_action", refused)
+    await service.run_plan(rig.s, planner.Plan(skill=skill, args=EXAMPLE[skill]))
+    await service.confirm(rig.s, card(rig)["token"], True)
+    m = last(rig)
+    assert m["status"] == "refused" and "did not accept the command" in m["text"]
+    assert "Rpc" not in m["text"] and "StatusCode" not in m["text"]
+    assert not m["text"].startswith(("Landing", "Returning", "Taking off"))
+
+
+async def test_hold_that_fails_says_so(rig, monkeypatch):
+    await on(rig)
+
+    async def refused(session, tel, action, data=None):
+        return {"ok": False, "error": "Command denied"}
+    monkeypatch.setattr(service, "_guarded_action", refused)
+    await service.handle_text(rig.s, "hold")
+    assert last(rig)["text"] == "Hold failed: Command denied." and last(rig)["status"] == "error"
+
+
+async def test_capped_takeoff_says_the_altitude_it_really_flies_to(rig, monkeypatch):
+    await on(rig)
+    rig.tel.snapshot.flight_mode.is_in_air = False
+
+    async def capped(session, tel, action, data=None):
+        return {"ok": True, "altitude": 1.5} if action == "takeoff" else {"ok": True}
+    monkeypatch.setattr(service, "_guarded_action", capped)
+    await service.run_plan(rig.s, planner.Plan(skill="takeoff", args={"altitude_m": 15.0}))
+    await service.confirm(rig.s, card(rig)["token"], True)
+    assert last(rig)["text"] == "Taking off to 1.5 metres, the indoor limit, not 15."
+
+
+async def test_an_internal_error_is_not_read_out(rig, monkeypatch):
+    await on(rig)
+
+    async def boom(*a, **k):
+        raise KeyError("_lat")
+    monkeypatch.setattr(service, "_dispatch", boom)
+    await service.run_plan(rig.s, planner.Plan(skill="land"))
+    m = last(rig)
+    assert m["status"] == "error" and "KeyError" not in m["text"] and "_lat" not in m["text"]
+
+
+@pytest.mark.parametrize("raw,said", [
+    ("Blocked - inside NO-FLY (red) zone: Airport", "Blocked - inside NO-FLY (red) zone: Airport"),
+    ("Arm the drone first", "Arm the drone first"),
+    ("takeoff failed: <_MultiThreadedRendezvous of RPC that terminated>", "the drone did not accept the command"),
+    ("ValueError: could not convert", "the drone did not accept the command"),
+    ("", "the drone did not accept the command"),
+])
+def test_plain_reasons(raw, said):
+    assert service.plain(raw) == said

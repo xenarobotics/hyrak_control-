@@ -328,6 +328,7 @@ async def run_guarded_action(sio, session, tel, action: str, data: dict, sid) ->
             logger.debug(f"avoidance interlock check failed: {e}")
 
     logger.info(f"Action: {action} | session {session.session_id[:8]}")
+    capped = None
     if action == "takeoff" and data.get("altitude") is not None:
         # Indoors a 10 m default takeoff meets the ceiling: cap at the
         # indoor takeoff height (the UI defaults to 1.5 m; this is the net).
@@ -338,6 +339,7 @@ async def run_guarded_action(sio, session, tel, action: str, data: dict, sid) ->
                     and float(data["altitude"]) > INDOOR_TAKEOFF_MAX_M:
                 logger.warning(f"takeoff {float(data['altitude']):g} m capped to {INDOOR_TAKEOFF_MAX_M} m (indoor)")
                 data = {**data, "altitude": INDOOR_TAKEOFF_MAX_M}
+                capped = INDOOR_TAKEOFF_MAX_M
                 await _note({"severity": "WARNING", "rank": 4, "ts": time.time(),
                              "text": f"Indoor: takeoff capped to {INDOOR_TAKEOFF_MAX_M:g} m"})
         except Exception:
@@ -347,7 +349,11 @@ async def run_guarded_action(sio, session, tel, action: str, data: dict, sid) ->
     # swallowed it, and LAND / emergency stop produced no action_result -
     # the button just timed out with no text.
     try:
-        return await execute_drone_action(tel, action, data)
+        result = await execute_drone_action(tel, action, data)
+        if capped is not None and isinstance(result, dict):
+            # What was really asked of the drone (Copilot says it back).
+            result = {**result, "altitude": capped}
+        return result
     except Exception as e:
         logger.exception(f"drone_action {action} failed: {e}")
         return {"ok": False, "action": action, "error": f"{action} failed: {e}"}

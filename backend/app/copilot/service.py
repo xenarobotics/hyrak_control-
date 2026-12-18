@@ -375,7 +375,9 @@ async def _warm(session_id: str, slot) -> None:
     try:
         await fut
     except Exception:
-        await refuse(session_id, f"The {slot.name} model could not load: {slot.error}", status="error")
+        what = "Speech recognition" if slot.name == "stt" else "The camera model"
+        after = " Voice is off for now; you can still type." if slot.name == "stt" else ""
+        await refuse(session_id, f"{what} could not start on the server.{after}", status="error")
     await push_state(session_id)
 
 
@@ -603,11 +605,14 @@ async def handle_audio(session, audio, mime: str = "") -> None:
     try:
         text = await loop.run_in_executor(stt.slot.executor, stt.transcribe_bytes, audio, mime)
     except stt.AudioError as e:
-        await refuse(sid, f"I could not read that recording: {e}.", status="error")
+        why = str(e) if not str(e).startswith("could not decode") else "it could not be decoded"
+        await refuse(sid, f"I could not read that recording: {why}. Try again, or type it.",
+                     status="error")
         return
     except Exception as e:
         logger.exception(f"Copilot speech failed for {sid[:8]}")
-        await refuse(sid, f"Speech recognition failed ({type(e).__name__}).", status="error")
+        await refuse(sid, "I could not turn that recording into text. Try again, or type it.",
+                     status="error")
         return
     finally:
         st = _states.get(sid)
@@ -718,7 +723,7 @@ async def run_plan(session, plan: _planner.Plan, said: str = "",
         text = await _dispatch(session, plan.skill, args, msg_id)
     except Exception as e:
         logger.exception(f"Copilot {plan.skill} failed for {sid[:8]}")
-        text = f"That failed: {type(e).__name__}."
+        text = "Something went wrong on my side with that. Check the drone, and use the controls if you need to."
         await say(sid, text, msg_id=msg_id, status="error")
     _remember(st, said, f"[{plan.skill} {_public_args(args)}] {text or ''}".strip())
 
@@ -1006,8 +1011,22 @@ async def _guarded_action(session, tel, action: str, data: Optional[dict] = None
                                     session.socket_id)
 
 
+_TECHNICAL = re.compile(r"(?i)traceback|exception|grpc|errno|\b\w+Error\b|status code|"
+                        r"rpc|0x[0-9a-f]{4,}|\bNone\b")
+
+
+def plain(text: str, tel=None) -> str:
+    """A refusal reason fit to say to a pilot: an internal error (an
+    exception name, a gRPC status) becomes "the drone did not accept the
+    command"; the drone's own words and our guard sentences pass."""
+    t = " ".join(str(text or "").split()).rstrip(".")
+    if not t or len(t) > 220 or _TECHNICAL.search(t):
+        return skills.REASONS["failed"]
+    return t
+
+
 def _fail(res: dict, tel) -> str:
-    return res.get("error") or res.get("msg") or skills.reason("failed", tel)
+    return plain(res.get("error") or res.get("msg") or skills.reason("failed", tel), tel)
 
 
 async def _run(session, tel, skill: str, args: dict):
@@ -1027,6 +1046,9 @@ async def _run(session, tel, skill: str, args: dict):
         res = await _guarded_action(session, tel, "takeoff", {"altitude": args["altitude_m"]})
         if not res.get("ok"):
             return False, f"Takeoff refused: {_fail(res, tel)}."
+        alt = res.get("altitude", args["altitude_m"])
+        if isinstance(alt, (int, float)) and alt != args["altitude_m"]:
+            return True, f"Taking off to {_fmt(alt)} metres, the indoor limit, not {_fmt(args['altitude_m'])}."
         return True, f"Taking off to {_fmt(args['altitude_m'])} metres."
     if skill == "change_altitude":
         target = float(args["_target_alt"])
@@ -1570,7 +1592,7 @@ async def find_target(session, skill: str, target: str, msg_id: Optional[str]) -
         boxes = await _vision(sid, vision.ground, frame, target)
     except Exception as e:
         logger.exception("Copilot grounding failed")
-        text = f"Vision failed ({type(e).__name__})."
+        text = "I could not look at the picture just now. Try again in a moment."
         await say(sid, text, msg_id=msg_id, status="error")
         return text
     cands = match_candidates(boxes, st.tracks, subject, w, h)
