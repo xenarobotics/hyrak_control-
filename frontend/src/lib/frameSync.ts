@@ -39,9 +39,13 @@
 const SYNC_KEY = 'hyrak-overlay-sync'
 export const OVERLAY_SYNC_EVENT = 'hyrak-overlay-sync-change'
 
-/** A delay longer than this is not worth the stale picture; boxes then trail
- *  by the remainder instead. */
-const MAX_DELAY_MS = 600
+/** Sync only while the AI round trip is short. Above this the picture
+ *  would lag live by a noticeable amount (a slow uplink or tunnel made it
+ *  ~600 ms plus jitter, read by pilots as "the video itself is 1 s late"),
+ *  so the video plays live and the boxes trail instead. Re-syncs once the
+ *  round trip is back under SYNC_RESUME_MS. */
+const MAX_DELAY_MS = 250
+const SYNC_RESUME_MS = 200
 
 export function getOverlaySync(): boolean {
     if (typeof window === 'undefined') return true
@@ -112,6 +116,7 @@ class FrameClock {
     private gaps: number[] = []
     private lastResultAt = 0
     private delay = 0
+    private tooSlow = false
     // RTP timestamps recently sent, and the server's pts origin once agreed.
     private sent: number[] = []
     // Each sent frame (rel ms on the RTP timeline) with the capture
@@ -226,7 +231,9 @@ class FrameClock {
         this.lastResultAt = now
         if (this.lags.length >= 8) {
             const want = quantile(this.lags, 0.9) + quantile(this.gaps, 0.5) + 8
-            this.delay = Math.min(MAX_DELAY_MS, Math.max(0, want))
+            if (want > MAX_DELAY_MS) this.tooSlow = true
+            else if (want < SYNC_RESUME_MS) this.tooSlow = false
+            this.delay = this.tooSlow ? 0 : Math.max(0, want)
         }
     }
 
@@ -241,6 +248,7 @@ class FrameClock {
         this.gaps = []
         this.lastResultAt = 0
         this.delay = 0
+        this.tooSlow = false
         this.sent = []
         this.left = []
         this.sinceSettle = 0
