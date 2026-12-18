@@ -191,6 +191,17 @@ function Conversation({ onExample }: { onExample: (t: string) => void }) {
         if (el && stick.current) el.scrollTop = el.scrollHeight
     }, [messages.length, last?.text, last?.status, last?.card])
 
+    // The box also shrinks without a new message (the suggestion strip, the
+    // microphone note or the model chips appearing): keep the newest line in
+    // view then too, or the first reply can sit just below the fold.
+    useEffect(() => {
+        const el = ref.current
+        if (!el || typeof ResizeObserver === 'undefined') return
+        const ro = new ResizeObserver(() => { if (stick.current) el.scrollTop = el.scrollHeight })
+        ro.observe(el)
+        return () => ro.disconnect()
+    }, [])
+
     return (
         <div ref={ref} onScroll={e => {
             const el = e.currentTarget
