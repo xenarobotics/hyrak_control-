@@ -89,6 +89,13 @@ export interface CopilotCardUpdate {
     message: string
 }
 
+/** copilot_history: the answer to copilot_sync, the conversation the
+ *  server kept for this session and how each closed card ended. */
+export interface CopilotHistory {
+    messages: CopilotMessage[]
+    cards: Record<string, { status: CardStatus; message: string }>
+}
+
 /** cv_results.copilot_target, while tracking or following. */
 export interface CopilotTarget { box: FrameBox; label: string }
 
@@ -132,6 +139,7 @@ interface CopilotStore {
 
     setState: (p: CopilotStatePayload) => void
     upsertMessage: (m: CopilotMessage) => void
+    mergeHistory: (h: CopilotHistory) => CopilotMessage[]
     addLocal: (role: CopilotRole, text: string, status?: CopilotMsgStatus) => void
     updateCard: (u: CopilotCardUpdate) => void
     markAnswered: (token: string, a: 'accept' | 'decline' | number) => void
@@ -192,6 +200,11 @@ export const useCopilotStore = create<CopilotStore>((set, get) => ({
         }
         return { messages: [...s.messages, m].slice(-MAX_MESSAGES) }
     }),
+    mergeHistory: (h) => {
+        const { messages, added } = mergeMessages(get().messages, Array.isArray(h?.messages) ? h.messages : [])
+        set(s => ({ messages, cardStatus: { ...(h?.cards ?? {}), ...s.cardStatus } }))
+        return added
+    },
     addLocal: (role, text, status) => get().upsertMessage({
         id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         role, text, ts: Date.now() / 1000, status,
@@ -209,6 +222,27 @@ export const useCopilotStore = create<CopilotStore>((set, get) => ({
         listeningHint: null, messages: [], cardStatus: {}, answered: {},
     }),
 }))
+
+/** The server's copy of the conversation merged into ours: its messages by
+ *  id (the server's text wins), our own local notes kept, in time order.
+ *  `added` is what we did not have, i.e. pushes this page missed. */
+export function mergeMessages(
+    mine: CopilotMessage[], server: CopilotMessage[],
+): { messages: CopilotMessage[]; added: CopilotMessage[] } {
+    const byId = new Map(mine.map(m => [m.id, m]))
+    const added: CopilotMessage[] = []
+    for (const m of server) {
+        if (!m || typeof m.id !== 'string') continue
+        const had = byId.get(m.id)
+        if (!had) added.push(m)
+        byId.set(m.id, had ? { ...had, ...m } : m)
+    }
+    if (added.length === 0 && byId.size === mine.length) {
+        return { messages: mine.map(m => byId.get(m.id) ?? m), added }
+    }
+    const messages = [...byId.values()].sort((a, b) => toMs(a.ts) - toMs(b.ts)).slice(-MAX_MESSAGES)
+    return { messages, added }
+}
 
 // ── derived ──────────────────────────────────────────────────────────────
 
@@ -272,6 +306,8 @@ export function stopSpeaking(): void {
 }
 
 const spoken = new Set<string>()
+/** A missed reply recovered by copilot_sync within this long is still read out. */
+const SPEAK_LATE_MS = 15_000
 function maybeSpeak(m: CopilotMessage): void {
     if (!m.speak || m.role === 'pilot' || m.status === 'thinking' || spoken.has(m.id)) return
     spoken.add(m.id)
@@ -300,12 +336,30 @@ export function ensureCopilotFeed(): void {
     socket.on('copilot_card_update', (u: CopilotCardUpdate) => {
         if (u && typeof u.token === 'string') useCopilotStore.getState().updateCard(u)
     })
-    // A new cloud session starts a new conversation; a resumed one keeps it.
+    // Pushes this page missed (a reply sent while the socket was away, or
+    // before this page's session was known) come back here. Only fresh ones
+    // are spoken: an old answer read out late would only confuse.
+    socket.on('copilot_history', (h: CopilotHistory) => {
+        if (!h || typeof h !== 'object') return
+        const added = useCopilotStore.getState().mergeHistory(h)
+        const now = Date.now()
+        for (const m of added) {
+            if (now - toMs(m.ts) < SPEAK_LATE_MS) maybeSpeak(m)
+            else spoken.add(m.id)
+        }
+    })
+    // A new cloud session starts a new conversation; a resumed one keeps
+    // it. Either way, ask the server for what it said: session_ready is the
+    // moment the server has bound this socket to the session, and replies
+    // pushed before it (to a socket that was going away, or before this
+    // listener knew the session) would otherwise never show.
     const onReady = (d: { session_id?: string; resumed?: boolean }) => {
         const st = useCopilotStore.getState()
-        if (!d?.session_id || st.sessionId === d.session_id) return
-        if (st.sessionId && !d.resumed) st.reset(d.session_id)
-        else useCopilotStore.setState({ sessionId: d.session_id })
+        if (d?.session_id && st.sessionId !== d.session_id) {
+            if (st.sessionId && !d.resumed) st.reset(d.session_id)
+            else useCopilotStore.setState({ sessionId: d.session_id })
+        }
+        if (socket.connected) socket.emit('copilot_sync', {})
     }
     socket.on('session_ready', onReady)
     const current = useDroneStore.getState().session?.session_id

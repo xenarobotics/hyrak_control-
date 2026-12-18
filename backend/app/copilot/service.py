@@ -42,6 +42,7 @@ import os
 import re
 import secrets
 import time
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -67,6 +68,7 @@ MODE_WATCH_GRACE_S = 3.0
 TARGET_SEEN_S = 1.0
 MAX_TEXT = 500
 MAX_AUDIO = stt.MAX_BYTES
+LOG_KEEP = 80          # messages kept per session for copilot_sync (the client keeps 200)
 
 PERSON_MODE = "person-tracking"
 TRAFFIC_MODE = "traffic-management"
@@ -149,6 +151,11 @@ class State:
     last_pin: float = 0.0
     ticker: Optional[asyncio.Task] = None
     loading: set = field(default_factory=set)
+    # What was said and how each card ended, so a client that missed a push
+    # (a socket that dropped and resumed, a page that reattached) gets the
+    # conversation back with copilot_sync instead of losing a reply.
+    log: "OrderedDict[str, dict]" = field(default_factory=OrderedDict)
+    card_log: "OrderedDict[str, dict]" = field(default_factory=OrderedDict)
 
 
 _states: Dict[str, State] = {}
@@ -266,8 +273,36 @@ async def say(session_id: str, text: str, *, role: str = "copilot", status: str 
     payload["speak"] = bool(speak)
     if card is not None:
         payload["card"] = card
+    _log(session_id, payload)
     await _emit(session_id, "copilot_message", payload)
     return mid
+
+
+def _log(session_id: str, payload: dict) -> None:
+    st = _states.get(session_id)
+    if st is None:
+        return
+    st.log.pop(payload["id"], None)
+    st.log[payload["id"]] = payload
+    while len(st.log) > LOG_KEEP:
+        st.log.popitem(last=False)
+
+
+def history_payload(session_id: str) -> dict:
+    """The conversation so far and the final state of each closed card."""
+    st = _states.get(session_id)
+    if st is None:
+        return {"messages": [], "cards": {}}
+    return {"messages": [dict(m) for m in st.log.values()],
+            "cards": {t: dict(u) for t, u in st.card_log.items()}}
+
+
+async def sync(session) -> None:
+    """copilot_sync: the state and the conversation, for a client that
+    (re)attached. Replies sent while its socket was away are in here."""
+    sid = session.session_id
+    await push_state(sid)
+    await _emit(sid, "copilot_history", history_payload(sid))
 
 
 async def refuse(session_id: str, text: str, *, status: str = "refused",
@@ -441,6 +476,11 @@ async def _open_card(session_id: str, card: dict, entry: dict, text: str,
 
 
 async def _card_update(session_id: str, token: str, status: str, message: str) -> None:
+    st = _states.get(session_id)
+    if st is not None:
+        st.card_log[token] = {"status": status, "message": message}
+        while len(st.card_log) > LOG_KEEP:
+            st.card_log.popitem(last=False)
     await _emit(session_id, "copilot_card_update", {"token": token, "status": status,
                                                     "message": message})
 

@@ -1285,6 +1285,9 @@ async def test_handlers_are_guarded_and_answer(live, monkeypatch):  # noqa: F811
     await h["copilot_text"]("hp", {"text": "land"})
     m = live.rec.of("copilot_message", "hp")[-1]
     assert m["status"] == "refused" and "no drone link" in m["text"]
+    await h["copilot_sync"]("hp", {})
+    hist = live.rec.of("copilot_history", "hp")[-1]
+    assert hist["messages"][-1]["id"] == m["id"]
     await h["copilot_confirm"]("hp", {"token": "nope", "accept": True})
     assert live.rec.of("copilot_message", "hp")[-1]["status"] == "refused"
     await h["copilot_set"]("hp", {"enabled": False})
@@ -1339,3 +1342,43 @@ def test_move_cannot_mix_relative_and_compass():
     from app.copilot import skills
     with pytest.raises(skills.ArgError):
         skills.validate("move", {"forward_m": 10, "right_m": 0, "north_m": 10, "east_m": 0})
+
+
+# ── a missed reply comes back (SITL run 2026-12-18: "Battery?" got no answer) ──
+
+async def test_a_reply_pushed_while_the_socket_was_away_comes_back_on_sync(rig):
+    """The first answer was said to a socket that was going away (the
+    session resumed on a new one a moment later, or the page's store reset
+    on session_ready after the push). The client asks copilot_sync on every
+    session_ready; the reply must be in what it gets back."""
+    await service.set_enabled(rig.s, True)
+    rig.s.socket_id = None                     # the push goes nowhere
+    await service.handle_text(rig.s, "Battery?")
+    assert rig.sio.of("copilot_message") == []
+    rig.s.socket_id = "sock-2"                 # resumed on a new socket
+    await service.sync(rig.s)
+    assert rig.sio.of("copilot_state")[-1]["enabled"] is True
+    h = rig.sio.of("copilot_history")[-1]
+    said = [(m["role"], m["text"]) for m in h["messages"]]
+    assert said[0] == ("pilot", "Battery?")
+    assert said[1][0] == "copilot" and "Battery 76 percent" in said[1][1]
+    assert h["messages"][1]["speak"] is True and h["messages"][0]["speak"] is False
+
+
+async def test_sync_keeps_card_outcomes_and_a_bounded_log(rig):
+    await on(rig)
+    await service.run_plan(rig.s, planner.Plan(skill="land"))
+    c = card(rig)
+    await service.confirm(rig.s, c["token"], False)
+    for i in range(service.LOG_KEEP + 5):
+        await service.say("sess-1", f"line {i}")
+    await service.sync(rig.s)
+    h = rig.sio.of("copilot_history")[-1]
+    assert h["cards"][c["token"]]["status"] == "declined"
+    assert len(h["messages"]) == service.LOG_KEEP
+    assert h["messages"][-1]["text"] == f"line {service.LOG_KEEP + 4}"
+
+
+async def test_sync_of_a_session_without_copilot_is_empty(rig):
+    await service.sync(rig.s)
+    assert rig.sio.of("copilot_history")[-1] == {"messages": [], "cards": {}}

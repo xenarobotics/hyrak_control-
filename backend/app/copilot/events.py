@@ -9,15 +9,16 @@ SESSION_COMMAND and DRONE_EVENTS; the work is in app/copilot/service.py):
   copilot_choose {token, index}         which candidate target (1-based)
   copilot_cancel {}                     the open card declined, the task stopped with HOLD
   copilot_pilot_position {lat, lon, accuracy_m}   only used while follow-me runs
+  copilot_sync {}                       state + the conversation so far (read only)
 
 Pushes (socket_classes.PUSHED_EVENTS, to the session's own socket):
-copilot_state, copilot_message, copilot_card_update.
+copilot_state, copilot_message, copilot_card_update, copilot_history.
 """
 from __future__ import annotations
 
 import logging
 
-from app.auth.socket_guard import require_session_fly
+from app.auth.socket_guard import require_session_fly, require_session_view
 from app.copilot import service
 
 logger = logging.getLogger("verocore.copilot.events")
@@ -90,3 +91,13 @@ def register_copilot_events(sio, session_manager, vision_pool=None) -> None:
         if session is None:
             return
         await service.pilot_position(session, _data(data))
+
+    @sio.on("copilot_sync")
+    async def on_copilot_sync(sid, data=None):
+        # Read only: the session's own conversation, asked for on every
+        # (re)attach so a reply pushed while the socket was away is not lost.
+        if not await require_session_view(sid, "copilot_sync", data): return
+        session = session_manager.get_by_socket(sid)
+        if session is None:
+            return
+        await service.sync(session)

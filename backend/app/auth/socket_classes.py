@@ -115,6 +115,7 @@ EVENTS: dict[str, str] = {
     "copilot_choose": SESSION_COMMAND,
     "copilot_cancel": SESSION_COMMAND,
     "copilot_pilot_position": SESSION_COMMAND,  # follow-me only
+    "copilot_sync": SESSION_VIEW,      # the session's own conversation, read only
 
     # ── video relay (app/webrtc/signaling.py) ───────────────────────────
     # One SRT listener per session, on a port the SERVER picks, admitted by a
@@ -180,6 +181,7 @@ PUSHED_EVENTS: dict[str, str] = {
     "copilot_state": "session",
     "copilot_message": "session",
     "copilot_card_update": "session",
+    "copilot_history": "session",     # the answer to copilot_sync
     # Config > Console: PX4 shell output, to the socket that last typed.
     "shell_output": "session",
     # Config > Sensors / Radio: raw readings off the session's own link.
