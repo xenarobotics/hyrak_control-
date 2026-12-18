@@ -446,6 +446,12 @@ async def tick_once(session_id: str, now: Optional[float] = None) -> None:
     now = time.time() if now is None else now
     if st.card is not None and now > st.card["card"]["expires_at"]:
         await _expire_card(session_id, "Nobody answered in time; nothing was done.")
+    elif st.card is not None and _session(session_id) is not None:
+        why = await _card_stale(_session(session_id), st.card)
+        if why and st.card is not None:
+            text = f"Plan cancelled: {why}. Nothing was done; ask again if you still want it."
+            await _expire_card(session_id, text)
+            await say(session_id, text, status="refused")
     t = st.task
     if t is not None and t.kind == "follow_me":
         mono = time.monotonic()
@@ -482,8 +488,45 @@ async def _open_card(session_id: str, card: dict, entry: dict, text: str,
     if st.card is not None:
         await _card_update(session_id, st.card["card"]["token"], "expired",
                            "Replaced by a newer plan.")
-    st.card = {"card": card, **entry}
+    st.card = {"card": card, "at": _vehicle_now(session_id), **entry}
     await say(session_id, text, msg_id=msg_id, card=card)
+
+
+CARD_MOVED_M = 15.0        # the drone moved this far since the plan was made: the plan is stale
+CARD_TURNED_DEG = 30.0     # ...or turned this much, for moves relative to its heading
+
+
+def _vehicle_now(session_id: str) -> Dict[str, Any]:
+    tel = _tel(session_id)
+    pos = skills.position(tel) if tel is not None else None
+    return {"pos": pos, "heading": _heading(tel) if tel is not None else 0.0,
+            "in_air": skills.in_air(tel) if tel is not None else False}
+
+
+async def _card_stale(session, c: dict) -> Optional[str]:
+    """Why an open plan no longer fits the drone, or None. A plan is made
+    for the drone as it was; one that fails a guard now, or was made where
+    the drone no longer is, is not offered for a yes."""
+    sid = session.session_id
+    skill = c["card"]["skill"]
+    if skill not in skills.SKILLS or not c["card"].get("moves"):
+        return None
+    tel = _tel(sid)
+    code = await skills.guard(session, tel, skill)
+    if code:
+        return skills.reason(code, tel)
+    at = c.get("at") or {}
+    then, now = at.get("pos"), (skills.position(tel) if tel is not None else None)
+    if then is not None and now is not None:
+        north = (now[0] - then[0]) * 111_320.0
+        east = (now[1] - then[1]) * 111_320.0 * math.cos(math.radians(now[0]))
+        if math.hypot(north, east) > CARD_MOVED_M:
+            return "the drone has moved since I made this plan"
+    if skill == "move" and (c["args"].get("forward_m") or c["args"].get("right_m")):
+        turn = abs((_heading(tel) - float(at.get("heading") or 0.0) + 180.0) % 360.0 - 180.0)
+        if turn > CARD_TURNED_DEG:
+            return "the drone has turned since I made this plan"
+    return None
 
 
 async def _card_update(session_id: str, token: str, status: str, message: str) -> None:
@@ -519,6 +562,13 @@ def _take_card(session_id: str, token) -> Optional[dict]:
 
 async def confirm(session, token, accept: bool) -> None:
     sid = session.session_id
+    st = _states.get(sid)
+    if st is not None and isinstance(token, str) and \
+            st.card_log.get(token, {}).get("status") in ("accepted", "done", "refused", "declined") and \
+            (st.card is None or st.card["card"]["token"] != token):
+        # Already answered (a double click, or a spoken yes and a click):
+        # the first answer stands, the second does nothing and says nothing.
+        return
     c = _take_card(sid, token)
     if c is None:
         await refuse(sid, "That plan has run out. Nothing was done.", status="refused")
@@ -538,6 +588,14 @@ async def confirm(session, token, accept: bool) -> None:
     if not accept:
         await _card_update(sid, tok, "declined", "Cancelled. Nothing was done.")
         await say(sid, "Cancelled.")
+        return
+    # A guard that fails now is execute's to report ("Not done: ..."); a
+    # plan made where the drone no longer is, is not run.
+    why = await _card_stale(session, c)
+    if why and why.startswith("the drone has"):
+        text = f"Not done: {why}. Ask again if you still want it."
+        await _card_update(sid, tok, "expired", text)
+        await refuse(sid, text)
         return
     await _card_update(sid, tok, "accepted", "Doing it now.")
     await execute(session, c["card"]["skill"], c["args"], token=tok)

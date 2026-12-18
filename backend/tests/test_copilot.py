@@ -1601,3 +1601,72 @@ async def test_an_internal_error_is_not_read_out(rig, monkeypatch):
 ])
 def test_plain_reasons(raw, said):
     assert service.plain(raw) == said
+
+
+# ── plan cards stay honest ───────────────────────────────────────────────
+
+async def test_a_second_yes_to_an_answered_card_does_nothing(rig):
+    await on(rig)
+    await service.run_plan(rig.s, planner.Plan(skill="land"))
+    c = card(rig)
+    await service.confirm(rig.s, c["token"], True)
+    n_msgs, n_ups = len(rig.sio.of("copilot_message")), len(rig.sio.of("copilot_card_update"))
+    await service.confirm(rig.s, c["token"], True)         # the click after the spoken yes
+    assert rig.tel.calls.count("mode:LAND") <= 1
+    assert len(rig.sio.of("copilot_message")) == n_msgs
+    assert len(rig.sio.of("copilot_card_update")) == n_ups   # "done" is not overwritten by "expired"
+
+
+async def test_an_open_card_expires_when_a_guard_starts_failing(rig):
+    await on(rig)
+    await service.run_plan(rig.s, planner.Plan(skill="return_home"))
+    c = card(rig)
+    await service.tick_once("sess-1", now=time.time())
+    assert service.state("sess-1").card is not None         # nothing changed: still open
+    rig.tel.pilot_has_control = True
+    await service.tick_once("sess-1", now=time.time())
+    assert service.state("sess-1").card is None
+    up = rig.sio.of("copilot_card_update")[-1]
+    assert up["token"] == c["token"] and up["status"] == "expired" and "sticks" in up["message"]
+    assert "Plan cancelled" in last(rig)["text"]
+
+
+async def test_a_plan_made_where_the_drone_no_longer_is_is_not_run(rig):
+    await on(rig)
+    await service.run_plan(rig.s, planner.Plan(skill="move", args={"forward_m": 20.0, "right_m": 0.0}))
+    c = card(rig)
+    rig.tel.snapshot.position.latitude_deg += 30 / 111_320.0          # drifted 30 m north
+    await service.confirm(rig.s, c["token"], True)
+    assert not any(isinstance(x, tuple) and x[0] == "goto" for x in rig.tel.calls)
+    assert rig.sio.of("copilot_card_update")[-1]["status"] == "expired"
+    assert "moved" in last(rig)["text"]
+
+
+async def test_a_relative_move_is_stale_once_the_drone_turns(rig):
+    await on(rig)
+    await service.run_plan(rig.s, planner.Plan(skill="move", args={"forward_m": 20.0, "right_m": 0.0}))
+    rig.tel.snapshot.heading_deg = 180.0
+    await service.tick_once("sess-1", now=time.time())
+    assert service.state("sess-1").card is None and "turned" in last(rig)["text"]
+
+
+@pytest.mark.parametrize("said", ["cancel", "no", "never mind", "abort"])
+async def test_typed_cancel_declines_the_open_card(rig, said):
+    await on(rig)
+    await service.handle_text(rig.s, "land")
+    c = card(rig)
+    await service.handle_text(rig.s, said)
+    assert rig.sio.of("copilot_card_update")[-1] == {"token": c["token"], "status": "declined",
+                                                     "message": "Cancelled. Nothing was done."}
+    await service.confirm(rig.s, c["token"], True)
+    assert "mode:LAND" not in rig.tel.calls
+
+
+async def test_stop_during_a_card_holds_and_closes_it(rig):
+    await on(rig)
+    await service.handle_text(rig.s, "go forward 20 metres")
+    c = card(rig)
+    await service.handle_text(rig.s, "stop")
+    assert service.state("sess-1").card is None and "mode:HOLD" in rig.tel.calls
+    await service.confirm(rig.s, c["token"], True)
+    assert not any(isinstance(x, tuple) and x[0] == "goto" for x in rig.tel.calls)
