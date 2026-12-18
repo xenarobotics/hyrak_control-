@@ -20,7 +20,7 @@ from app.auth.socket_guard import require_session_fly, require_session_view, req
 from app.sessions import observer
 from app.webrtc.peer_registry import PeerRegistry, PeerEntry
 from app.webrtc.stream_track import MultiModeVideoStreamTrack
-from app.webrtc import ice_hosts
+from app.webrtc import cv_channel, ice_hosts
 
 if TYPE_CHECKING:
     from app.vision.worker_pool import VisionWorkerPool
@@ -243,7 +243,10 @@ def _attach_video_track(pc, entry, peer_registry, session, vision_pool, session_
     internally (client-overlay) or sends the annotated result back to the
     browser (pc.addTrack)."""
     async def emit_cv_results(payload: dict):
-        await sio.emit("cv_results", payload, to=sid)
+        # On the uplink pc's "cv" DataChannel when it is open (direct/TURN
+        # path, not the tunnel), else Socket.IO. Read at send time: the
+        # channel is created after this track is attached.
+        await cv_channel.send_cv_results(entry.cv_channel, sio, sid, payload)
 
     async def emit_admin_frame(session_id: str, jpeg: bytes):
         await sio.emit(
@@ -920,6 +923,14 @@ def register_webrtc_events(
             await pc.setRemoteDescription(
                 RTCSessionDescription(sdp=data["sdp"], type=data["type"])
             )
+
+            # AI results ride this pc instead of the tunnelled socket
+            # (cv_channel.py). Client-overlay only: that is where the
+            # browser draws boxes from cv_results on its local picture.
+            # Must follow setRemoteDescription (it builds the SCTP transport
+            # from the offer's m=application) and precede createAnswer.
+            if client_overlay:
+                entry.cv_channel = cv_channel.open_cv_channel(pc, pc_id)
 
             # Apply any queued ICE candidates
             for cand_sdp, mid, mline in list(entry.pending_ice):

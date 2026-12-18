@@ -7,6 +7,7 @@ import { getSocket } from '@/lib/socket'
 import { getServerUrl } from '@/lib/server-url'
 import { isServerFeedReady } from '@/lib/serverHevcFeed'
 import { useDroneStore } from '@/store/drone'
+import type { CVResult } from '@/types/vision'
 import { tuneVideoSender, videoConstraints, getVideoSettings, wantsClientOverlay, wantsEcoUplink } from '@/lib/videoSettings'
 import { getVideoSource, getSiyiRtspUrl, getAirUnitVideoPort, isServerSourced, usesDataChannelSender } from '@/lib/videoSource'
 import { isDesktopApp, nativeBridge } from '@/lib/nativeBridge'
@@ -16,6 +17,16 @@ import { getAirUnitPreviewUrl } from '@/lib/airUnitPreview'
 import { startGstPipeline, stopGstPipeline, getGstPreviewUrl, getLastGstError } from '@/lib/gstPreview'
 import { startReceiver, stopReceiver, getReceiverPreviewUrl, getLastReceiverError } from '@/lib/hyrakReceiver'
 import { AIR_UNIT_BRIDGE_ID } from '@/hooks/useAirUnitVideoBridge'
+
+// AI results (cv_results) ride the video PeerConnection on this negotiated
+// DataChannel instead of the Socket.IO link, which goes through the
+// Cloudflare tunnel (450-960 ms for far-away users, spikes to seconds) while
+// the media path is direct or TURN. Unordered with no retransmits: a late
+// result is worthless. Must match CV_CHANNEL_ID in
+// backend/app/webrtc/cv_channel.py. The socket's cv_results listener
+// (useDrone) stays the fallback: the server sends each result on exactly one
+// path, and an old server simply never opens this channel.
+const CV_CHANNEL_ID = 3
 
 const STUN_ONLY: RTCIceServer[] = [
     { urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] },
@@ -431,6 +442,24 @@ export function useWebRTC() {
             const camLabel = cameraStream.getVideoTracks()[0]?.label ?? ''
             tuneVideoSender(pc, mode === 'manual-control' && wantsEcoUplink(camLabel),
                             mode === '3d-reconstruction')
+        }
+
+        if (clientOverlay && !serverSourced) {
+            // Created before createOffer so the offer carries m=application.
+            try {
+                const cv = pc.createDataChannel('cv', {
+                    negotiated: true, id: CV_CHANNEL_ID, ordered: false, maxRetransmits: 0,
+                })
+                cv.onmessage = (ev: MessageEvent) => {
+                    if (pcRef.current !== pc || typeof ev.data !== 'string') return
+                    let data: CVResult
+                    try { data = JSON.parse(ev.data) as CVResult } catch { return }
+                    // The same store write as useDrone's socket onCvResults.
+                    useDroneStore.getState().setCvResults(data)
+                }
+            } catch (e) {
+                console.warn('cv DataChannel unavailable, AI results stay on the socket:', e)
+            }
         }
 
         // When we receive the processed video back from server

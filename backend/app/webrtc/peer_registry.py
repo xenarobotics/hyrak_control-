@@ -38,6 +38,9 @@ class PeerEntry:
     # True when this pc is the consumer of the session's relay ingest
     # (relay_video_source). Transferred, not duplicated, on a re-offer.
     owns_relay: bool = False
+    # The negotiated "cv" DataChannel carrying cv_results (cv_channel.py),
+    # when the browser offered one. None means Socket.IO only.
+    cv_channel: Optional[object] = None
 
 
 class PeerRegistry:
