@@ -676,6 +676,8 @@ def register_webrtc_events(
         @pc.on("connectionstatechange")
         async def on_state_change():
             logger.info(f"PC {pc_id[:8]} state: {pc.connectionState}")
+            if pc.connectionState == "connected":
+                logger.info(f"PC {pc_id[:8]} route: {_ice_route(pc)}")
             if pc.connectionState in ("failed", "closed", "disconnected"):
                 # Only the CURRENT pc for this id may touch session state.
                 # A superseded pc closes AFTER its successor registered, and
@@ -986,3 +988,20 @@ def register_webrtc_events(
             return
         await sio.emit("stream_stopped", {}, to=sid)
         logger.info(f"Stream stopped for {sid[:8]}")
+
+
+def _ice_route(pc) -> str:
+    """The nominated ICE pair, e.g. "host 192.168.0.113 <-> prflx 192.168.0.203"
+    or "... <-> relay ..." when media goes through TURN. Diagnostic only:
+    reads aiortc/aioice internals, so any surprise returns "unknown"."""
+    try:
+        for t in pc.getTransceivers():
+            ice = t.receiver.transport.transport
+            conn = getattr(ice, "_connection", None)
+            pairs = getattr(conn, "_nominated", {}) or {}
+            for pair in pairs.values():
+                lc, rc = pair.local_candidate, pair.remote_candidate
+                return f"{lc.type} {lc.host}:{lc.port} <-> {rc.type} {rc.host}:{rc.port}"
+    except Exception:
+        pass
+    return "unknown"

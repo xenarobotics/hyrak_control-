@@ -235,9 +235,15 @@ class RelayIngest:
         while time.monotonic() < deadline:
             attempt += 1
             if self.proc is not None and self.proc.poll() is not None:
+                logger.warning(
+                    f"Relay session {self.session_id[:8]}: listener exited before "
+                    f"any video. ffmpeg: {self.stderr_tail().strip() or '(no output)'}"
+                )
                 raise RuntimeError(
-                    f"Relay listener exited before any video arrived. "
-                    f"ffmpeg said: {self.stderr_tail().strip() or '(nothing)'}"
+                    "The video stream broke before the first picture arrived. "
+                    "The sending device's internet connection is probably too "
+                    "slow or unsteady: try a lower video bitrate or a better "
+                    "connection, then start the video again."
                 )
             try:
                 player = MediaPlayer(
