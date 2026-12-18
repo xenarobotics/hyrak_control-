@@ -53,6 +53,7 @@ import { probeDroneNetwork, explainResult, type ProbeReport } from '@/lib/netPro
 import { isDesktopApp, nativeUpdater } from '@/lib/nativeBridge'
 import { useAirUnitVideoBridge } from '@/hooks/useAirUnitVideoBridge'
 import { useClientValue, useHydrated } from '@/hooks/useClientValue'
+import { isHandheld } from '@/lib/embed'
 import { InfoTip, PrefRow, SButton, describeDevice } from '@/components/settings/primitives'
 import { Segmented } from '@/components/ui/segmented'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -514,6 +515,10 @@ function VideoGroup() {
     const [standby, setStandby] = useState<StandbyUplink>(() => getStandbyUplink())
     const [capture, setCapture] = useState<CaptureProfile>(() => getCaptureProfile())
     const [source, setSource] = useState<VideoSource>(() => getVideoSource())
+    // On a ground unit the camera is picked in Hyrak Interact (Settings >
+    // Video) and AI uses whatever Fly shows, so the browser-side source,
+    // the radio port and the desktop bridge rows here mean nothing there.
+    const onUnit = useClientValue(isHandheld, false)
     const [rtspUrl, setRtspUrl] = useState(() => getSiyiRtspUrl())
     const [airUnitPort, setAirUnitPort] = useState(() => getAirUnitVideoPort())
     const [fanoutPort, setFanoutPort] = useState(() => getAirUnitFanoutPort())
@@ -539,6 +544,13 @@ function VideoGroup() {
 
     return (
         <>
+            {onUnit ? (
+                <PrefRow
+                    label="Video source"
+                    sub="Picked on the unit: Hyrak Interact, Settings > Video. AI uses what Fly shows."
+                    right={null}
+                />
+            ) : (<>
             <PrefRow
                 label="Video source"
                 sub={isStreaming ? 'Stop and start the stream to apply a change.' : 'Applies when the next stream starts.'}
@@ -603,7 +615,8 @@ function VideoGroup() {
                 </div>
             )}
             <NativeAirUnitVideoRow source={source} />
-            {sourceNeeds(source, 'udpPort') && (
+            </>)}
+            {!onUnit && sourceNeeds(source, 'udpPort') && (
                 <PrefRow
                     label="Air unit video port"
                     sub="UDP port the video is read from."
