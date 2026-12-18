@@ -20,12 +20,14 @@ from app.auth.socket_guard import require_session_fly, require_session_view, req
 from app.sessions import observer
 from app.webrtc.peer_registry import PeerRegistry, PeerEntry
 from app.webrtc.stream_track import MultiModeVideoStreamTrack
+from app.webrtc import ice_hosts
 
 if TYPE_CHECKING:
     from app.vision.worker_pool import VisionWorkerPool
     from app.sessions.manager import SessionManager
 
 logger = logging.getLogger("verocore.webrtc.signaling")
+ice_hosts.install()
 
 # One relay shared across all peers - efficient media routing
 relay = MediaRelay()
