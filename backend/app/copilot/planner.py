@@ -149,13 +149,23 @@ def parse_reply(text: str) -> Optional[Tuple[str, Any]]:
 
 # ── the local parser ──────────────────────────────────────────────────────
 
-_POLITE = re.compile(r"^(?:(?:hey|ok|okay|please|hyrak|copilot|drone|now|and|then|can you|could you|"
-                     r"would you|i want you to|i need you to)\s+)+")
+NOT_UNDERSTOOD = ("Sorry, I didn't get that. Try hold, land, come back, take off to 10 metres, "
+                  "go up 5 metres, or battery. Say help for more.")
+HELP = ("I can hold, land, come back home, take off, climb or descend, move a set distance, "
+        "follow or track something, follow you, orbit, survey, count what I see, describe the "
+        "view, and tell you the battery, altitude, speed or distance home. Anything that moves "
+        "the drone waits for your yes.")
+
+_POLITE = re.compile(r"^(?:(?:hey|hi|ok|okay|please|kindly|just|hyrak|copilot|drone|now|and|then|so|"
+                     r"can you|could you|would you|will you|can we|could we|you can|let's|lets|"
+                     r"go ahead and|i want you to|i need you to|i'd like you to|i would like you to)\s+)+")
 
 
 def _strip(t: str) -> str:
     t = _POLITE.sub("", t)
-    return re.sub(r"\s+(?:please|now|thanks|thank you)$", "", t).strip()
+    # "land right now": the "now" belongs to "right now", keep it whole.
+    t = re.sub(r"(?<!\bright)\s+(?:please|now|thanks|thank you|for me)$", "", t)
+    return re.sub(r"\s+(?:please|thanks|thank you)$", "", t).strip()
 
 
 def _plan(skill: str, **args) -> Plan:
@@ -170,9 +180,14 @@ def parse_local(text: str) -> Optional[Plan]:
     # Targets keep their words: "the one in red" is not "the 1 in red".
     words = _strip(normalise(text, numbers=False))
 
+    if re.fullmatch(r"(?:help|what can you do|what can i say|commands|what are (?:the|your) commands"
+                    r"|what do you do|how do (?:i|you) use (?:this|you))", t):
+        return Plan(skill=None, reply=HELP, source="local")
+
     # ── safety words first ──
-    if re.fullmatch(r"(?:hold|hover|stop|freeze|halt|wait)(?: (?:here|there|position|"
-                    r"right there|in place|the drone|it|now))*", t) or \
+    if re.fullmatch(r"(?:hold|hover|stop|freeze|halt|wait|pause|brake|stay)(?: (?:here|there|position|"
+                    r"your position|the position|right there|right here|in place|the drone|it|now|"
+                    r"put|where you are|still|right now|it there))*", t) or \
             re.fullmatch(r"(?:emergency )?(?:stop|hold) (?:everything|all)", t):
         return _plan("hold")
     if re.fullmatch(r"(?:stop|end|cancel|quit|abort) (?:following|tracking|the follow|the track|"
@@ -180,25 +195,30 @@ def parse_local(text: str) -> Optional[Plan]:
                     r"(?: (?:him|her|them|it|me|that|the target))?", t) or \
             t in ("stop following me", "unfollow"):
         return _plan("stop_task")
-    if re.fullmatch(r"land(?: (?:now|here|the drone|it|immediately|right here|right now))*", t) or \
-            t in ("touch down", "go down and land", "set it down"):
+    if re.fullmatch(r"land(?: (?:now|here|the drone|it|immediately|right here|right now|there))*", t) or \
+            re.fullmatch(r"(?:bring|put|set) (?:it|her|the drone) down(?: (?:here|now))?(?: and land)?", t) or \
+            re.fullmatch(r"(?:go|come) down and land(?: (?:here|now))?", t) or \
+            t in ("touch down", "set it down"):
         return _plan("land")
     if re.fullmatch(r"(?:come|fly|go|head) (?:back|home)(?: (?:home|here|now|to (?:me|home|base|"
                     r"the home point|launch)))*", t) or \
             re.fullmatch(r"(?:return|go back|fly back)(?: to)? (?:home|base|launch|the home point)", t) or \
-            t in ("rtl", "return", "return home", "return to launch", "r t l", "come home"):
+            re.fullmatch(r"(?:bring|fly) (?:it|her|the drone) (?:back|home)(?: home| to (?:me|home|base))?", t) or \
+            t in ("rtl", "return", "return home", "return to launch", "r t l", "come home",
+                  "return to me", "return to base", "back home"):
         return _plan("return_home")
 
     # ── takeoff ──
     m = re.fullmatch(r"(?:take ?off|launch|lift off|start flying)(?: (?:and )?(?:to|at|up to|"
-                     r"climb to|go to))?(?: " + _NUM + _UNIT + r")?(?: (?:altitude|high|up|"
+                     r"climb to|go to|hover at|go up to|hold at))?(?: " + _NUM + _UNIT + r")?(?: (?:altitude|high|up|"
                      r"in the air|above ground))?", t)
     if m:
         alt = _f(m.group(1))
         return _plan("takeoff", **({"altitude_m": alt} if alt is not None else {}))
 
     # ── altitude ──
-    m = re.fullmatch(r"(?:go|fly|move|climb|ascend|rise|come) (?:up )?(?:to|at) (?:an altitude of )?"
+    m = re.fullmatch(r"(?:go|fly|move|climb|ascend|rise|come|descend|drop|sink|come down|go down) "
+                     r"(?:up |down )?(?:to|at) (?:an altitude of |a height of )?"
                      + _NUM + _UNIT + r"(?: (?:altitude|high|up|agl))?", t) or \
         re.fullmatch(r"(?:set |change )?(?:the )?altitude (?:to )?" + _NUM + _UNIT, t)
     if m:
@@ -207,7 +227,7 @@ def parse_local(text: str) -> Optional[Plan]:
                      r"(?: up)?(?: by)? " + _NUM + _UNIT + r"(?: (?:up|higher))?", t)
     if m and re.match(r"(?:climb|ascend|rise|raise)|.* up\b|.*higher", t):
         return _plan("change_altitude", delta_m=float(m.group(1)))
-    m = re.fullmatch(r"(?:go|fly|move|climb|ascend|rise|raise)(?: (?:it|the drone))? up(?: by)? "
+    m = re.fullmatch(r"(?:go|fly|move|climb|ascend|rise|raise)(?: (?:it|the drone))? (?:up|higher)(?: by)? "
                      + _NUM + _UNIT, t)
     if m:
         return _plan("change_altitude", delta_m=float(m.group(1)))
@@ -215,10 +235,14 @@ def parse_local(text: str) -> Optional[Plan]:
                      r"(?: down)?(?: by)? " + _NUM + _UNIT + r"(?: (?:down|lower))?", t)
     if m and re.match(r"(?:descend|drop|lower|sink)|.* down\b|.*lower", t):
         return _plan("change_altitude", delta_m=-float(m.group(1)))
-    m = re.fullmatch(r"(?:go|fly|move|come|drop|descend)(?: (?:it|the drone))? down(?: by)? "
+    m = re.fullmatch(r"(?:go|fly|move|come|drop|descend)(?: (?:it|the drone))? (?:down|lower)(?: by)? "
                      + _NUM + _UNIT, t)
     if m:
         return _plan("change_altitude", delta_m=-float(m.group(1)))
+    # "go higher" with no distance: the argument check asks how far.
+    if re.fullmatch(r"(?:go|fly|move|climb|get|come)(?: (?:it|the drone))? (?:up|higher|down|lower)"
+                    r"(?: a (?:bit|little))?", t) or t in ("climb", "ascend", "descend", "higher", "lower"):
+        return _plan("change_altitude")
 
     # ── relative moves ──
     m = re.fullmatch(r"(?:move|go|fly|head|come|shift|slide|step)(?: the drone)? (forward|forwards|ahead|"
@@ -291,6 +315,11 @@ def parse_local(text: str) -> Optional[Plan]:
             args["speed_m_s"] = float(sp.group(1))
         return Plan(skill="orbit", args=args, source="local")
 
+    # ── status ──
+    topic = status_topic(t)
+    if topic is not None:
+        return _plan("status", topic=topic)
+
     # ── counts ──
     m = re.fullmatch(r"(?:count|number of)(?: all)?(?: the)? (.+?)(?: (?:in view|in frame|you see|you can see|"
                      r"below|down there|there|here))?", words)
@@ -302,21 +331,40 @@ def parse_local(text: str) -> Optional[Plan]:
     if m:
         return _plan("count", what=_target(m.group(1)))
 
-    # ── status ──
-    if re.fullmatch(r"(?:what(?:'s| is) (?:the |our |my )?)?(?:battery|status|altitude|height|"
-                    r"speed|gps|signal|link)(?: (?:level|left|status|now))?", t) or \
-            re.fullmatch(r"(?:how(?:'s| is| much)) (?:the |our |my )?(?:battery|drone|flight|"
-                         r"altitude|link)(?: (?:is )?(?:left|doing|level|remaining))?", t) or \
-            t in ("status report", "report", "how high are we", "how high is the drone",
-                  "where are we", "what's our status", "sitrep"):
-        return _plan("status")
-
     # ── scene questions ──
     if re.match(r"(?:what (?:do|can) you see|what(?:'s| is) (?:there|in front|below|down there|"
                 r"happening|going on|on the ground|in view)|describe|look|tell me what|"
                 r"is (?:there|anyone|anybody|someone|somebody)|are (?:there|any)|"
                 r"can you see|do you see|where is|where are|is the|are the|which|who is)\b", t):
         return _plan("describe", question=text.strip()[:skills.TEXT_MAX])
+    return None
+
+
+_Q = r"(?:what(?:'s| is| are) (?:the |our |my |your |its )?|tell me (?:the |our |my )?|check (?:the |our |my )?|give me (?:the |our |my |a )?)?"
+_STATUS_TOPICS = (
+    ("battery", r"(?:battery|batt|charge|power|voltage)(?: (?:level|left|status|now|remaining|percentage|percent))?"
+                r"|how(?:'s| is| much) (?:the |our |my )?(?:battery|charge|power)(?: (?:is )?(?:left|doing|level|remaining))?"
+                r"|how much (?:battery|charge|power)(?: (?:do we have|have we got|is there))?(?: left)?"),
+    ("altitude", r"(?:altitude|height|alt)(?: now)?|how high(?: (?:are we|am i|is (?:it|the drone)|is she|up are we))?"),
+    ("speed", r"(?:speed|ground ?speed|velocity)(?: now)?|how fast(?: (?:are we|am i|is (?:it|the drone)))?(?: (?:going|flying|moving))?"),
+    ("home", r"(?:distance|range)(?: (?:to|from))? (?:home|base|the home point)"
+             r"|how far(?: away)?(?: (?:are we|am i|is (?:it|the drone)|is home))?(?: (?:from|to) (?:home|base|the home point|launch))?"
+             r"|where(?:'s| is) home|which way is home"),
+    ("gps", r"gps(?: (?:status|fix|signal))?|(?:how many )?satellites|sats"),
+    ("mode", r"(?:flight )?mode|(?:what|which) (?:flight )?mode(?: are we in| is it in| is it)?"),
+    ("all", r"(?:status|sitrep|report|update|status report|status update|situation)"
+            r"|how(?:'s| is) (?:the |our )?(?:drone|flight|link)(?: doing)?|how are we doing|where are we|"
+            r"(?:signal|link)(?: status)?"),
+)
+
+
+def status_topic(t: str) -> Optional[str]:
+    """The status question asked ("battery", "altitude", "speed", "home",
+    "gps", "mode", "all"), or None when `t` is not one."""
+    t = re.sub(r"^(?:and |so )?", "", t)
+    for topic, rx in _STATUS_TOPICS:
+        if re.fullmatch(_Q + r"(?:" + rx + r")", t):
+            return topic
     return None
 
 

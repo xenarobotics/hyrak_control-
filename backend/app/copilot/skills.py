@@ -65,7 +65,8 @@ SKILLS: Dict[str, Skill] = {s.name: s for s in [
           "Circle a point: radius_m 5 to 200, speed_m_s up to 5, around the drone's "
           "position (center \"drone\") or the tracked target (center \"target\")."),
     Skill("status", False, False, None,
-          "Battery, altitude, flight mode, GPS, link and the current task."),
+          "Answer a question about the drone's state. topic: battery, altitude, speed, home "
+          "(distance and direction to the home point), gps, mode, or all for a short summary."),
 ]}
 
 CONFIRM = frozenset(s.name for s in SKILLS.values() if s.confirm)
@@ -81,6 +82,7 @@ ORBIT_R_MIN, ORBIT_R_MAX = 5.0, 200.0
 ORBIT_SPEED_MAX = 5.0
 DEFAULT_ORBIT_SPEED = 2.0
 TEXT_MAX = 120
+STATUS_TOPICS = ("all", "battery", "altitude", "speed", "home", "gps", "mode")
 
 
 class ArgError(ValueError):
@@ -121,8 +123,11 @@ def validate(skill: str, args: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     if skill not in SKILLS:
         raise ArgError(f"I have no skill called {skill}")
     a = dict(args or {})
-    if skill in ("hold", "land", "return_home", "stop_task", "status"):
+    if skill in ("hold", "land", "return_home", "stop_task"):
         return {}
+    if skill == "status":
+        topic = str(a.get("topic") or "all").lower()
+        return {"topic": topic if topic in STATUS_TOPICS else "all"}
     if skill == "takeoff":
         alt = _num(a.get("altitude_m"), "altitude")
         return {"altitude_m": _between(DEFAULT_TAKEOFF_M if alt is None else alt,
@@ -218,7 +223,8 @@ _INPUTS: Dict[str, Dict[str, Any]] = {
                     "center_lat": _NUM_OR_NULL, "center_lon": _NUM_OR_NULL}),
     "orbit": _obj({"radius_m": _NUM, "speed_m_s": _NUM,
                    "center": {"type": "string", "enum": ["drone", "target"]}}),
-    "status": _obj({}),
+    "status": _obj({"topic": {"anyOf": [{"type": "string", "enum": list(STATUS_TOPICS)},
+                                         {"type": "null"}]}}),
 }
 
 

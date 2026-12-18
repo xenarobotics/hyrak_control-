@@ -93,10 +93,10 @@ from app.sessions import takeover
     ("orbit here at 20 metres radius", "orbit", {"center": "drone", "radius_m": 20.0}),
     ("Orbit here at twenty metres radius.", "orbit", {"center": "drone", "radius_m": 20.0}),
     ("orbit the target at a radius of 30 metres", "orbit", {"center": "target", "radius_m": 30.0}),
-    ("battery?", "status", {}),
-    ("Battery", "status", {}),
-    ("status", "status", {}),
-    ("how much battery is left", "status", {}),
+    ("battery?", "status", {"topic": "battery"}),
+    ("Battery", "status", {"topic": "battery"}),
+    ("status", "status", {"topic": "all"}),
+    ("how much battery is left", "status", {"topic": "battery"}),
     ("stop following", "stop_task", {}),
     ("stop tracking", "stop_task", {}),
 ])
@@ -1143,9 +1143,11 @@ async def test_orbit_ends_when_the_flight_mode_moves_on(rig):
 
 async def test_status(rig):
     await on(rig)
-    await service.handle_text(rig.s, "battery?")
+    await service.handle_text(rig.s, "status")
     t = last(rig)["text"]
     assert "Battery 76 percent" in t and "20 metres" in t and "14 satellites" in t
+    await service.handle_text(rig.s, "battery?")
+    assert last(rig)["text"] == "Battery 76 percent, 15.2 volts."
 
 
 async def test_count_uses_the_tracker_then_florence(rig, monkeypatch):
@@ -1382,3 +1384,135 @@ async def test_sync_keeps_card_outcomes_and_a_bounded_log(rig):
 async def test_sync_of_a_session_without_copilot_is_empty(rig):
     await service.sync(rig.s)
     assert rig.sio.of("copilot_history")[-1] == {"messages": [], "cards": {}}
+
+
+# ── phrase coverage: what the help text advertises, said the ways pilots say it ──
+
+@pytest.mark.parametrize("said,skill,args", [
+    # hold
+    ("hold position", "hold", {}), ("Hold your position.", "hold", {}), ("please hold", "hold", {}),
+    ("can you hold", "hold", {}), ("stay there", "hold", {}), ("stay put", "hold", {}),
+    ("stop right there", "hold", {}), ("Stop the drone!", "hold", {}), ("pause", "hold", {}),
+    ("Hey Hyrak, hover here", "hold", {}), ("brake", "hold", {}),
+    # land
+    ("land now", "land", {}), ("Land right now!", "land", {}), ("please land", "land", {}),
+    ("could you land the drone", "land", {}), ("land immediately", "land", {}),
+    ("bring it down", "land", {}), ("come down and land", "land", {}), ("touch down", "land", {}),
+    # come back
+    ("go back home", "return_home", {}), ("come back", "return_home", {}),
+    ("Come back home please.", "return_home", {}), ("return to base", "return_home", {}),
+    ("return to launch", "return_home", {}), ("fly home", "return_home", {}),
+    ("head home", "return_home", {}), ("bring it home", "return_home", {}),
+    ("bring the drone back", "return_home", {}), ("R.T.L.", "return_home", {}),
+    ("can you come back home", "return_home", {}),
+    # take off
+    ("take off to ten metres", "takeoff", {"altitude_m": 10.0}),
+    ("Take off to 10 meters.", "takeoff", {"altitude_m": 10.0}),
+    ("take-off to 12 m", "takeoff", {"altitude_m": 12.0}),
+    ("please take off to twenty metres", "takeoff", {"altitude_m": 20.0}),
+    ("can you take off", "takeoff", {}),
+    ("take off and hover at 10 metres", "takeoff", {"altitude_m": 10.0}),
+    ("launch to 20 m", "takeoff", {"altitude_m": 20.0}),
+    # altitude
+    ("go up five meters", "change_altitude", {"delta_m": 5.0}),
+    ("Could you go up by 3 m?", "change_altitude", {"delta_m": 3.0}),
+    ("go higher by 5 metres", "change_altitude", {"delta_m": 5.0}),
+    ("climb ten metres please", "change_altitude", {"delta_m": 10.0}),
+    ("go down by 2 m", "change_altitude", {"delta_m": -2.0}),
+    ("descend to 15 metres", "change_altitude", {"altitude_m": 15.0}),
+    ("go to an altitude of thirty metres", "change_altitude", {"altitude_m": 30.0}),
+    ("set altitude to 40", "change_altitude", {"altitude_m": 40.0}),
+    ("go higher", "change_altitude", {}),                 # the argument check asks how far
+    # moves
+    ("go forward ten meters", "move", {"forward_m": 10.0, "right_m": 0.0}),
+    ("please move forward 10 metres", "move", {"forward_m": 10.0, "right_m": 0.0}),
+    ("can you move left 5 metres", "move", {"forward_m": 0.0, "right_m": -5.0}),
+    ("fly 30 m to the left", "move", {"forward_m": 0.0, "right_m": -30.0}),
+    ("go backwards five m", "move", {"forward_m": -5.0, "right_m": 0.0}),
+    # stops of a task
+    ("stop following me", "stop_task", {}), ("cancel the task", "stop_task", {}),
+    ("stop orbiting", "stop_task", {}), ("end the survey", "stop_task", {}),
+    # status, by topic
+    ("What's the battery?", "status", {"topic": "battery"}),
+    ("what's my battery", "status", {"topic": "battery"}),
+    ("how's the battery", "status", {"topic": "battery"}),
+    ("battery level", "status", {"topic": "battery"}),
+    ("what's my altitude", "status", {"topic": "altitude"}),
+    ("how high are we", "status", {"topic": "altitude"}),
+    ("altitude?", "status", {"topic": "altitude"}),
+    ("what's my speed", "status", {"topic": "speed"}),
+    ("how fast are we going", "status", {"topic": "speed"}),
+    ("what's the distance home", "status", {"topic": "home"}),
+    ("distance to home", "status", {"topic": "home"}),
+    ("how far am I from home?", "status", {"topic": "home"}),
+    ("how far is home", "status", {"topic": "home"}),
+    ("where is home", "status", {"topic": "home"}),
+    ("how many satellites", "status", {"topic": "gps"}),
+    ("what mode are we in", "status", {"topic": "mode"}),
+    ("give me a status report", "status", {"topic": "all"}),
+    ("sitrep", "status", {"topic": "all"}),
+])
+def test_local_parser_understands_common_variants(said, skill, args):
+    p = parse_local(said)
+    assert p is not None, said
+    assert (p.skill, p.args) == (skill, args), said
+
+
+def test_help_is_answered_locally():
+    p = parse_local("what can you do?")
+    assert p is not None and p.skill is None and "battery" in p.reply
+    assert "\u2014" not in planner.HELP and len(planner.NOT_UNDERSTOOD) < 130
+
+
+@pytest.mark.parametrize("said", ["stay with me", "count the people", "what do you see"])
+def test_variants_do_not_steal_other_skills(said):
+    assert parse_local(said).skill in ("follow", "count", "describe")
+
+
+def test_status_topic_is_validated():
+    assert skills.validate("status", {}) == {"topic": "all"}
+    assert skills.validate("status", {"topic": "Battery"}) == {"topic": "battery"}
+    assert skills.validate("status", {"topic": "weather"}) == {"topic": "all"}
+
+
+@pytest.mark.parametrize("topic,expect", [
+    ("battery", "Battery 76 percent, 15.2 volts."),
+    ("altitude", "Altitude 20 metres above home."),
+    ("speed", "Ground speed 4.2 metres a second."),
+    ("home", "Home is 111 metres away, to the south."),
+    ("gps", "GPS 14 satellites, a 3D fix."),
+    ("mode", "Mode hold, flying."),
+])
+async def test_status_answers_one_topic_with_units(rig, topic, expect):
+    await on(rig)
+    rig.tel.snapshot.groundspeed_m_s = 4.2
+    rig.tel.snapshot.home_lat, rig.tel.snapshot.home_lng = 17.599, 78.1
+    t = service.status_text("sess-1", topic)
+    assert t == expect
+    assert len(t) <= 120
+
+
+async def test_status_without_readings_says_so_plainly(rig):
+    await on(rig)
+    rig.tel.snapshot.battery = SimpleNamespace(remaining_percent=float("nan"), voltage_v=0.0)
+    rig.tel.snapshot.home_lat = rig.tel.snapshot.home_lng = 0.0
+    assert service.status_text("sess-1", "battery") == "No battery reading yet."
+    assert service.status_text("sess-1", "home") == "I don't know where home is yet."
+    rig.tel.snapshot.flight_mode.mode = "POSCTL"
+    assert "mode position" in service.status_text("sess-1")
+    assert "nan" not in service.status_text("sess-1").lower()
+    rig.tel.is_connected = False
+    assert service.status_text("sess-1", "battery") == "No drone is linked, so I have no readings."
+
+
+async def test_yes_or_cancel_with_nothing_open(rig):
+    await on(rig)
+    await service.handle_text(rig.s, "cancel")
+    assert last(rig)["text"] == "There is nothing to cancel."
+    await service.handle_text(rig.s, "yes")
+    assert "no plan waiting" in last(rig)["text"]
+    await service.run_plan(rig.s, planner.Plan(skill="land"))
+    c = card(rig)
+    await service.tick_once("sess-1", now=c["expires_at"] + 0.1)
+    await service.handle_text(rig.s, "yes")
+    assert "ran out" in last(rig)["text"] and "mode:LAND" not in rig.tel.calls

@@ -288,13 +288,22 @@ def _log(session_id: str, payload: dict) -> None:
         st.log.popitem(last=False)
 
 
+def _recently_expired(st: State, within_s: float = 60.0) -> bool:
+    """A card ran out (nobody answered, or the drone's state moved on)
+    within the last `within_s`: a late yes is for that plan."""
+    now = time.time()
+    return any(u.get("status") == "expired" and now - u.get("t", 0.0) < within_s
+               for u in st.card_log.values())
+
+
 def history_payload(session_id: str) -> dict:
     """The conversation so far and the final state of each closed card."""
     st = _states.get(session_id)
     if st is None:
         return {"messages": [], "cards": {}}
     return {"messages": [dict(m) for m in st.log.values()],
-            "cards": {t: dict(u) for t, u in st.card_log.items()}}
+            "cards": {t: {"status": u["status"], "message": u["message"]}
+                      for t, u in st.card_log.items()}}
 
 
 async def sync(session) -> None:
@@ -478,7 +487,7 @@ async def _open_card(session_id: str, card: dict, entry: dict, text: str,
 async def _card_update(session_id: str, token: str, status: str, message: str) -> None:
     st = _states.get(session_id)
     if st is not None:
-        st.card_log[token] = {"status": status, "message": message}
+        st.card_log[token] = {"status": status, "message": message, "t": time.time()}
         while len(st.card_log) > LOG_KEEP:
             st.card_log.popitem(last=False)
     await _emit(session_id, "copilot_card_update", {"token": token, "status": status,
@@ -631,9 +640,27 @@ async def handle_text(session, text) -> None:
         else:
             await choose(session, tok, val)
         return
+    if reply is not None and reply[0] == "confirm" and _planner.parse_local(text) is None:
+        # A yes or no with nothing open: say so, never guess what it was for.
+        # "cancel" while a task runs stops it, like the panel's Stop.
+        if not reply[1] and st.task is not None:
+            await run_plan(session, _planner.Plan(skill="stop_task"), text)
+            return
+        ack = _planner.normalise(text) in ("ok", "okay", "sure", "thanks")
+        if not reply[1]:
+            msg = "There is nothing to cancel."
+        elif _recently_expired(st):
+            msg = "That plan ran out, so nothing was done. Ask again if you still want it."
+        elif ack:
+            msg = "Okay."
+        else:
+            msg = "There is no plan waiting for a yes. Say what you want me to do."
+        await say(sid, msg, status="refused")
+        _remember(st, text, msg)
+        return
 
     local = _planner.parse_local(text)
-    if local is not None and local.skill in IMMEDIATE:
+    if local is not None and (local.skill in IMMEDIATE or local.skill is None):
         await run_plan(session, local, text)
         return
 
@@ -661,9 +688,7 @@ async def handle_text(session, text) -> None:
             if plan is None:
                 plan = local
         if plan is None:
-            msg = ("I did not understand that. I can hold, land, come back, take off, climb, move, "
-                   "follow or track something, count, describe what I see, survey, orbit or give "
-                   "the status.")
+            msg = _planner.NOT_UNDERSTOOD
             await say(sid, msg, msg_id=mid, status="refused")
             _remember(st, text, msg)
             return
@@ -704,7 +729,7 @@ async def _dispatch(session, skill: str, args: dict, msg_id: Optional[str]) -> s
     sid = session.session_id
     tel = _tel(sid)
     if skill == "status":
-        text = status_text(sid)
+        text = status_text(sid, args.get("topic") or "all")
         await say(sid, text, msg_id=msg_id)
         return text
     if skill == "hold":
@@ -1743,28 +1768,124 @@ def context_text(session_id: str) -> str:
     return "\n".join(lines)
 
 
-def status_text(session_id: str) -> str:
+_MODE_WORDS = {"return_to_launch": "return", "rtl": "return", "posctl": "position", "position": "position",
+               "altctl": "altitude", "altitude": "altitude", "follow_me": "follow me",
+               "stabilized": "stabilised", "acro": "acro", "manual": "manual", "offboard": "offboard",
+               "hold": "hold", "loiter": "hold", "mission": "mission", "auto": "mission",
+               "land": "land", "takeoff": "takeoff", "ready": "ready", "guided": "guided",
+               "unknown": "unknown"}
+_COMPASS = ("north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west")
+
+
+def _mode_words(mode) -> str:
+    m = str(mode or "unknown").lower()
+    return _MODE_WORDS.get(m, m.replace("_", " "))
+
+
+def _num_ok(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) != float("inf")
+
+
+def _battery_text(snap) -> str:
+    b = getattr(snap, "battery", None)
+    pct = getattr(b, "remaining_percent", None) if b is not None else None
+    volts = getattr(b, "voltage_v", None) if b is not None else None
+    if not (_num_ok(pct) and pct > 0) and not (_num_ok(volts) and volts > 0):
+        return "No battery reading yet."
+    parts = []
+    if _num_ok(pct) and pct > 0:
+        parts.append(f"{pct:.0f} percent")
+    if _num_ok(volts) and volts > 0:
+        parts.append(f"{volts:.1f} volts")
+    return "Battery " + ", ".join(parts) + "."
+
+
+def _home_text(tel) -> str:
+    snap = tel.snapshot
+    pos = skills.position(tel)
+    hlat, hlng = getattr(snap, "home_lat", 0.0) or 0.0, getattr(snap, "home_lng", 0.0) or 0.0
+    if pos is None:
+        return "No position fix, so I can't tell how far home is."
+    if not (_num_ok(hlat) and _num_ok(hlng)) or (not hlat and not hlng):
+        return "I don't know where home is yet."
+    north = (hlat - pos[0]) * 111_320.0
+    east = (hlng - pos[1]) * 111_320.0 * math.cos(math.radians(pos[0]))
+    dist = math.hypot(north, east)
+    if dist < 5.0:
+        return "Home is right here, under 5 metres away."
+    bearing = (math.degrees(math.atan2(east, north)) + 360.0) % 360.0
+    way = _COMPASS[int((bearing + 22.5) // 45) % 8]
+    return f"Home is {dist:.0f} metres away, to the {way}."
+
+
+def _altitude_text(tel) -> str:
+    fm = tel.snapshot.flight_mode
+    pos = skills.position(tel)
+    if pos is None:
+        return "No altitude reading yet." if fm.is_in_air else "On the ground."
+    if not fm.is_in_air:
+        return "On the ground."
+    return f"Altitude {pos[2]:.0f} metres above home."
+
+
+def _speed_text(tel) -> str:
+    v = getattr(tel.snapshot, "groundspeed_m_s", None)
+    if not _num_ok(v):
+        return "No speed reading yet."
+    if v < 0.3:
+        return "Stopped, ground speed under half a metre a second." if tel.snapshot.flight_mode.is_in_air \
+            else "Not moving."
+    return f"Ground speed {v:.1f} metres a second."
+
+
+def _gps_text(snap) -> str:
+    gps = getattr(snap, "gps", None)
+    if gps is None or not getattr(gps, "seen", True):
+        return "No GPS reading yet."
+    n = getattr(gps, "satellites_visible", 0) or 0
+    fix = getattr(gps, "fix_type", None)
+    fix_txt = {0: "no fix", 1: "no fix", 2: "a 2D fix", 3: "a 3D fix", 4: "a DGPS fix",
+               5: "an RTK float fix", 6: "an RTK fixed fix"}.get(fix) if isinstance(fix, int) else None
+    return f"GPS {n} satellites" + (f", {fix_txt}." if fix_txt else ".")
+
+
+def status_text(session_id: str, topic: str = "all") -> str:
+    """A short spoken answer, with units. `topic` is one of
+    skills.STATUS_TOPICS; "all" is the one-breath summary."""
     tel = _tel(session_id)
     st = _states.get(session_id)
     if tel is None or not skills.linked(tel):
-        base = "No drone link."
-    else:
-        snap = tel.snapshot
-        fm = snap.flight_mode
-        parts = []
-        b = getattr(snap, "battery", None)
-        if b is not None and (b.remaining_percent or b.voltage_v):
-            parts.append(f"Battery {b.remaining_percent:.0f} percent, {b.voltage_v:.1f} volts.")
-        pos = skills.position(tel)
+        base = "No drone is linked, so I have no readings."
+        return base + (f" Task: {st.task.label.lower()}." if st is not None and st.task is not None else "")
+    snap = tel.snapshot
+    fm = snap.flight_mode
+    if topic == "battery":
+        return _battery_text(snap)
+    if topic == "altitude":
+        return _altitude_text(tel)
+    if topic == "speed":
+        return _speed_text(tel)
+    if topic == "home":
+        return _home_text(tel)
+    if topic == "gps":
+        return _gps_text(snap)
+    if topic == "mode":
         state = "flying" if fm.is_in_air else ("armed on the ground" if fm.is_armed else "on the ground")
-        alt = f" at {pos[2]:.0f} metres" if pos and fm.is_in_air else ""
-        parts.append(f"{state.capitalize()}{alt}, mode {fm.mode.replace('_', ' ').lower()}.")
-        gps = getattr(snap, "gps", None)
-        if gps is not None and getattr(gps, "seen", True):
-            parts.append(f"GPS {gps.satellites_visible} satellites.")
-        if getattr(tel, "pilot_has_control", False):
-            parts.append("The pilot has the sticks.")
-        base = " ".join(parts)
+        return f"Mode {_mode_words(fm.mode)}, {state}."
+    parts = []
+    bt = _battery_text(snap)
+    if not bt.startswith("No "):
+        parts.append(bt)
+    pos = skills.position(tel)
+    state = "flying" if fm.is_in_air else ("armed on the ground" if fm.is_armed else "on the ground")
+    alt = f" at {pos[2]:.0f} metres" if pos and fm.is_in_air else ""
+    parts.append(f"{state.capitalize()}{alt}, mode {_mode_words(fm.mode)}.")
+    gps = getattr(snap, "gps", None)
+    if gps is not None and getattr(gps, "seen", True):
+        parts.append(f"GPS {gps.satellites_visible} satellites.")
+    if getattr(tel, "pilot_has_control", False):
+        parts.append("The pilot has the sticks.")
+    base = " ".join(parts)
     if st is not None and st.task is not None:
         base += f" Task: {st.task.label.lower()}."
     return base
