@@ -46,6 +46,31 @@ const C = {
     unknown:  'rgb(251,191,36)',
 }
 
+// Everything below is drawn in one fixed space, the picture with its short
+// side at DRAW_PX, whatever size the server analysed. The browser shrinks the
+// uplink when the connection is poor (1280x720 down to 320x180), and line
+// widths, corner radii and text in the analysed frame's own pixels then came
+// out several times too big: huge labels, boxes rounded into pills. It also
+// means a box does not slide across the screen when the size changes mid-flight.
+const DRAW_PX = 720
+
+type PxBox = [number, number, number, number]
+
+/** A result with its frame size and every pixel box in the drawing space. */
+function toDrawSpace(r: CVResult): CVResult {
+    const W = r.frame_w ?? 1280, H = r.frame_h ?? 720
+    const k = DRAW_PX / Math.min(W, H)
+    if (!Number.isFinite(k) || k <= 0 || k === 1) return r
+    const at = (b: PxBox): PxBox => [b[0] * k, b[1] * k, b[2] * k, b[3] * k]
+    const all = <T extends { box: PxBox }>(xs?: T[]): T[] | undefined => xs?.map(x => ({ ...x, box: at(x.box) }))
+    return {
+        ...r, frame_w: Math.round(W * k), frame_h: Math.round(H * k),
+        detections: all(r.detections), persons: all(r.persons), people: all(r.people),
+        vehicles: all(r.vehicles)?.map(v => (v.plate_box ? { ...v, plate_box: at(v.plate_box) } : v)),
+        follow: r.follow?.box ? { ...r.follow, box: at(r.follow.box) } : r.follow,
+    }
+}
+
 const LEVEL_COLOR: Record<string, string> = { green: C.green, orange: C.orange, red: C.red }
 
 function densityLevel(count: number, lightMax: number, moderateMax: number): 'green' | 'orange' | 'red' {
@@ -893,6 +918,7 @@ export function CvOverlayCanvas({ fit = 'fill' }: { fit?: VideoFit } = {}) {
 
     useEffect(() => {
         if (!cvResults) return
+        const result = toDrawSpace(cvResults)
         // The server re-sends the newest result with every frame it receives;
         // only a new pts is a new result.
         const fresh = typeof cvResults.pts === 'number' && cvResults.pts !== lastPts.current
@@ -904,14 +930,14 @@ export function CvOverlayCanvas({ fit = 'fill' }: { fit?: VideoFit } = {}) {
             const q = queued.current
             let i = q.length
             while (i > 0 && q[i - 1].t > ts) i--
-            q.splice(i, 0, { r: cvResults, t: ts })
+            q.splice(i, 0, { r: result, t: ts })
             if (q.length > 60) q.splice(0, q.length - 60)
             return
         }
-        latest.current = cvResults
+        latest.current = result
         for (const field of SMOOTHED_FIELDS[mode] ?? []) {
             smoothers.current.ingest(
-                field, cvResults[field as keyof CVResult] as never,
+                field, result[field as keyof CVResult] as never,
             )
         }
     }, [cvResults, mode])
@@ -969,16 +995,16 @@ export function CvOverlayCanvas({ fit = 'fill' }: { fit?: VideoFit } = {}) {
 
             // SUPERSAMPLE THE BACKING STORE.
             //
-            // The canvas used to be exactly the source frame - 1280x720, say -
+            // W x H is the drawing space (see DRAW_PX). The canvas used to be
+            // exactly the source frame - 1280x720, say -
             // and then CSS-stretched to fill the player. On a HiDPI screen
             // that is a 1280-wide bitmap blown up to 2560+ device pixels, so
             // every ring, pill and character came out soft and blocky. The
             // VIDEO underneath stayed sharp, which is what makes it read as
             // "the overlay is pixelated" rather than as a resolution problem.
             //
-            // Drawing coordinates stay in SOURCE pixels: the transform below
-            // absorbs the factor, so no drawing code changes and box
-            // coordinates from the server still land where they should.
+            // Drawing coordinates stay in W x H: the transform below absorbs
+            // the factor.
             const rect = canvas.getBoundingClientRect()
             const dpr = window.devicePixelRatio || 1
             // Never below 1 (that would blur boxes to gain nothing) and capped
