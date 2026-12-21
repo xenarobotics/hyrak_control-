@@ -1422,8 +1422,17 @@ class TelemetryManager:
         in_air = self._snapshot.flight_mode.is_in_air or pos.relative_altitude_m > 1.0
         # A new command supersedes the last verdict. Leaving the old warning up
         # would have it describe an altitude nobody is flying to any more.
+        before = self._snapshot.commanded_altitude_m
         self._snapshot.commanded_altitude_m = float(relative_altitude_m)
         self._snapshot.altitude_warning = None
+
+        def refused() -> bool:
+            # The drone is still going to the old altitude, so show that one,
+            # unless a newer command has already set its own.
+            if self._snapshot.commanded_altitude_m == float(relative_altitude_m):
+                self._snapshot.commanded_altitude_m = before
+            return False
+
         try:
             if not in_air:
                 if not self._snapshot.flight_mode.is_armed:
@@ -1454,16 +1463,16 @@ class TelemetryManager:
             if refusal:
                 self.last_action_error = refusal
                 logger.warning(f"Goto altitude refused by the FC: {refusal}")
-                return False
+                return refused()
             logger.info(f"✅ Goto altitude {relative_altitude_m} m commanded")
             self._start_altitude_verify(float(relative_altitude_m))
             return True
         except asyncio.TimeoutError:
             logger.error("Goto altitude failed: arm timed out")
-            return False
+            return refused()
         except ActionError as e:
             logger.error(f"Goto altitude failed: {e}")
-            return False
+            return refused()
 
     @_claims_mode_change
     async def goto_custom_rtl(self, lat: float, lng: float, relative_altitude_m: float) -> bool:

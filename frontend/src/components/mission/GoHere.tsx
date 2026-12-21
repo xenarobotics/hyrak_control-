@@ -112,6 +112,8 @@ export function GoHereLayer() {
             <CircleMarker center={target} radius={7} interactive={false}
                 pathOptions={{ color: accent, weight: 3, fillColor: accent, fillOpacity: 0.35 }} />
             <Popup position={target} closeButton={false} autoClose={false} closeOnClick={false} offset={[0, -6]}
+                // Clear of the view switches above the map and its buttons.
+                autoPanPaddingTopLeft={[12, 60]} autoPanPaddingBottomRight={[64, 24]}
                 eventHandlers={{ remove: () => setTarget(null) }}>
                 <div className="flex flex-col gap-2 min-w-[190px] text-[13px]" onClick={e => e.stopPropagation()}>
                     <div className="flex items-center justify-between gap-2">

@@ -98,3 +98,17 @@ def test_orbit_refused_after_the_ack_is_a_failure():
     fn = getattr(fn, "__wrapped__", fn)
     assert asyncio.run(fn(tel, 20.0, 2.0, 17.6, 78.1, 20.0)) is False
     assert "geofence" in tel.last_action_error
+
+
+def test_a_refused_altitude_leaves_the_old_target_showing():
+    tel = _airborne(_tel(("CRITICAL", "Reposition is outside geofence")))
+    tel._snapshot.commanded_altitude_m = 20.0
+    assert _climb(tel) is False
+    assert tel._snapshot.commanded_altitude_m == 20.0
+
+
+def test_an_accepted_altitude_becomes_the_target():
+    tel = _airborne(_tel())
+    tel._snapshot.commanded_altitude_m = 20.0
+    assert _climb(tel, 40.0) is True
+    assert tel._snapshot.commanded_altitude_m == 40.0
