@@ -110,9 +110,9 @@ class TelemetrySnapshot:
     All fields come directly from MAVLink messages via MAVSDK - no extra
     hardware required beyond standard PX4 quadrotor sensors (IMU + GPS).
 
-    Wind: estimated by PX4 EKF2 from GPS velocity vs. airspeed delta.
-          Available via WIND_COV MAVLink message / MAVSDK telemetry.fixedwing_metrics
-          (works on multirotors too when flying - PX4 always runs wind estimation).
+    Wind: PX4's own estimate, from the raw WIND_COV message. A multirotor only
+          produces one with EKF2_DRAG_CTRL enabled or an airspeed sensor; with
+          neither, PX4 sends nothing and these stay 0.
     Mission index: from MISSION_CURRENT MAVLink msg (MAVSDK mission.mission_progress).
     Home position: from HOME_POSITION MAVLink msg (MAVSDK telemetry.home).
     """
@@ -130,7 +130,7 @@ class TelemetrySnapshot:
     groundspeed_m_s: float = 0.0
     heading_deg: float = 0.0
     home_distance_m: float = 0.0
-    # Wind estimation from PX4 EKF2 (no extra sensor - derived from GPS+IMU)
+    # Where the wind blows TO (north, east). 0 = calm or not estimated.
     wind_north_m_s: float = 0.0
     wind_east_m_s: float = 0.0
     # Active mission waypoint index (-1 = no mission active)
@@ -164,6 +164,10 @@ class TelemetrySnapshot:
     # barometer, ground effect) and no code here can fix it - only report it
     # while the operator can still act.
     altitude_warning: Optional[str] = None
+    # What is wrong with the flight right now, in a few plain words, or None.
+    # See app/telemetry/flight_warnings.py. The full sentence goes out once as
+    # an fc_message; this is the line that stays up while it lasts.
+    flight_warning: Optional[str] = None
     # ── Who is flying ────────────────────────────────────────────────────
     # WHETHER THE APP IS COMMANDING IS NOT THE SAME QUESTION AS WHICH MODE
     # THE AIRCRAFT IS IN, and until now only the second was on the wire. The
@@ -210,6 +214,7 @@ class TelemetrySnapshot:
             "measured_rates": dict(self.measured_rates),
             "commanded_altitude_m": self.commanded_altitude_m,
             "altitude_warning": self.altitude_warning,
+            "flight_warning": self.flight_warning,
             "offboard_active": self.offboard_active,
             "pilot_override": self.pilot_override,
             "link_ok": self.link_ok,

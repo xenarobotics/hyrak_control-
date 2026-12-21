@@ -3,7 +3,7 @@
 - every subscription restarts after a stream error instead of ending for the
   rest of the flight (B11), and the link watch counts only real
   position/attitude arrivals, never the cached flight_mode stream;
-- fleet managers subscribe in_air (B1) and nobody subscribes wind (B29);
+- fleet managers subscribe in_air (B1) and wind is read only from WIND_COV (B29);
 - COMMAND_LONG is addressed to the sysid read off the vehicle's HEARTBEAT,
   with 1 as the fallback (B23).
 """
@@ -216,12 +216,13 @@ async def test_fleet_profile_subscribes_in_air_and_asks_for_its_rate():
 
 
 @pytest.mark.asyncio
-async def test_no_profile_opens_the_wind_stream():
-    """fixedwing_metrics() was subscribed only to write zeros."""
+async def test_wind_is_read_raw_and_only_on_the_session_link():
+    """fixedwing_metrics() was subscribed only to write zeros; WIND_COV is
+    the real source, and the fleet profile keeps its small stream budget."""
     for fleet in (True, False):
         m, names = await _started(fleet_mode=fleet)
         try:
-            assert not any("wind" in n for n in names), names
+            assert ("tel_raw_wind_cov" in names) is (not fleet), names
             assert not hasattr(m, "_subscribe_wind")
         finally:
             await m.stop(kill_stale=False)

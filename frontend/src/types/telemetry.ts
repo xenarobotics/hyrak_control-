@@ -99,6 +99,10 @@ export interface TelemetrySnapshot {
      *  commanded. The cause is on the vehicle (parameter, barometer, ground
      *  effect), so this reports rather than corrects. */
     altitude_warning?: string | null
+    /** What is wrong with the flight right now, in a few words (GPS lost, pushed
+     *  off its hold point, compass or barometer problem, strong wind). The full
+     *  sentence is in the message log. */
+    flight_warning?: string | null
     /** True while THIS APP is the one flying - i.e. it started Offboard and
      *  believes it still holds it. Not the same question as the flight mode:
      *  after a pilot takes over, the mode line and this disagree, which is the

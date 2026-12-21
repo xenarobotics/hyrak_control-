@@ -31,6 +31,7 @@ from app.telemetry.calibration import (
     LEVEL_MAX_TILT_DEG, SENSORS, CalibrationSession,
 )
 from app.telemetry import calibration as _calibration_mod
+from app.telemetry.flight_warnings import FlightWarnings
 from app.telemetry.schemas import (
     LocalPositionData,
     TelemetrySnapshot,
@@ -110,6 +111,8 @@ class TelemetryManager:
     # without a reboot that drops the link). See app/telemetry/vehicle_info.py.
     _heartbeat_meta: dict = {}
     _vehicle_info_cache: Optional[dict] = None
+    # Set by __init__ on session links; None = no flight warnings.
+    _warnings: Optional[FlightWarnings] = None
 
     def __init__(self, on_update: Optional[Callable[[dict], None]] = None, fleet_mode: bool = False,
                  on_fc_message: Optional[Callable[[dict], None]] = None,
@@ -141,6 +144,7 @@ class TelemetryManager:
         self._on_fc_message = on_fc_message
         self._fleet_mode = fleet_mode  # when True, use minimal subscriptions and slower rates
         self._snapshot = TelemetrySnapshot()
+        self._warnings = None if fleet_mode else FlightWarnings()
         self._tasks: list[asyncio.Task] = []
         self._command_queue: asyncio.Queue[DroneCommand] = asyncio.Queue(maxsize=5)
         self._running = False
@@ -704,6 +708,11 @@ class TelemetryManager:
                 # One-shot: reads the autopilot's sysid off its first
                 # HEARTBEAT so COMMAND_LONG is addressed to the real vehicle.
                 asyncio.create_task(self._learn_target_sysid(),        name="tel_sysid"),
+                asyncio.create_task(self._flight_warnings_loop(),      name="tel_warnings"),
+                # Messages PX4 already sends on every link profile: reading
+                # them requests no rate and adds nothing to the radio.
+                *(asyncio.create_task(self._subscribe_raw(n), name=f"tel_raw_{n.lower()}")
+                  for n in self._WARNING_MESSAGES),
             ]
 
         logger.info(f"Telemetry started - {len(self._tasks)} tasks ({'fleet' if self._fleet_mode else 'primary'})")
@@ -955,6 +964,8 @@ class TelemetryManager:
                     self._feed_calibration(text, sev)
                 except Exception as e:
                     logger.debug(f"Calibration feed raised: {e}")
+                if self._warnings is not None:
+                    self._warnings.on_status_text(text, _time.monotonic())
                 if self._status_event is not None:
                     self._status_event.set()
                 if self._on_fc_message:
@@ -1065,10 +1076,56 @@ class TelemetryManager:
                 return found
         return fallback
 
-    # No wind subscription: fixedwing_metrics() was opened only to write
-    # zeros into wind_north_m_s/wind_east_m_s. The fields stay zeroed
-    # until a raw WIND_COV reader exists; a stream that costs a gRPC
-    # subscription and link bandwidth to deliver a constant is not kept.
+    # ── In-flight warnings (app/telemetry/flight_warnings.py) ─────────────
+    _WARNING_MESSAGES = ("SYS_STATUS", "ESTIMATOR_STATUS", "POSITION_TARGET_GLOBAL_INT", "WIND_COV")
+    _WARNINGS_PERIOD_S = 0.5
+
+    async def _subscribe_raw(self, name: str):
+        """One raw MAVLink message, for what MAVSDK's telemetry plugin parses
+        and drops. WIND_COV is also the only source of the wind readout:
+        MAVSDK's fixedwing_metrics() carries no wind."""
+        async def _stream():
+            async for msg in self._drone.mavlink_direct.message(name):
+                if not self._running:
+                    break
+                # A gimbal's or companion's SYS_STATUS is not the aircraft's.
+                if int(msg.component_id) != self._COMP_AUTOPILOT:
+                    continue
+                try:
+                    fields = json.loads(msg.fields_json or "{}")
+                    self._warnings.on_message(name, fields, time.monotonic())
+                    if name == "WIND_COV":
+                        n, e = float(fields["wind_x"]), float(fields["wind_y"])
+                        if math.isfinite(n) and math.isfinite(e):
+                            self._snapshot.wind_north_m_s = round(n, 1)
+                            self._snapshot.wind_east_m_s = round(e, 1)
+                except (ValueError, TypeError, KeyError, AttributeError) as e:
+                    logger.debug(f"Unreadable {name}: {e}")
+        await self._run_subscription(name, _stream)
+
+    async def _flight_warnings_loop(self):
+        """Tell the pilot what is wrong. Words only: nothing is commanded."""
+        while True:
+            await asyncio.sleep(self._WARNINGS_PERIOD_S)
+            if not (self._running and self._connected):
+                continue
+            try:
+                self._check_flight_warnings(time.monotonic())
+            except Exception as e:
+                logger.error(f"Flight warnings: {e}")
+
+    def _check_flight_warnings(self, now: float) -> None:
+        snap = self._snapshot
+        messages = self._warnings.update(snap, now, self._heartbeat_meta.get("mav_type"))
+        if (snap.wind_north_m_s or snap.wind_east_m_s) and self._warnings.wind_stale(now):
+            snap.wind_north_m_s = snap.wind_east_m_s = 0.0   # an old wind is not the wind
+        if snap.flight_warning != self._warnings.current:
+            snap.flight_warning = self._warnings.current
+            self._emit(force=True)
+        for m in messages:
+            logger.warning(f"Flight warning: {m['text']}")
+            if self._on_fc_message:
+                self._on_fc_message({**m, "ts": time.time()})
 
     async def _subscribe_home(self):
         """
