@@ -21,6 +21,7 @@ import { Button } from '@/components/ui/button'
 import { useSwarmStore } from '@/store/swarm'
 import { FleetAside } from '@/components/swarm/FleetAside'
 import { StatusBar } from '@/components/layout/StatusBar'
+import { FlightAlerts } from '@/components/layout/FlightAlerts'
 import { getStatusBarEnabled, STATUSBAR_CHANGE_EVENT } from '@/lib/statusBarSettings'
 import { useAuthGate, hasConsoleAccess } from '@/hooks/useAuthGate'
 import { useClientValueOn, useHydrated } from '@/hooks/useClientValue'
@@ -321,6 +322,7 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
                         {/* Fly always keeps its bar: the safety actions never leave the
                             flying screen, whatever a host shell asks for. */}
                         {mounted && (!embed || onFly) && <StatusBar details={statusBarOn} />}
+                        <FlightAlerts />
                         <ZoneBanner />
                         <CommandRefusalBanner />
                         <TakeoverBanner />

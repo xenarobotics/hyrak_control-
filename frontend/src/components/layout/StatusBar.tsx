@@ -227,7 +227,6 @@ export function StatusBar({ details = true }: { details?: boolean }) {
     const linkLost = !!telemetry && telemetry.link_ok === false
     const commandedAlt = telemetry?.commanded_altitude_m ?? null
     const altWarning = telemetry?.altitude_warning ?? null
-    const flightWarning = telemetry?.flight_warning ?? null
     // Only once airborne and settled - during the climb the gap is expected.
     const altMismatch = commandedAlt != null && inAir && altWarning != null
     // Live state, not mode name: locked only while a follow is actually
@@ -369,16 +368,6 @@ export function StatusBar({ details = true }: { details?: boolean }) {
                     </BarStat>
                 )
             })()}
-            {flightWarning && (
-                <BarStat tone="danger" strong icon={<TriangleAlert size={15} />} title={`${flightWarning}. More in the drone's messages.`}>
-                    <span role="status" className="max-w-[320px] truncate">{flightWarning}</span>
-                </BarStat>
-            )}
-            {altWarning && (
-                <BarStat tone="danger" strong icon={<TriangleAlert size={15} />} title={altWarning}>
-                    <span className="max-w-[280px] truncate">{altWarning}</span>
-                </BarStat>
-            )}
             {refusal && (
                 <BarStat tone="danger" strong icon={<TriangleAlert size={15} />}
                     title={`The drone refused ${refusal.action.replace(/_/g, ' ')}: ${refusal.reason}. The refusal came back over the telemetry link, so the link itself works.`}>

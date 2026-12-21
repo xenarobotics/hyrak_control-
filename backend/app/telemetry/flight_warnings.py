@@ -8,8 +8,10 @@ the aircraft.
 
 What each warning rests on (checked against PX4's source):
 - GPS: GPS_RAW_INT losing its 3D fix, or "GNSS data fusion stopped".
-- Compass / barometer: the sensor's bit in SYS_STATUS going unhealthy, or
-  ESTIMATOR_STATUS reporting no heading / no height source (PX4 sends NaN).
+- Compass / barometer: PX4 saying "BARO #0 failed: TIMEOUT!", the sensor's
+  bit in SYS_STATUS going unhealthy, or ESTIMATOR_STATUS reporting no heading
+  / no height source (PX4 sends NaN). The words matter most: a barometer that
+  went silent in flight kept a healthy bit and a height from GPS.
   A barometer the estimator ignores while GPS still gives it a height, and
   that PX4 calls healthy, is not visible in anything PX4 streams.
 - Pushed off its hold point: POSITION_TARGET_GLOBAL_INT is where PX4 is trying
@@ -21,6 +23,7 @@ What each warning rests on (checked against PX4's source):
 from __future__ import annotations
 
 import math
+import re
 from typing import Optional
 
 SENSOR_MAG = 0x04            # MAV_SYS_STATUS_SENSOR_3D_MAG
@@ -56,6 +59,17 @@ _TEXT_CAUSES = (
     (("maximum flight time",), "flight time limit reached"),
     (("mission cannot be completed",), "mission cannot be completed"),
 )
+
+# "BARO #0 failed:  TIMEOUT!", "MAG #1 fail: STALE!". PX4 never says that it
+# came back, so it stands until landing. Said once per sensor type: with a
+# spare fitted PX4 has switched to it, and the pilot should land either way.
+_SENSOR_FAILED = re.compile(r"\b(baro|mag) #\d+ fail")
+_FAILED_BIT = {"baro": SENSOR_BARO, "mag": SENSOR_MAG}
+_FAILED_TEXT = {
+    SENSOR_BARO: "Barometer failed: the height reading may be wrong. Keep clear of the ground "
+                 "and land when you can.",
+    SENSOR_MAG: "Compass failed: the drone may turn or fly the wrong way. Land when you can.",
+}
 
 _MODE_WORDS = {"HOLD": "It is now holding its position.", "LAND": "It is now landing.",
                "RETURN_TO_LAUNCH": "It is now returning home."}
@@ -139,6 +153,8 @@ class FlightWarnings:
         self._failsafe_at: Optional[float] = None               # waiting for a reason
         self._failsafe: Optional[tuple[float, str]] = None      # t, reason
         self._failsafe_said: Optional[tuple[float, str]] = None
+        self._failed = 0            # sensor bits PX4 said failed
+        self._failed_said = 0
         self._rc_seen = False
         self._rc_lost: Optional[float] = None
         self._drift_m = 0.0
@@ -158,6 +174,10 @@ class FlightWarnings:
             return
         if "fusion started" in low and ("gnss" in low or "gps" in low):
             self._fusion_stopped = None
+            return
+        failed = _SENSOR_FAILED.search(low)
+        if failed:
+            self._failed |= _FAILED_BIT[failed[1]]
             return
         for words, cause in _TEXT_CAUSES:
             if any(w in low for w in words):
@@ -209,10 +229,16 @@ class FlightWarnings:
         if self._gps.update(self._gps_lost(snap, now), now):
             out.append(_msg("CRITICAL", "GPS signal lost. The drone cannot hold its position and "
                                         "will drift with the wind. Take control or land."))
-        if self._mag.update(self._sensor_bad(SENSOR_MAG, "mag_ratio", self._mag_used, now), now):
+        for bit in (SENSOR_BARO, SENSOR_MAG):
+            if self._failed & bit & ~self._failed_said:
+                self._failed_said |= bit
+                out.append(_msg("CRITICAL", _FAILED_TEXT[bit]))
+        if self._mag.update(self._sensor_bad(SENSOR_MAG, "mag_ratio", self._mag_used, now), now) \
+                and not self._failed & SENSOR_MAG:
             out.append(_msg("CRITICAL", "Compass problem: the drone has stopped trusting its compass. "
                                         "It may turn or fly the wrong way. Land when you can."))
-        if self._baro.update(self._sensor_bad(SENSOR_BARO, "pos_vert_ratio", self._hgt_used, now), now):
+        if self._baro.update(self._sensor_bad(SENSOR_BARO, "pos_vert_ratio", self._hgt_used, now), now) \
+                and not self._failed & SENSOR_BARO:
             out.append(_msg("CRITICAL", "Barometer problem: the height reading may be wrong. "
                                         "Keep clear of the ground and land when you can."))
         if self._drift.update(self._drifting(snap, now, mav_type), now) or (
@@ -314,9 +340,9 @@ class FlightWarnings:
             return "GPS signal lost"
         if self._cause and now - self._cause[0] <= CAUSE_WINDOW_S:
             return self._cause[1]
-        if self._mag.active:
+        if self._mag.active or self._failed & SENSOR_MAG:
             return "compass problem"
-        if self._baro.active:
+        if self._baro.active or self._failed & SENSOR_BARO:
             return "barometer problem"
         if self._had_fix and self._position_ok(now) is False:
             return "the drone no longer knows its position"
@@ -353,9 +379,9 @@ class FlightWarnings:
             lines.append(f"Pushed {5 * int(self._drift_m // 5)} m off its hold point")
         if self._gps.active and reason != "GPS signal lost":
             lines.append("GPS signal lost")
-        if self._mag.active and reason != "compass problem":
+        if (self._mag.active or self._failed & SENSOR_MAG) and reason != "compass problem":
             lines.append("Compass problem")
-        if self._baro.active and reason != "barometer problem":
+        if (self._baro.active or self._failed & SENSOR_BARO) and reason != "barometer problem":
             lines.append("Barometer problem")
         if self._windy.active and self._wind:
             lines.append(f"Strong wind: {self._wind[1]:.0f} m/s")

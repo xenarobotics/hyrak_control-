@@ -36,7 +36,7 @@ export function TakeoverBanner() {
     if (takeover) {
         return (
             <div role="alert" aria-live="assertive"
-                className={cn('fixed top-[60px] left-1/2 -translate-x-1/2 z-[3100] flex w-max max-w-[min(640px,calc(100vw-32px))] items-start gap-3 px-4 py-3 rounded-[10px]', TOAST_IN)}
+                className={cn('fixed top-[calc(60px+var(--flight-alerts-h,0px))] left-1/2 -translate-x-1/2 z-[3100] flex w-max max-w-[min(640px,calc(100vw-32px))] items-start gap-3 px-4 py-3 rounded-[10px]', TOAST_IN)}
                 style={toastStyle('danger', 16)}>
                 <ShieldAlert size={20} className="shrink-0 mt-0.5" style={{ color: toneColor('danger') }} aria-hidden />
                 <span className="flex flex-col gap-1 min-w-0">
@@ -54,7 +54,7 @@ export function TakeoverBanner() {
     if (!intervention) return null
     return (
         <div role="status"
-            className={cn('fixed top-[60px] left-1/2 -translate-x-1/2 z-[3100] flex w-max max-w-[min(560px,calc(100vw-32px))] items-center gap-2.5 px-4 py-2.5 rounded-[10px] text-[13px]', TOAST_IN)}
+            className={cn('fixed top-[calc(60px+var(--flight-alerts-h,0px))] left-1/2 -translate-x-1/2 z-[3100] flex w-max max-w-[min(560px,calc(100vw-32px))] items-center gap-2.5 px-4 py-2.5 rounded-[10px] text-[13px]', TOAST_IN)}
             style={toastStyle('info')}>
             <Info size={18} className="shrink-0" style={{ color: toneColor('info') }} aria-hidden />
             <span>

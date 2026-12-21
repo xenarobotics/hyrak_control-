@@ -173,6 +173,33 @@ def test_compass_and_barometer_loss(bit, field, word, how, mode):
     assert f.w.current is None
 
 
+@pytest.mark.parametrize("line,word", [("BARO #0 failed:  TIMEOUT!", "Barometer"),
+                                       ("MAG #1 failed:  STALE TIMEOUT!", "Compass"),
+                                       ("Mag #0 fail: OFF!", "Compass")])
+def test_the_drones_own_sensor_failure_is_put_in_plain_words(line, word):
+    # Seen in the sim: health bits and the estimator's height stayed good.
+    f = Flight()
+    f.text(line)
+    f.run(1)
+    assert len(f.said) == 1 and f.said[0].startswith(f"{word} failed")
+    assert f.w.current == f"{word} problem"
+    f.text(line)
+    f.health = ALL_OK & ~(0x08 if word == "Barometer" else 0x04)   # adds nothing new
+    f.run(90)
+    assert sum(t.startswith(word) for t in f.said) == 1
+    assert word in f.w.current
+    f.s.flight_mode.is_in_air = False
+    f.run(1)
+    assert f.w.current is None
+
+
+def test_other_sensor_texts_are_not_a_failure():
+    f = Flight()
+    for line in ("BARO #0 calibration done", "Magnetometer calibration failed", "Image #3 failed"):
+        f.text(line)
+    assert f.run(10) == []
+
+
 def test_a_sensor_that_never_worked_is_not_a_loss():
     g = Flight()
     g.s.flight_mode.is_armed = g.s.flight_mode.is_in_air = False

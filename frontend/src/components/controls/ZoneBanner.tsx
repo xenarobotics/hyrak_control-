@@ -51,7 +51,7 @@ export function ZoneBanner() {
     return (
         <div
             className={cn(
-                'fixed top-[60px] left-1/2 -translate-x-1/2 z-[3000] flex w-max max-w-[calc(100vw-32px)] items-center gap-2.5',
+                'fixed top-[calc(60px+var(--flight-alerts-h,0px))] left-1/2 -translate-x-1/2 z-[3000] flex w-max max-w-[calc(100vw-32px)] items-center gap-2.5',
                 'px-4 py-2.5 rounded-[10px] text-[14px] font-bold', TOAST_IN,
                 // A live alarm is the one thing allowed to pulse.
                 status.zone_class === 'red' && 'motion-safe:animate-pulse',
