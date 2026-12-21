@@ -71,6 +71,7 @@ REASONS = {
     "target_lost": "the target was out of sight for 3 s",
     "mode_changed": "the AI model is no longer running",
     "link_lost": "the drone link was lost",
+    "page_lost": "this page lost its connection to the server",
     "failed": "the drone did not accept the command",
     "rules_changed": "the model's hover, follow or attachment rules changed; turn model control "
                      "on again to accept them",

@@ -453,11 +453,11 @@ def create_app() -> socketio.ASGIApp:
             # Model control is the pilot's, given while watching: with the
             # pilot gone (and the video with them) it ends, a follow too.
             from app.models_custom import actions as model_actions
-            await model_actions.switch_off(session.session_id, "link_lost", hold=True)
+            await model_actions.switch_off(session.session_id, "page_lost", hold=True)
             # Copilot too: its follow-me needs the pilot's page, and nobody
             # is there to answer a plan card.
             from app.copilot import service as copilot
-            await copilot.switch_off(session.session_id, "link_lost", hold=True)
+            await copilot.switch_off(session.session_id, "page_lost", hold=True)
             _expiry_tasks[session.session_id] = asyncio.create_task(
                 _expire_session(session.session_id))
         logger.info(f"Disconnected {sid[:8]}")

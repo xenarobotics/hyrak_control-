@@ -1113,7 +1113,7 @@ async def test_follow_stops_on_each_trigger(rig, monkeypatch, trigger, holds):
     elif trigger == "mode":
         await service.on_mode_changed("sess-1", "crowd-management")
     elif trigger == "socket_gone":
-        await service.switch_off("sess-1", "link_lost", hold=True)
+        await service.switch_off("sess-1", "page_lost", hold=True)
     elif trigger == "released":
         await service.on_link_released("sess-1")
     for _ in range(5):
@@ -1121,6 +1121,21 @@ async def test_follow_stops_on_each_trigger(rig, monkeypatch, trigger, holds):
     assert service.state_payload("sess-1")["task"] is None
     assert rig.tracker.tracking is False
     assert ("mode:HOLD" in rig.tel.calls) is holds
+
+
+@pytest.mark.parametrize("busy", [False, True])
+async def test_a_dropped_page_is_told_why_copilot_is_off(rig, monkeypatch, busy):
+    if busy:
+        await running_follow(rig, monkeypatch)
+    else:
+        await on(rig)
+    assert await service.switch_off("sess-1", "page_lost", hold=True)
+    assert not await service.switch_off("sess-1", "page_lost", hold=True)     # said once
+    texts = [m["text"] for m in service.history_payload("sess-1")["messages"]]
+    assert sum("Copilot switched off because this page lost" in t for t in texts) == 1
+    assert not any("drone link" in t for t in texts)
+    assert any(t.startswith("Stopped") and t.endswith("Holding.") for t in texts) is busy
+    assert service.state_payload("sess-1")["enabled"] is False
 
 
 async def test_orbit_ends_when_the_flight_mode_moves_on(rig):

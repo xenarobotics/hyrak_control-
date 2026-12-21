@@ -253,6 +253,7 @@ REASONS = {
     "failed": "the drone did not accept the command",
     "copilot_off": "Copilot was switched off",
     "link_lost": "the drone link was lost",
+    "page_lost": "this page lost its connection to the server",
     "mode_changed": "the AI mode was changed",
     "target_lost": "the target is out of sight",
     "position_lost": "your position stopped arriving",

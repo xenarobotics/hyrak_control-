@@ -413,6 +413,11 @@ async def switch_off(session_id: str, code: str = "copilot_off", *, hold: bool =
     await _expire_card(session_id, "Copilot was switched off; nothing was done.")
     if st.task is not None:
         await stop_task(session_id, code, hold=hold)
+    if code == "page_lost":
+        # Nobody asked for this, and the page cannot hear it now: it reads
+        # the line with the rest of the conversation when it comes back.
+        await say(session_id, "Copilot switched off because this page lost its connection to the "
+                              "server. Turn it on again when you need it.", status="error")
     st.frame = None
     st.pilot_pos = None
     logger.info(f"Session {session_id[:8]}: Copilot off ({code})")
