@@ -16,6 +16,10 @@
 # next.js
 /.next/
 /.next-edge/
+/.next-a/
+/.next-b/
+/.next-live*
+/.next-lock
 /out/
 
 # production

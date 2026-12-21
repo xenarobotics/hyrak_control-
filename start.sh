@@ -12,6 +12,10 @@
 #                            next start): minified and cacheable - much
 #                            faster through the tunnel and the desktop app.
 #                            No hot reload: rerun to pick up frontend edits.
+#                            Builds only when the source changed, and serves
+#                            the last good build if a new one fails.
+#   ./start.sh build         make the production build ahead of time, while
+#                            the site runs; the next --prod start serves it
 #   ./start.sh --no-tunnel   local only
 #   ./start.sh logs <backend|frontend|tunnel|events>   one service's full log
 #   ./start.sh status        what is up, and how healthy the tunnel is
@@ -82,11 +86,18 @@ if [ "${1:-}" = "status" ]; then
     exit 0
 fi
 
+if [ "${1:-}" = "build" ]; then
+    export HYRAK_SERVING="$RUN_DIR/frontend.serving"
+    dir=$("$FRONTEND_DIR/scripts/build-prod.sh" "${@:2}"); rc=$?
+    [ $rc = 0 ] && ok frontend "build ready in $dir - restart to serve it" || bad frontend "build failed - the running site is untouched"
+    exit $rc
+fi
+
 TABS=0; PROD=0; TUNNEL=1
 for a in "$@"; do
     case "$a" in
         --tabs) TABS=1 ;; --prod) PROD=1 ;; --no-tunnel) TUNNEL=0 ;;
-        -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "unknown option $a (see ./start.sh --help)"; exit 1 ;;
     esac
 done
@@ -191,7 +202,7 @@ rotate_logs() {
 }
 
 PIDS=()
-cleanup() {
+cleanup() {  # exit_code: systemd restarts us on a failure only if it can see one
     trap - EXIT INT TERM
     echo ""
     say launcher "$B" "stopping..."
@@ -202,12 +213,14 @@ cleanup() {
     kill_recorded cloudflared cloudflared
     kill_recorded backend app.main
     kill_recorded frontend next
+    rm -f "$RUN_DIR/frontend.serving"
     wait 2>/dev/null
     rm -f "$RUN_DIR/stopping"
     say launcher "$B" "stopped"
-    exit 0
+    exit "${1:-0}"
 }
-trap cleanup EXIT INT TERM
+trap 'cleanup $?' EXIT
+trap 'cleanup 0' INT TERM
 
 # -- the tidy feed: one filtered stream per service ----------------------------
 # What reaches this terminal. Everything else stays in .logs/<svc>.log.
@@ -316,14 +329,18 @@ say backend "$CYA" "starting (FastAPI)"
 echo $! > "$RUN_DIR/backend.pid"
 
 if [ $PROD = 1 ]; then
-    say frontend "$MAG" "building production bundle (1-3 min)..."
-    if ! (cd "$FRONTEND_DIR" && npm run build) > "$LOG_DIR/frontend-build.log" 2>&1; then
+    say frontend "$MAG" "production bundle: building if the source changed (1-3 min)..."
+    slot=$("$FRONTEND_DIR/scripts/build-prod.sh" 2> "$LOG_DIR/frontend-build.log"); rc=$?
+    if [ $rc != 0 ]; then
         bad frontend "build failed - last lines:"
         tail -n 25 "$LOG_DIR/frontend-build.log"
-        exit 1
+        [ -n "$slot" ] || exit 1
+        warn frontend "SERVING THE LAST GOOD BUILD, not this source: $slot from $(date -r "$FRONTEND_DIR/$slot/BUILD_ID" '+%d %b %H:%M')"
+    else
+        ok frontend "bundle $slot"
     fi
-    ok frontend "built"
-    (cd "$FRONTEND_DIR" && exec npm run start -- -p 3000) >> "$LOG_DIR/frontend.log" 2>&1 & PIDS+=($!)
+    (cd "$FRONTEND_DIR" && HYRAK_DIST="$slot" exec npm run start -- -p 3000) >> "$LOG_DIR/frontend.log" 2>&1 & PIDS+=($!)
+    echo "$! $slot" > "$RUN_DIR/frontend.serving"
     echo $! > "$RUN_DIR/frontend.pid"
 else
     say frontend "$MAG" "starting (Next.js dev, hot reload)"

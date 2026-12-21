@@ -8,6 +8,12 @@ import type { NextConfig } from "next";
 // device's, and the only images are small brand files.
 const edge = process.env.HYRAK_BUILD === 'edge'
 
+// HYRAK_DIST: which of the two production build folders to build into or
+// serve (scripts/build-prod.sh), so a failed build never touches the live one.
+// Each has its own tsconfig: with both folders' generated route types in one,
+// a page deleted since the other build would fail this one's type check.
+const slot = /^\.next-[ab]$/.test(process.env.HYRAK_DIST ?? '') ? process.env.HYRAK_DIST : undefined
+
 const nextConfig: NextConfig = {
     // Next's dev badge sat on the rail's Account button.
     devIndicators: { position: 'bottom-right' },
@@ -19,6 +25,7 @@ const nextConfig: NextConfig = {
   // Fly and Command are one page since 2026-12: old links and bookmarks to
   // /command land on it, query string (the handheld's embed flags) included.
   redirects: async () => [{ source: '/command', destination: '/fly', permanent: false }],
+  ...(slot && !edge ? { distDir: slot, typescript: { tsconfigPath: `tsconfig${slot}.json` } } : {}),
   ...(edge ? {
     output: 'standalone' as const,
     distDir: '.next-edge',
