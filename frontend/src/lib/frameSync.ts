@@ -34,7 +34,8 @@
 // MAX_DELAY_MS and applies to the AI views only; the raw view, flight video
 // and copilot stay live, and without the browser APIs or a pts everything
 // falls back to the previous behaviour. Settings > "Keep AI boxes on the
-// video" turns it off.
+// video" turns it off, and lib/syncWatch.ts turns it off for this page when the
+// buffered picture turns out black or stuck on this device.
 
 const SYNC_KEY = 'hyrak-overlay-sync'
 export const OVERLAY_SYNC_EVENT = 'hyrak-overlay-sync-change'
@@ -52,7 +53,25 @@ export function getOverlaySync(): boolean {
     try { return localStorage.getItem(SYNC_KEY) !== 'false' } catch { return true }
 }
 
+// Why this device cannot show the synced picture, once it has proved so. Page
+// lifetime: a reload, or switching the setting, tries again.
+let broken: string | null = null
+
+/** Wanted, and not known to fail here. */
+export function overlaySyncUsable(): boolean {
+    return broken === null && getOverlaySync()
+}
+
+/** Show the plain live camera from now on, in every AI view of this page. */
+export function giveUpOverlaySync(why: string): void {
+    if (broken !== null) return
+    broken = why
+    console.warn(`Overlay sync off, showing the live camera: ${why}`)
+    window.dispatchEvent(new CustomEvent(OVERLAY_SYNC_EVENT, { detail: false }))
+}
+
 export function setOverlaySync(v: boolean): void {
+    broken = null
     try { localStorage.setItem(SYNC_KEY, String(v)) } catch { /* not critical */ }
     window.dispatchEvent(new CustomEvent(OVERLAY_SYNC_EVENT, { detail: v }))
 }
@@ -265,13 +284,24 @@ export const frameClock = new FrameClock()
 // A delayed frame is held as a copy of its pixels, never as the camera's own
 // VideoFrame: the capturer has a small pool of buffers, and holding ~18 of
 // them for 600 ms starves it - measured, the camera fell from 30 to ~3 fps,
-// which also slowed what was sent for analysis. Only an opaque GPU frame (no
-// readable format) is held as is.
+// which also slowed what was sent for analysis. An opaque GPU frame (no
+// readable format, common on Android) is copied on the GPU instead.
 interface Buffered { pixels: Uint8Array | null; init: VideoFrameBufferInit | null; frame: VideoFrame | null; ts: number; at: number }
 
 function release(b: Buffered): void { b.frame?.close() }
 function materialise(b: Buffered): VideoFrame {
     return b.frame ?? new VideoFrame(b.pixels!, b.init!)
+}
+
+function orientation(f: VideoFrame): object {
+    const { rotation, flip } = f as VideoFrame & { rotation?: number; flip?: boolean }
+    return { ...(rotation ? { rotation } : {}), ...(flip ? { flip } : {}) }
+}
+
+/** An own copy of a frame whose pixels cannot be read here. */
+async function gpuCopy(f: VideoFrame): Promise<VideoFrame> {
+    const bmp = await createImageBitmap(f)
+    try { return new VideoFrame(bmp, { timestamp: f.timestamp }) } finally { bmp.close() }
 }
 
 class DelayedVideo {
@@ -292,7 +322,8 @@ class DelayedVideo {
         const gen = new a.MediaStreamTrackGenerator!({ kind: 'video' })
         this.writer = gen.writable.getWriter()
         this.stream = new MediaStream([gen])
-        void this.read(new a.MediaStreamTrackProcessor!({ track: this.source }).readable.getReader())
+        this.read(new a.MediaStreamTrackProcessor!({ track: this.source }).readable.getReader())
+            .catch(e => { if (!this.closed) giveUpOverlaySync(`reading the camera failed: ${e}`) })
     }
 
     private async read(reader: ReadableStreamDefaultReader<VideoFrame>): Promise<void> {
@@ -302,7 +333,13 @@ class DelayedVideo {
             const at = performance.now()
             const ts = value.timestamp / 1000
             frameClock.noteRead(ts, at)
-            let b: Buffered = { pixels: null, init: null, frame: value, ts, at }
+            // Nothing to wait for (the results are too slow to sync with):
+            // pass the camera's own frame on, uncopied and unheld.
+            if (frameClock.delayMs() === 0 && this.applied <= 0 && !this.queue.length) {
+                this.show(value, ts)
+                continue
+            }
+            let b: Buffered | null = null
             if (value.format) {
                 try {
                     const pixels = new Uint8Array(value.allocationSize())
@@ -311,10 +348,15 @@ class DelayedVideo {
                         format: value.format, codedWidth: value.codedWidth, codedHeight: value.codedHeight,
                         timestamp: value.timestamp, layout, displayWidth: value.displayWidth, displayHeight: value.displayHeight,
                         colorSpace: value.colorSpace.toJSON(),
+                        // How the camera sits in the device (Android); not in
+                        // TypeScript's types yet.
+                        ...orientation(value),
                     } }
-                    value.close()
-                } catch { /* keep the frame itself */ }
+                } catch { /* copied on the GPU below */ }
             }
+            if (!b) b = { pixels: null, init: null, frame: await gpuCopy(value), ts, at }
+            value.close()
+            if (this.closed) { release(b); break }
             this.queue.push(b)
             // Never hold more than ~1 s of frames, whatever the delay says.
             while (this.queue.length > 40) release(this.queue.shift()!)
@@ -336,14 +378,18 @@ class DelayedVideo {
             if (due) release(due)
             due = this.queue.shift()!
         }
-        if (due) {
-            this.shownTs = due.ts
-            const f = materialise(due)
-            this.writer.write(f).catch(() => f.close())
-        }
+        if (due) this.show(materialise(due), due.ts)
         if (this.queue.length) {
             this.timer = setTimeout(this.pump, Math.max(1, this.queue[0].at + this.applied - now))
         }
+    }
+
+    private show(f: VideoFrame, ts: number): void {
+        // The generator is not taking frames: drop, so they cannot pile up
+        // (in pass-through they are the camera's own buffers).
+        if ((this.writer.desiredSize ?? 0) < -4) { f.close(); return }
+        this.shownTs = ts
+        this.writer.write(f).catch(() => f.close())
     }
 
     close(): void {
@@ -362,10 +408,16 @@ let delayed: { trackId: string; v: DelayedVideo } | null = null
  *  shows it. Pair with releaseDelayedStream. Null when unsupported or off. */
 export function acquireDelayedStream(local: MediaStream): MediaStream | null {
     const track = local.getVideoTracks()[0]
-    if (!track || !frameSyncSupported() || !getOverlaySync()) return null
+    if (!track || !frameSyncSupported() || !overlaySyncUsable()) return null
     if (!delayed || delayed.trackId !== track.id) {
         delayed?.v.close()
-        delayed = { trackId: track.id, v: new DelayedVideo(track) }
+        delayed = null
+        try {
+            delayed = { trackId: track.id, v: new DelayedVideo(track) }
+        } catch (e) {
+            giveUpOverlaySync(`could not start: ${e}`)
+            return null
+        }
     }
     delayed.v.users += 1
     return delayed.v.stream

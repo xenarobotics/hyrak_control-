@@ -17,7 +17,8 @@
 import { useEffect, type RefObject } from 'react'
 import { getLiveEdgeClamp } from '@/lib/videoSource'
 import { clampToLiveEdge } from '@/lib/liveEdge'
-import { acquireDelayedStream, releaseDelayedStream, notePresented, getOverlaySync, OVERLAY_SYNC_EVENT } from '@/lib/frameSync'
+import { acquireDelayedStream, releaseDelayedStream, notePresented, overlaySyncUsable, giveUpOverlaySync, OVERLAY_SYNC_EVENT } from '@/lib/frameSync'
+import { watchSyncedVideo } from '@/lib/syncWatch'
 import { useClientValueOn } from '@/hooks/useClientValue'
 
 export interface AttachVideoSources {
@@ -36,7 +37,7 @@ export function useAttachVideo(
     videoRef: RefObject<HTMLVideoElement | null>,
     { wcUrl, overlayActive, localPreviewUrl, localStream, remoteStream, forceLiveEdge = false }: AttachVideoSources,
 ) {
-    const sync = useClientValueOn<boolean>(OVERLAY_SYNC_EVENT, getOverlaySync, true)
+    const sync = useClientValueOn<boolean>(OVERLAY_SYNC_EVENT, overlaySyncUsable, true)
     useEffect(() => {
         const el = videoRef.current
         if (!el) return
@@ -53,13 +54,17 @@ export function useAttachVideo(
             const delayed = acquireDelayedStream(localStream)
             el.srcObject = delayed ?? localStream
             if (!delayed) return undefined
+            // On a device where the buffer shows nothing, sync turns itself
+            // off and this effect runs again with the live camera.
+            const watch = watchSyncedVideo(el, localStream, giveUpOverlaySync)
             let handle = 0
             const onFrame = (_: number, m: VideoFrameCallbackMetadata) => {
                 notePresented(m.mediaTime)
+                watch.presented()
                 handle = el.requestVideoFrameCallback(onFrame)
             }
             handle = el.requestVideoFrameCallback(onFrame)
-            return () => { el.cancelVideoFrameCallback(handle); releaseDelayedStream(localStream) }
+            return () => { watch.stop(); el.cancelVideoFrameCallback(handle); releaseDelayedStream(localStream) }
         }
         el.srcObject = overlayActive ? localStream : remoteStream
     }, [videoRef, overlayActive, localStream, remoteStream, localPreviewUrl, forceLiveEdge, wcUrl, sync])
