@@ -23,7 +23,7 @@ export function useAiModule() {
     const { setMode } = useDrone()
     const mode = useDroneStore(s => s.mode)
     const setCvResults = useDroneStore(s => s.setCvResults)
-    const { isStreaming, startStream, stopStream, selectedCameraId } = useWebRTCContext()
+    const { isStreaming, isLoading, startStream, stopStream, selectedCameraId } = useWebRTCContext()
 
     // One restart at a time: a second tap cancels the first restart instead
     // of racing two offers at a half-torn-down session.
@@ -31,7 +31,14 @@ export function useAiModule() {
     useEffect(() => () => { if (restartTimer.current) clearTimeout(restartTimer.current) }, [])
 
     const apply = useCallback((next: string) => {
-        if (next === mode) return
+        if (next === mode) {
+            // Run again on a stream that failed ("Try again"): the mode is
+            // unchanged, but the video has to start over, from a fresh relay
+            // and a fresh uplink on the sending device.
+            if (next !== 'manual-control' && !isStreaming && !isLoading && !restartTimer.current
+                && !(needsCameraSelection(getVideoSource()) && !selectedCameraId)) void startStream()
+            return
+        }
         setMode(next)
         setCvResults(null)
         if (isStreaming) {
@@ -42,7 +49,7 @@ export function useAiModule() {
             && !(needsCameraSelection(getVideoSource()) && !selectedCameraId)) {
             void startStream()
         }
-    }, [mode, setMode, setCvResults, isStreaming, stopStream, startStream, selectedCameraId])
+    }, [mode, setMode, setCvResults, isStreaming, isLoading, stopStream, startStream, selectedCameraId])
 
     const running = mode !== 'manual-control'
 
