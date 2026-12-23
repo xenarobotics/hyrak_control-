@@ -26,6 +26,7 @@ import { useClientValue } from '@/hooks/useClientValue'
 import { useUiMode } from '@/hooks/useUiMode'
 import { ViewOnlyFence } from '@/components/layout/ViewOnly'
 import { useDrone } from '@/hooks/useDrone'
+import { useNativeCopilot } from '@/hooks/useNativeCopilot'
 import { useAiModule } from '@/components/command/useAiModule'
 import { ModelLibrary } from '@/components/models/ModelLibrary'
 import { AddModelPanel, type AddSource } from '@/components/models/AddModelPanel'
@@ -47,6 +48,7 @@ function ResultsPanel() {
 type RunHelp = { title: string; body: string; settings?: boolean } | null
 
 export default function ModulesPage() {
+    useNativeCopilot()
     const {
         remoteStream, localStream,
         isStreaming, overlayActive, isLoading, startPhase, startDetail, modelLoading, lastError,

@@ -306,12 +306,20 @@ export function stopSpeaking(): void {
 }
 
 const spoken = new Set<string>()
+/** Pages whose host speaks for itself (the handheld) turn reading out off. */
+let silentHolds = 0
+export function holdCopilotSilent(): () => void {
+    silentHolds++
+    stopSpeaking()
+    let done = false
+    return () => { if (!done) { done = true; silentHolds-- } }
+}
 /** A missed reply recovered by copilot_sync within this long is still read out. */
 const SPEAK_LATE_MS = 15_000
 function maybeSpeak(m: CopilotMessage): void {
     if (!m.speak || m.role === 'pilot' || m.status === 'thinking' || spoken.has(m.id)) return
     spoken.add(m.id)
-    speak(m.text)
+    if (silentHolds === 0) speak(m.text)
 }
 
 // ── socket feed ──────────────────────────────────────────────────────────
