@@ -246,3 +246,25 @@ def test_owner_limit_counts_dead_and_pending_listeners(monkeypatch):
     with pytest.raises(RuntimeError):
         rvs.allocate("s4", owner="ws", owner_limit=2)
     assert rvs._pending == {} and rvs.count_for_owner("ws") == 1
+
+
+def test_a_wait_on_a_closed_ingest_ends_at_once(monkeypatch):
+    """A reconnect closes the first listener and opens a second. The first
+    one's wait must end then, not run on to 25 s and fail: that failure took
+    the second, working video down with it (handheld, 23 Dec)."""
+    import threading
+    import time as _time
+    monkeypatch.setattr(rvs, "_PUBLIC_PORT_BASE", 45340)
+    monkeypatch.setattr(rvs, "_PUBLIC_PORT_LIMIT", 45344)
+    monkeypatch.setattr(rvs, "_LOOPBACK_PORT_BASE", 45350)
+    monkeypatch.setattr(rvs, "_LOOPBACK_PORT_LIMIT", 45354)
+
+    def silent(*a, **k):
+        raise OSError("Immediate exit requested")
+    monkeypatch.setattr(rvs, "MediaPlayer", silent)
+    ing = rvs.RelayIngest("session-r")
+    threading.Timer(0.3, ing.close).start()
+    t0 = _time.monotonic()
+    with pytest.raises(rvs.IngestClosed):
+        ing.open_track(timeout=25.0)
+    assert _time.monotonic() - t0 < 2.0

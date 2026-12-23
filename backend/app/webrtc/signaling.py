@@ -854,6 +854,15 @@ def register_webrtc_events(
                         f"own machine's localhost)?"
                     )
             except Exception as e:
+                from app.webrtc.relay_video_source import IngestClosed
+                if isinstance(e, IngestClosed) or peer_registry.get(pc_id) is not entry:
+                    # This pc was replaced (a re-offer or a reconnect) while it
+                    # waited. The session, its detector and its relay belong to
+                    # the new pc now: touch none of them, and say nothing.
+                    logger.info(f"Server-sourced video open for replaced pc {pc_id[:8]} "
+                                f"ended ({video_source}): {e}")
+                    await peer_registry.remove(pc_id)
+                    return
                 logger.error(f"Server-sourced video open failed ({video_source}): {e}")
                 msg = str(e)
                 if video_source in _RELAY_SOURCES:

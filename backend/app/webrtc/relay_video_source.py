@@ -165,6 +165,11 @@ def _listen_url(transport: str, port: int, latency_ms: int, passphrase: str = ""
     return f"udp://0.0.0.0:{port}?fifo_size=1000000&overrun_nonfatal=1"
 
 
+class IngestClosed(RuntimeError):
+    """The listener being waited on was closed (its pc was replaced or went
+    away). Not a video failure: whoever closed it owns what comes next."""
+
+
 class RelayIngest:
     """One inbound relay: an ffmpeg listener plus the loopback port its
     remuxed output lands on. Created per session."""
@@ -190,6 +195,7 @@ class RelayIngest:
             _release_port(self._public_kind, self.public_port)
             raise
         self.proc: subprocess.Popen | None = None
+        self.closed = False
         # Bounded ring of ffmpeg's most recent stderr lines, filled by a
         # draining thread - see _drain_stderr for why a thread is required.
         self._stderr_lines: deque[str] = deque(maxlen=_STDERR_RING_LINES)
@@ -234,6 +240,11 @@ class RelayIngest:
         last_err: Exception | None = None
         while time.monotonic() < deadline:
             attempt += 1
+            if self.closed:
+                # Without this the wait ran on to its 25 s after a reconnect
+                # had closed this listener and opened a new one, then failed
+                # and took the new, working video down with it.
+                raise IngestClosed(f"relay ingest for {self.session_id[:8]} was closed while waiting")
             if self.proc is not None and self.proc.poll() is not None:
                 logger.warning(
                     f"Relay session {self.session_id[:8]}: listener exited before "
@@ -348,6 +359,7 @@ class RelayIngest:
         return "\n".join(self._stderr_lines)[-500:]
 
     def close(self) -> None:
+        self.closed = True
         if self.proc and self.proc.poll() is None:
             self.proc.terminate()
             with contextlib.suppress(Exception):
