@@ -27,6 +27,7 @@ import { useUiMode } from '@/hooks/useUiMode'
 import { ViewOnlyFence } from '@/components/layout/ViewOnly'
 import { useDrone } from '@/hooks/useDrone'
 import { useNativeCopilot } from '@/hooks/useNativeCopilot'
+import { useNativeDetections } from '@/hooks/useNativeDetections'
 import { useAiModule } from '@/components/command/useAiModule'
 import { ModelLibrary } from '@/components/models/ModelLibrary'
 import { AddModelPanel, type AddSource } from '@/components/models/AddModelPanel'
@@ -170,6 +171,7 @@ export default function ModulesPage() {
     const lib = useModelLibrary()
     const access = useModelAccess()
     const modeName = useModeName(mode)
+    useNativeDetections(modeName, isStreaming)
     const [runHelp, setRunHelp] = useState<RunHelp>(null)
     // The model the live view runs: picked in the list, else the running
     // one, else the first ready model in list order (ours lead).

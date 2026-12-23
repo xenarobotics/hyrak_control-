@@ -9,7 +9,7 @@ import { isServerFeedReady } from '@/lib/serverHevcFeed'
 import { useDroneStore } from '@/store/drone'
 import { tuneVideoSender, videoConstraints, getVideoSettings, wantsClientOverlay, wantsEcoUplink } from '@/lib/videoSettings'
 import { getVideoSource, getSiyiRtspUrl, getAirUnitVideoPort, isServerSourced, usesDataChannelSender } from '@/lib/videoSource'
-import { isDesktopApp, nativeBridge } from '@/lib/nativeBridge'
+import { isDesktopApp, nativeBridge, hasNativeCapability } from '@/lib/nativeBridge'
 import { allocateRelay, releaseRelay, getLastRelayError, clearLastRelayError, RTSP_RELAY_BRIDGE_ID } from '@/hooks/useRtspRelayBridge'
 import { startDataChannelSender, stopDataChannelSender, getLastSenderError, clearLastSenderError } from '@/hooks/useDataChannelSender'
 import { getAirUnitPreviewUrl } from '@/lib/airUnitPreview'
@@ -382,6 +382,10 @@ export function useWebRTC() {
             // a local picture to draw on, so the server can skip the return
             // encode entirely and send only detection JSON.
             || (videoSource === 'air_unit_gst' && !!getGstPreviewUrl())
+            // A handheld that draws the boxes on its own picture and says so
+            // ('overlay-only'): results only, no video back. The page shows
+            // no picture of its own then; the unit's screen does.
+            || (videoSource === 'air_unit_gst' && hasNativeCapability('overlay-only'))
             // And the receiver, for the same reason: there is a local picture
             // to draw on, so the server sends detection JSON instead of a
             // re-encoded video leg.

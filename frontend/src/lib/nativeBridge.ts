@@ -80,8 +80,12 @@ interface HyrakNative {
     isElectron?: boolean
     /** Named features of a partial host. Known: 'video-uplink' = the
      *  'gstreamer-preview' bridge can push the radio video to the relay
-     *  listener over SRT (the page draws no local preview of its own). */
+     *  listener over SRT (the page draws no local preview of its own);
+     *  'copilot' = it records and speaks for Copilot (window.hyrakCopilot);
+     *  'overlay' = it draws the AI boxes on its own picture (detections). */
     capabilities?: string[]
+    /** 'overlay' hosts: every AI result as boxes, and {mode: null} at the end. */
+    detections?: (msg: import('@/lib/nativeDetections').NativeDetections) => void
     bridge: HyrakNativeBridgeApi
     updater?: HyrakNativeUpdaterApi
     autoConnect?: HyrakNativeAutoConnectApi
