@@ -53,6 +53,12 @@ interface RtpStatsLike {
     packetsLost?: number
     jitter?: number
     roundTripTime?: number
+    jitterBufferDelay?: number
+    jitterBufferEmittedCount?: number
+    totalDecodeTime?: number
+    framesDecoded?: number
+    framesDropped?: number
+    decoderImplementation?: string
 }
 
 export interface WebRTCStats {
@@ -61,6 +67,10 @@ export interface WebRTCStats {
     roundTripTime: number
     jitter: number
     packetLoss: number
+    /** Processed video only: ms each frame waited in the browser's jitter
+     *  buffer, and ms to decode it, averaged over the last second. */
+    jitterBufferMs?: number
+    decodeMs?: number
 }
 
 export function useWebRTC() {
@@ -604,6 +614,10 @@ export function useWebRTC() {
         const pc = pcRef.current
         let lastBytes = 0
         let lastTs = 0
+        // Receive-side cost, so a slow processed picture can be split into
+        // network, buffer and decode (asked for by the handheld bench).
+        let prevRx: RtpStatsLike | null = null
+        let rxLogAt = 0
 
         statsIntervalRef.current = setInterval(async () => {
             try {
@@ -636,6 +650,26 @@ export function useWebRTC() {
                 }
                 if (remoteIn?.roundTripTime) {
                     out.roundTripTime = remoteIn.roundTripTime * 1000
+                }
+                if (inbound) {
+                    const per = (a?: number, b?: number, pa?: number, pb?: number) => {
+                        const dn = (b ?? 0) - (pb ?? 0)
+                        return dn > 0 ? Math.round(((a ?? 0) - (pa ?? 0)) / dn * 1000 * 10) / 10 : undefined
+                    }
+                    if (prevRx) {
+                        out.jitterBufferMs = per(inbound.jitterBufferDelay, inbound.jitterBufferEmittedCount,
+                                                 prevRx.jitterBufferDelay, prevRx.jitterBufferEmittedCount)
+                        out.decodeMs = per(inbound.totalDecodeTime, inbound.framesDecoded,
+                                           prevRx.totalDecodeTime, prevRx.framesDecoded)
+                    }
+                    prevRx = inbound
+                    const now = Date.now()
+                    if (now - rxLogAt >= 5000 && out.jitterBufferMs !== undefined) {
+                        rxLogAt = now
+                        console.info(`[rx] processed video: jitter buffer ${out.jitterBufferMs} ms/frame, `
+                            + `decode ${out.decodeMs ?? '?'} ms/frame (${inbound.decoderImplementation ?? 'decoder ?'}), `
+                            + `${out.inputFps} fps, dropped ${inbound.framesDropped ?? 0}, rtt ${Math.round(out.roundTripTime)} ms`)
+                    }
                 }
                 setStats(out)
             } catch { }
