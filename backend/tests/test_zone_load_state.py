@@ -45,3 +45,12 @@ def test_the_cloud_ignores_source_reports():
     engine.set_zones([])
     engine.set_source_ok(False)                          # not the edge: no effect
     assert engine.loaded() is True
+
+
+def test_a_clean_pull_vouches_only_for_so_long(monkeypatch):
+    engine.set_zones([])
+    engine.require_source()
+    engine.set_source_ok(True)
+    assert engine.loaded() is True
+    monkeypatch.setattr(engine, "SOURCE_MAX_AGE_S", -1.0)   # offline past the limit
+    assert engine.loaded() is False

@@ -143,17 +143,21 @@ async def pull_once(cloud_url: str, key: str) -> bool:
             r = await c.get(f"{cloud_url.rstrip('/')}/api/devices/snapshot",
                             headers={"X-Device-Key": key})
         if r.status_code == 401:
+            from app.zones import engine as zone_engine
+            zone_engine.set_source_ok(False)     # unlinked or revoked: the copy is unvouched
             state["error"] = "This device is not linked, or it was revoked"
             return False
         r.raise_for_status()
         snap = r.json()
-        result = await apply(snap)
         # The local zone copy is complete only when this pull brought the
-        # zones table and wrote (and pruned) every row of it.
+        # zones table and wrote (and pruned) every row of it - and only once
+        # the engine has reloaded it, so it is never vouched for mid-write.
         from app.zones import engine as zone_engine
+        zone_engine.set_source_ok(False)
+        result = await apply(snap)
+        await _reload_engines()
         zone_engine.set_source_ok("zones" in result["counts"]
                                   and not result.get("skipped_by", {}).get("zones"))
-        await _reload_engines()
     except (httpx.HTTPError, OSError) as e:
         state["error"] = f"Offline ({type(e).__name__})"
         return False

@@ -9,6 +9,7 @@ At the current scale an STRtree over every active zone answers point and
 path queries in microseconds - no PostGIS needed until zone counts reach
 the tens of thousands.
 """
+import time
 import logging
 import threading
 
@@ -34,10 +35,18 @@ _loaded = False
 # brought the zones table with no row skipped (never persisted: after a
 # reboot with no network the copy is unproven).
 _source_ok: bool | None = None
+_source_ok_at = 0.0
+#: How long a clean pull vouches for the copy. Past it (offline, or the pull
+#: loop stalled) the copy is unproven until the next clean pull.
+SOURCE_MAX_AGE_S = 1800.0
 
 
 def loaded() -> bool:
-    return _loaded and _source_ok is not False
+    if not _loaded or _source_ok is False:
+        return False
+    if _source_ok is True and time.monotonic() - _source_ok_at > SOURCE_MAX_AGE_S:
+        return False
+    return True
 
 
 def require_source() -> None:
@@ -47,9 +56,10 @@ def require_source() -> None:
 
 
 def set_source_ok(ok: bool) -> None:
-    global _source_ok
+    global _source_ok, _source_ok_at
     if _source_ok is not None:
         _source_ok = bool(ok)
+        _source_ok_at = time.monotonic()
 
 
 def _mark_incomplete() -> None:
