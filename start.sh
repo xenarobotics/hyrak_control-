@@ -27,8 +27,9 @@
 # answer in <1 s (measured 2026-09-28: 4 of 8 requests stalled, the same
 # files load locally in 2 ms). A dev page fetches ~30 files, so nearly every
 # load hit a stall - "the app takes forever to load". Every 60 s the launcher
-# probes the public URL; if requests stall twice in a row it restarts
-# cloudflared (new connections), at most once per 5 minutes.
+# probes the public URL; if requests stall (>= 6 s) or fail twice in a row it
+# restarts cloudflared (new connections), at most once per 5 minutes, killing
+# the old one after 3 s so the gap stays a few seconds.
 
 set -uo pipefail
 
@@ -60,14 +61,20 @@ warn() { say "$1" "$YEL" "${YEL}${*:2}${R}"; }
 bad()  { say "$1" "$RED" "${RED}${*:2}${R}"; }
 
 # -- subcommands --------------------------------------------------------------
-probe_tunnel() {  # prints "<stalled> <total> <slowest_s>"
-    local stalled=0 slow=0 t i
+probe_tunnel() {  # prints "<stalled> <total> <slowest_s> <failed>"
+    # stalled = took >= 6 s (a degraded connection stalls 23-30 s; 3-4 s on
+    # poor Wi-Fi recovers by itself). failed = 5xx or no answer, e.g.
+    # Cloudflare's own fast 530 page while the tunnel has no connections,
+    # which is quick and must never read as "healthy".
+    local stalled=0 failed=0 slow=0 out t code i
     for i in 1 2 3 4; do
-        t=$(curl -s -o /dev/null -m 8 -w '%{time_total}' "$PUBLIC_URL/favicon.ico?probe=$RANDOM$i" 2>/dev/null || echo 8)
-        awk -v t="$t" 'BEGIN{exit !(t >= 3)}' && stalled=$((stalled + 1))
+        out=$(curl -s -o /dev/null -m 8 -w '%{time_total} %{http_code}' "$PUBLIC_URL/favicon.ico?probe=$RANDOM$i" 2>/dev/null) || out="8 000"
+        t=${out% *}; code=${out#* }
+        awk -v t="$t" 'BEGIN{exit !(t >= 6)}' && stalled=$((stalled + 1))
+        case "$code" in 5??|000) failed=$((failed + 1)) ;; esac
         slow=$(awk -v a="$slow" -v b="$t" 'BEGIN{print (b > a) ? b : a}')
     done
-    echo "$stalled 4 $slow"
+    echo "$stalled 4 $slow $failed"
 }
 
 if [ "${1:-}" = "logs" ]; then
@@ -80,9 +87,10 @@ if [ "${1:-}" = "status" ]; then
         c=$(curl -s -o /dev/null -m 5 -w '%{http_code}' "$2")
         [ "$c" = 200 ] && echo "${GRN}up${R}    $1" || echo "${RED}down${R}  $1 ($c)"
     done
-    read -r st tot slow <<<"$(probe_tunnel)"
-    [ "$st" = 0 ] && echo "${GRN}up${R}    tunnel  ($PUBLIC_URL, slowest ${slow}s)" \
-                  || echo "${YEL}slow${R}  tunnel  ($st of $tot requests stalled, slowest ${slow}s)"
+    read -r st tot slow failed <<<"$(probe_tunnel)"
+    if [ "$failed" != 0 ]; then echo "${RED}down${R}  tunnel  ($failed of $tot requests failed)"
+    elif [ "$st" = 0 ]; then echo "${GRN}up${R}    tunnel  ($PUBLIC_URL, slowest ${slow}s)"
+    else echo "${YEL}slow${R}  tunnel  ($st of $tot requests stalled, slowest ${slow}s)"; fi
     exit 0
 fi
 
@@ -264,26 +272,39 @@ feed_tunnel() {
 # -- tunnel: supervised (restarted when it exits) + watchdog -------------------
 tunnel_supervisor() {
     while [ ! -f "$RUN_DIR/stopping" ]; do
-        cloudflared tunnel run --protocol http2 "$TUNNEL_NAME" >> "$LOG_DIR/cloudflared.log" 2>&1 &
+        cloudflared tunnel --grace-period 2s run --protocol http2 "$TUNNEL_NAME" >> "$LOG_DIR/cloudflared.log" 2>&1 &
         echo $! > "$RUN_DIR/cloudflared.pid"
         wait $!
         [ -f "$RUN_DIR/stopping" ] && break
-        warn tunnel "cloudflared exited - restarting in 3 s"
-        sleep 3
+        if [ -f "$RUN_DIR/tunnel-reconnect" ]; then
+            rm -f "$RUN_DIR/tunnel-reconnect"   # the watchdog asked: no pause
+        else
+            warn tunnel "cloudflared exited - restarting in 3 s"
+            sleep 3
+        fi
     done
 }
 tunnel_watchdog() {
     local strikes=0 last_restart=0 st tot slow now
     sleep 45
     while [ ! -f "$RUN_DIR/stopping" ]; do
-        read -r st tot slow <<<"$(probe_tunnel)"
-        if [ "$st" -gt 0 ]; then
+        read -r st tot slow failed <<<"$(probe_tunnel)"
+        if [ "$st" -gt 0 ] || [ "$failed" -gt 0 ]; then
             strikes=$((strikes + 1))
-            warn tunnel "$st of $tot requests stalled (slowest ${slow}s)"
+            warn tunnel "$st of $tot requests stalled, $failed failed (slowest ${slow}s)"
             now=$(date +%s)
             if [ "$strikes" -ge 2 ] && [ $((now - last_restart)) -gt 300 ]; then
                 warn tunnel "reconnecting the tunnel (new connections to Cloudflare)"
-                kill "$(cat "$RUN_DIR/cloudflared.pid" 2>/dev/null)" 2>/dev/null
+                # cloudflared drops its connections on SIGTERM and can then
+                # take minutes to exit (26 Dec: 2.5 min of 530 with a drone
+                # linked). Give it 3 s, then kill it, and restart at once.
+                local cpid; cpid=$(cat "$RUN_DIR/cloudflared.pid" 2>/dev/null)
+                if [ -n "$cpid" ]; then
+                    touch "$RUN_DIR/tunnel-reconnect"
+                    kill "$cpid" 2>/dev/null
+                    for _ in 1 2 3 4 5 6; do kill -0 "$cpid" 2>/dev/null || break; sleep 0.5; done
+                    kill -0 "$cpid" 2>/dev/null && kill -9 "$cpid" 2>/dev/null
+                fi
                 last_restart=$now; strikes=0
             fi
         else
@@ -357,9 +378,9 @@ fi
 wait_http backend "http://127.0.0.1:8001/api/health" 90
 wait_http frontend "http://127.0.0.1:3000/" 120
 if [ $TUNNEL = 1 ]; then
-    read -r st tot slow <<<"$(probe_tunnel)"
-    [ "$st" = 0 ] && ok tunnel "$PUBLIC_URL (slowest ${slow}s)" \
-                  || warn tunnel "$st of $tot requests stalled - the watchdog will reconnect if it persists"
+    read -r st tot slow failed <<<"$(probe_tunnel)"
+    [ "$st" = 0 ] && [ "$failed" = 0 ] && ok tunnel "$PUBLIC_URL (slowest ${slow}s)" \
+                  || warn tunnel "$st of $tot requests stalled, $failed failed - the watchdog will reconnect if it persists"
     tunnel_watchdog & PIDS+=($!)
 fi
 
