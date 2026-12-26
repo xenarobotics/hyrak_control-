@@ -3579,6 +3579,12 @@ class TelemetryManager:
     #: late-acked start resent by MAVSDK, or a double press). The running
     #: calibration carries on, so this must not read as its end.
     _CAL_DUPLICATE_REFUSAL = re.compile(r"command denied during calibration", re.I)
+    #: CRITICAL lines without the [cal] prefix that DO end a calibration: a
+    #: sensor the routine needs is not there ("No gyros found" on a real board).
+    _CAL_FATAL_LINE = re.compile(
+        r"\bno\s+(gyro|accel|mag|compass|baro)\w*\s+(found|detected|available)\b"
+        r"|\b(gyro|accel|mag|compass)\w*\s+(sensor\s+)?(not found|missing|timeout)\b",
+        re.I)
     #: PX4 retrying a step on its own (CRITICAL severity, but not an end).
     _CAL_RETRYING = re.compile(r"\bretrying\b", re.I)
 
@@ -3599,6 +3605,15 @@ class TelemetryManager:
                     self._calibration.state.detail = text
                     self._emit_calibration()
                 logger.info(f"Calibration retrying on the autopilot: {text}")
+            elif severity.upper() in self._CAL_FATAL_SEVERITIES and not self._CAL_FATAL_LINE.search(text):
+                # Not known to end a calibration: PX4 says "Preflight Fail: ..."
+                # and "Attitude failure" at CRITICAL while the accel/compass
+                # sides are turned, then finishes (ground unit, 26 Dec). Shown,
+                # not obeyed; a real hang is caught by the stream timers.
+                if self._calibration.state.phase in ("starting", "running"):
+                    self._calibration.state.detail = text
+                    self._emit_calibration()
+                logger.info(f"Calibration continues past an autopilot warning: {text}")
             elif severity.upper() in self._CAL_FATAL_SEVERITIES:
                 reason = re.sub(r"^(critical|emergency|alert)\s*:\s*", "", text, flags=re.I)
                 if self._calibration.abort(reason):

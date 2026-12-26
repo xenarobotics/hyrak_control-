@@ -874,3 +874,20 @@ def test_an_ended_run_is_never_turned_into_success():
     t._calibration.abort("No gyros found")
     t._finish_unconfirmed(t._calibration, "gyro")
     assert t._calibration.state.phase == "failed" and t._calibration.state.error == "No gyros found"
+
+
+@pytest.mark.parametrize("line", [
+    "Preflight Fail: heading estimate invalid",
+    "Attitude failure (roll)",
+    "Attitude failure (pitch)",
+    "High Accelerometer Bias",
+])
+def test_preflight_and_attitude_warnings_do_not_end_an_accel_run(line):
+    """Ground unit, 26 Dec 12:19: these arrive at CRITICAL while the six sides
+    are turned; PX4 finished the accel calibration regardless."""
+    t = _mgr(running="accel")
+    t._calibration.feed("[cal] calibration started: 2 accel")
+    t._calibration_task = None
+    t._feed_calibration(line, "CRITICAL")
+    st = t._calibration.state
+    assert st.phase == "running" and st.detail == line
