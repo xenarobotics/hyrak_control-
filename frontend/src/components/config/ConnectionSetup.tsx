@@ -11,6 +11,8 @@ import { ChevronRight, Cloud, Cpu, Laptop, Radio, Wifi, WifiOff } from 'lucide-r
 import { useDroneStore } from '@/store/drone'
 import { disconnectTelemetryLink } from '@/hooks/useDrone'
 import { getSocket } from '@/lib/socket'
+import { IS_EDGE } from '@/lib/edge'
+import { noteServerLink } from '@/lib/relayRelink'
 import { useVehicleInfo } from '@/lib/vehicleInfo'
 import { useLiveScope } from '@/hooks/useLiveScope'
 import { useTelemetryLink } from '@/hooks/useTelemetryLink'
@@ -34,9 +36,13 @@ const MAV_PRESETS = [
     { label: 'TCP (companion)', addr: 'tcp://192.168.1.1:5760' },
 ]
 
+// The handheld links to its own radio through the RF bridge (lib/rfBridge.ts
+// has its ports); everywhere else the first preset is the default.
+const DEFAULT_ADDRESS = IS_EDGE ? RF_BRIDGE_ADDR : MAV_PRESETS[0].addr
+
 function readAddress(): string {
-    if (typeof window === 'undefined') return MAV_PRESETS[0].addr
-    try { const v = localStorage.getItem(ADDRESS_KEY); return v ? JSON.parse(v) : MAV_PRESETS[0].addr } catch { return MAV_PRESETS[0].addr }
+    if (typeof window === 'undefined') return DEFAULT_ADDRESS
+    try { const v = localStorage.getItem(ADDRESS_KEY); return v ? JSON.parse(v) : DEFAULT_ADDRESS } catch { return DEFAULT_ADDRESS }
 }
 function saveAddress(v: string) {
     try { localStorage.setItem(ADDRESS_KEY, JSON.stringify(v)) } catch { /* private window */ }
@@ -156,13 +162,16 @@ function CustomAddress() {
     const [uplinkHost, setUplinkHost] = useState(() => getRfUplinkHost())
     const connect = useCallback(() => {
         saveAddress(address)
-        if (address === RF_BRIDGE_ADDR) getSocket().emit('connect_rf_bridge', { downlinkPort, uplinkPort, uplinkHost })
-        else getSocket().emit('connect_telemetry', { address })
+        const [event, payload] = address === RF_BRIDGE_ADDR
+            ? ['connect_rf_bridge', { downlinkPort, uplinkPort, uplinkHost }]
+            : ['connect_telemetry', { address }]
+        getSocket().emit(event, payload)
+        noteServerLink(event, payload)
     }, [address, downlinkPort, uplinkPort, uplinkHost])
     const label = (t: string) => <span style={{ fontSize: 13, fontWeight: 600, color: T.muted }}>{t}</span>
 
     return (
-        <details className="group" style={{ borderRadius: 10, border: `1px solid ${T.border}`, background: T.surface }}>
+        <details className="group" open={IS_EDGE || undefined} style={{ borderRadius: 10, border: `1px solid ${T.border}`, background: T.surface }}>
             <summary className={'flex cursor-pointer list-none items-center gap-2 rounded-[10px] px-4 py-3 text-app-text hover:bg-app-surface-2 transition-colors ' + FOCUS_RING} style={{ fontSize: 14, fontWeight: 700, flexWrap: 'wrap' }}>
                 <ChevronRight size={16} aria-hidden className="text-app-text-muted transition-transform duration-200 group-open:rotate-90" />
                 Advanced: custom MAVLink address

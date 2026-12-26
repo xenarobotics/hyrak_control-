@@ -4,11 +4,18 @@
 // videoSource.ts, alongside the other video-source settings); editable
 // here in case a ground-station config uses different ports.
 
+import { IS_EDGE } from '@/lib/edge'
+
 const DOWNLINK_KEY = 'hyrak-rf-downlink-port'
 const UPLINK_KEY = 'hyrak-rf-uplink-port'
 const UPLINK_HOST_KEY = 'hyrak-rf-uplink-host'
 
-export const DEFAULT_RF_DOWNLINK_PORT = 14550
+// On the handheld (edge build) the radio is on the unit itself: its app owns
+// 14550 and copies the downlink to 14670 for the backend, and wfb_tx listens
+// on the unit's own 127.0.0.1:14551.
+const UNIT_APP_PORT = 14550
+export const EDGE_RF_DOWNLINK_PORT = 14670
+export const DEFAULT_RF_DOWNLINK_PORT = IS_EDGE ? EDGE_RF_DOWNLINK_PORT : 14550
 export const DEFAULT_RF_UPLINK_PORT = 14551
 // The ground decoder's address on the local network.
 //
@@ -24,7 +31,7 @@ export const DEFAULT_RF_UPLINK_PORT = 14551
 // off-box decoder and telemetry reads perfectly while every command, mission
 // upload and parameter write is dropped into local loopback - a ground station
 // that looks connected and cannot fly the aircraft.
-export const DEFAULT_RF_UPLINK_HOST = '192.168.50.12'
+export const DEFAULT_RF_UPLINK_HOST = IS_EDGE ? '127.0.0.1' : '192.168.50.12'
 // TX HOST = "auto": reply to whoever the downlink comes from, exactly as
 // QGroundControl does. Right for any ground station that is ONE process
 // sending and receiving on one socket (PX4 SITL, mavlink-router, a SIYI
@@ -46,7 +53,9 @@ function getPort(key: string, fallback: number): number {
 }
 
 export function getRfDownlinkPort(): number {
-    return getPort(DOWNLINK_KEY, DEFAULT_RF_DOWNLINK_PORT)
+    const port = getPort(DOWNLINK_KEY, DEFAULT_RF_DOWNLINK_PORT)
+    // A 14550 saved before this default existed can never bind on the unit.
+    return IS_EDGE && port === UNIT_APP_PORT ? DEFAULT_RF_DOWNLINK_PORT : port
 }
 export function setRfDownlinkPort(port: number): void {
     if (typeof window !== 'undefined') localStorage.setItem(DOWNLINK_KEY, String(port))

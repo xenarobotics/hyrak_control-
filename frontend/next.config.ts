@@ -18,6 +18,8 @@ const nextConfig: NextConfig = {
     // Next's dev badge sat on the rail's Account button.
     devIndicators: { position: 'bottom-right' },
   reactCompiler: true,
+  // The page knows it is the handheld's own build (lib/edge.ts).
+  env: { NEXT_PUBLIC_HYRAK_EDGE: edge ? '1' : '' },
   // Cesium assets are copied to public/cesium via postinstall script
   turbopack: {},
   // Allow external hostnames to reach the dev server (e.g. Cloudflare Tunnel)

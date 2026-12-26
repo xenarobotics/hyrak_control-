@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useCallback } from 'react'
-import { relinkRelay } from '@/lib/relayRelink'
+import { forgetLink, noteServerLink, relinkRelay } from '@/lib/relayRelink'
 import { getSocket, connectSocket, setResumeSession } from '@/lib/socket'
 import { setCloudUp } from '@/lib/localLink'
 import { startBrowserSerial, stopBrowserSerial, isBrowserSerialActive, type SerialPortLike } from '@/lib/browserSerial'
@@ -59,6 +59,7 @@ export async function disconnectTelemetryLink(): Promise<void> {
         // disconnect - the server-side teardown is what matters.
         console.error('Local relay teardown failed', err)
     }
+    forgetLink()
     getSocket().emit('disconnect_telemetry')
     useDroneStore.getState().setTelemetryStatus('disconnected')
 }
@@ -448,6 +449,7 @@ export function useDrone() {
     const connectTelemetry = useCallback((address: string) => {
         useDroneStore.getState().setTelemetryStatus('connecting')
         getSocket().emit('connect_telemetry', { address })
+        noteServerLink('connect_telemetry', { address })
     }, [])
 
     /** Tears the link down from this end: see disconnectTelemetryLink. */
