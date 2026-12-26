@@ -1,4 +1,5 @@
 import asyncio
+import os
 import sys
 import uvicorn
 from app.config import get_settings
@@ -16,7 +17,9 @@ if __name__ == "__main__":
         host=settings.host,
         port=settings.port,
         log_level=settings.log_level,
-        reload=True,
+        # Off on the live server (start.sh --prod): there a git update of the
+        # checkout would restart the companion computer, mid-flight included.
+        reload=os.environ.get("HYRAK_RELOAD", "1") != "0",
         # Without reload_dirs, uvicorn watches the whole CWD (backend/) recursively -
         # including .venv/ and any runtime files mavsdk_server or Python write during
         # a connect cycle. That was triggering a full worker reload (killing every

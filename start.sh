@@ -346,7 +346,7 @@ feed_backend & PIDS+=($!)
 feed_frontend & PIDS+=($!)
 
 say backend "$CYA" "starting (FastAPI)"
-(cd "$BACKEND_DIR" && exec uv run python -m app.main) >> "$LOG_DIR/backend.log" 2>&1 & PIDS+=($!)
+(cd "$BACKEND_DIR" && export HYRAK_RELOAD=$((1 - PROD)) && exec uv run python -m app.main) >> "$LOG_DIR/backend.log" 2>&1 & PIDS+=($!)
 echo $! > "$RUN_DIR/backend.pid"
 
 if [ $PROD = 1 ]; then
