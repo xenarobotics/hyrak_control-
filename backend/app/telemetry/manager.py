@@ -3572,12 +3572,19 @@ class TelemetryManager:
     #: mid-routine about things the operator can recover from.
     _CAL_FATAL_SEVERITIES = ("EMERGENCY", "ALERT", "CRITICAL")
 
+    #: PX4 refusing a SECOND calibration command because one is running (a
+    #: late-acked start resent by MAVSDK, or a double press). The running
+    #: calibration carries on, so this must not read as its end.
+    _CAL_DUPLICATE_REFUSAL = re.compile(r"command denied during calibration", re.I)
+
     def _feed_calibration(self, text: str, severity: str = "") -> None:
         if self._calibration is None:
             return
         try:
             if self._calibration.feed(text):
                 self._emit_calibration()
+            elif self._CAL_DUPLICATE_REFUSAL.search(text):
+                logger.info(f"Calibration continues; the autopilot refused a repeated start: {text}")
             elif severity.upper() in self._CAL_FATAL_SEVERITIES:
                 reason = re.sub(r"^(critical|emergency|alert)\s*:\s*", "", text, flags=re.I)
                 if self._calibration.abort(reason):

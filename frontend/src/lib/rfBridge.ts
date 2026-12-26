@@ -34,7 +34,8 @@ export const DEFAULT_RF_UPLINK_PORT = 14551
 // The one place loopback IS right: the handheld, where wfb_tx runs on the
 // same unit as the backend.
 export const EDGE_RF_UPLINK_HOST = '127.0.0.1'
-export const DEFAULT_RF_UPLINK_HOST = IS_EDGE ? EDGE_RF_UPLINK_HOST : '192.168.50.12'
+const CLOUD_RF_UPLINK_HOST = '192.168.50.12'
+export const DEFAULT_RF_UPLINK_HOST = IS_EDGE ? EDGE_RF_UPLINK_HOST : CLOUD_RF_UPLINK_HOST
 // TX HOST = "auto": reply to whoever the downlink comes from, exactly as
 // QGroundControl does. Right for any ground station that is ONE process
 // sending and receiving on one socket (PX4 SITL, mavlink-router, a SIYI
@@ -74,7 +75,10 @@ export function setRfUplinkPort(port: number): void {
 export function getRfUplinkHost(): string {
     if (typeof window === 'undefined') return DEFAULT_RF_UPLINK_HOST
     try {
-        return localStorage.getItem(UPLINK_HOST_KEY)?.trim() || DEFAULT_RF_UPLINK_HOST
+        const host = localStorage.getItem(UPLINK_HOST_KEY)?.trim() || DEFAULT_RF_UPLINK_HOST
+        // The decoder board's address, saved before the unit had its own
+        // default: on the unit wfb_tx is local, so it would lose every command.
+        return IS_EDGE && host === CLOUD_RF_UPLINK_HOST ? DEFAULT_RF_UPLINK_HOST : host
     } catch {
         return DEFAULT_RF_UPLINK_HOST
     }

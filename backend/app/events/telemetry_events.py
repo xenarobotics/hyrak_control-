@@ -738,6 +738,18 @@ def register_telemetry_events(sio, session_manager: SessionManager, vision_pool=
             return
 
         await manager.start()
+        # This session's previous link, if any (a second Connect, or two
+        # connects racing): stop it, or it keeps its own mavsdk_server and
+        # subscriptions running beside the new one, every FC line arrives
+        # twice and two links answer for one drone (ground unit, 26 Dec).
+        previous = session_manager.get_telemetry(session.session_id)
+        if previous is not None and previous is not manager:
+            logger.info(f"Session {session.session_id[:8]}: replacing its previous link "
+                        f"{getattr(previous, 'address', '?')}")
+            try:
+                await previous.stop()
+            except Exception as e:
+                logger.warning(f"Session {session.session_id[:8]}: previous link stop failed: {e}")
         # A new link is a new drone until its identity says otherwise: the
         # previous drone's access answer must not carry over to it.
         session.drone = None

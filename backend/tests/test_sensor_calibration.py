@@ -722,3 +722,15 @@ def test_an_ordinary_warning_does_not_end_the_calibration():
     t._calibration.feed("[cal] calibration started: 2 accel")
     t._feed_calibration("Preflight: GPS Horizontal Pos Drift too high", "WARNING")
     assert t._calibration.state.phase == "running"
+
+
+def test_a_refused_repeat_start_does_not_end_the_running_calibration():
+    """REPORTED ON THE GROUND UNIT (26 Dec). Mid gyro calibration PX4 said
+    "command denied during calibration: 241" (a repeated start, resent after a
+    late ack) and the panel showed the calibration as ended while the
+    aircraft finished it."""
+    t = _mgr(running="gyro")
+    t._calibration.feed("[cal] calibration started: 2 gyro")
+    t._calibration_task = None
+    t._feed_calibration("command denied during calibration: 241", "CRITICAL")
+    assert t._calibration.state.phase == "running"

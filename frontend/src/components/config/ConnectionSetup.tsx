@@ -160,7 +160,12 @@ function CustomAddress() {
     const [downlinkPort, setDownlinkPort] = useState(() => getRfDownlinkPort())
     const [uplinkPort, setUplinkPort] = useState(() => getRfUplinkPort())
     const [uplinkHost, setUplinkHost] = useState(() => getRfUplinkHost())
+    const connecting = useDroneStore(s => s.telemetryStatus) === 'connecting'
     const connect = useCallback(() => {
+        // One link per press: a touch screen can deliver a second tap before
+        // the first connect answers (ground unit, 26 Dec: two connects 2 s apart).
+        if (useDroneStore.getState().telemetryStatus === 'connecting') return
+        useDroneStore.getState().setTelemetryStatus('connecting')
         saveAddress(address)
         const [event, payload] = address === RF_BRIDGE_ADDR
             ? ['connect_rf_bridge', { downlinkPort, uplinkPort, uplinkHost }]
@@ -229,7 +234,7 @@ function CustomAddress() {
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     {connected
                         ? <Btn kind="danger" onClick={() => void disconnectTelemetryLink()}><WifiOff size={14} /> Disconnect</Btn>
-                        : <Btn kind="primary" onClick={connect}><Wifi size={14} /> Connect to this address</Btn>}
+                        : <Btn kind="primary" onClick={connect} disabled={connecting}><Wifi size={14} /> {connecting ? 'Connecting…' : 'Connect to this address'}</Btn>}
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 12, borderTop: `1px solid ${T.border}` }}>
                     {[
