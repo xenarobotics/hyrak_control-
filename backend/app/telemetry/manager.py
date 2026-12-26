@@ -149,6 +149,9 @@ class TelemetryManager:
         # Replaces a mavsdk_server that exited under a running session; held
         # outside _tasks because it cancels and recreates those.
         self._respawn_task: Optional[asyncio.Task] = None
+        # The UID this link was identified as (get_hardware_uid), so a
+        # replaced mavsdk_server only resumes on the same aircraft.
+        self._hardware_uid: Optional[str] = None
         self._command_queue: asyncio.Queue[DroneCommand] = asyncio.Queue(maxsize=5)
         self._running = False
         self._connected = False
@@ -809,6 +812,9 @@ class TelemetryManager:
                 logger.info(
                     f"mavsdk_server for {self.link_label()} exited (code {code}) and another "
                     f"server now holds {self._address} - not replacing it")
+                # From a separate task: this one is in _tasks and is cancelled.
+                self._respawn_task = asyncio.create_task(
+                    self._stand_down(), name="tel_server_stand_down")
                 return
             logger.warning(
                 f"mavsdk_server for {self.link_label()} exited (code {code}) - "
@@ -817,6 +823,24 @@ class TelemetryManager:
                 self._respawn_task = asyncio.create_task(
                     self._respawn_server(), name="tel_server_respawn")
             return
+
+    async def _stand_down(self) -> None:
+        """The link is over and will not come back by itself: stop every
+        stream and command path and show it as lost. The session's own
+        Disconnect / Connect or stop() takes it from here."""
+        self._running = False
+        self._connected = False
+        self._snapshot.link_ok = False
+        await self._cancel_tasks()
+        self._local_tasks = []
+        self._pose_rates_boosted = False
+        self._drone = None
+        self._drain_commands()
+        if self._on_update:
+            try:
+                self._on_update(self._snapshot.to_dict())
+            except Exception:
+                pass
 
     async def _respawn_server(self) -> None:
         """New System + mavsdk_server on the same address, then the same
@@ -835,13 +859,32 @@ class TelemetryManager:
         # answers on this address now is addressed as itself.
         self._target_sysid, self._target_sysid_learned = 1, False
         delay = self._RESPAWN_RETRY_S
+        expect_uid = self._hardware_uid
         while True:
             if self._endpoint_taken():
                 logger.info(f"Another server now holds {address} - giving up the replacement")
+                await self._stand_down()
                 return
             # kill_stale=False: ours is gone, and an endpoint-wide kill could
             # hit another session's server on the same port.
             if await self.connect(address, kill_stale=False):
+                # The session's identity and drone_fly were decided for the
+                # aircraft identified at connect. Resume only on that one.
+                if expect_uid:
+                    self._hardware_uid = None
+                    uid = await self.get_hardware_uid()
+                    if uid != expect_uid:
+                        logger.error(
+                            f"mavsdk_server for {address} replaced, but the aircraft is "
+                            f"{uid or 'unidentified'}, not {expect_uid} - link left down; "
+                            f"reconnect to use it")
+                        if self._grpc_port:
+                            await asyncio.get_event_loop().run_in_executor(
+                                None, self._kill_mavsdk_by_pattern,
+                                f"mavsdk_server -p {self._grpc_port} ")
+                        self._hardware_uid = expect_uid
+                        await self._stand_down()
+                        return
                 self._drain_commands()
                 await self.start()
                 logger.info(f"mavsdk_server for {address} replaced; telemetry running again")
@@ -3453,10 +3496,12 @@ class TelemetryManager:
                 # any sane consumer) rejects NULs, so keep printable chars only.
                 uid = "".join(c for c in (ident.hardware_uid or "") if c.isprintable()).strip()
                 if uid.strip("0"):
+                    self._hardware_uid = uid
                     return uid
                 # All-zero UID (some SITL builds) - fall back to legacy uid
                 if ident.legacy_uid:
-                    return f"legacy-{ident.legacy_uid:x}"
+                    self._hardware_uid = f"legacy-{ident.legacy_uid:x}"
+                    return self._hardware_uid
                 return None
             except Exception:
                 await asyncio.sleep(1.0 + i * 0.5)

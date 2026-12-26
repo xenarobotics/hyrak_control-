@@ -101,7 +101,10 @@ async def test_a_server_killed_by_a_takeover_is_not_replaced(monkeypatch, caplog
     m._drone = SimpleNamespace(_server_process=_Proc(-15))
     m._running = m._connected = True
     await asyncio.wait_for(m._server_watch(), 1)
-    assert calls["connect"] == [] and m._respawn_task is None
+    assert calls["connect"] == []
+    await asyncio.wait_for(m._respawn_task, 1)                # stands down
+    assert not m._running and not m._connected and m._snapshot.link_ok is False
+    assert m._drone is None
     assert seen == ["127.0.0.1:56156"]
     assert any("not replacing it" in r.message for r in caplog.records)
 
@@ -116,3 +119,31 @@ async def test_stale_stick_input_and_sysid_are_dropped(monkeypatch):
     await asyncio.wait_for(m._respawn_server(), 1)
     assert m._command_queue.empty()
     assert (m._target_sysid, m._target_sysid_learned) == (1, False)
+
+
+@pytest.mark.asyncio
+async def test_resumes_only_on_the_same_aircraft(monkeypatch):
+    m, calls = _manager(monkeypatch, [True])
+    m._hardware_uid = "UID-A"
+
+    async def uid():
+        return "UID-B"                                      # a different drone answers
+    monkeypatch.setattr(m, "get_hardware_uid", uid)
+    m._running = True
+    await asyncio.wait_for(m._respawn_server(), 1)
+    assert calls["start"] == 0 and not m._running and m._drone is None
+    assert calls["killed"] == ["mavsdk_server -p 40001 "]
+    assert m._hardware_uid == "UID-A"
+
+
+@pytest.mark.asyncio
+async def test_resumes_on_the_same_aircraft(monkeypatch):
+    m, calls = _manager(monkeypatch, [True])
+    m._hardware_uid = "UID-A"
+
+    async def uid():
+        return "UID-A"
+    monkeypatch.setattr(m, "get_hardware_uid", uid)
+    m._running = True
+    await asyncio.wait_for(m._respawn_server(), 1)
+    assert calls["start"] == 1 and m._running
