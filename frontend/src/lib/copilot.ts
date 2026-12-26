@@ -48,6 +48,8 @@ export interface CopilotCard {
     args: Record<string, unknown>
     candidates?: CopilotCandidate[]
     preview?: CopilotPreview
+    /** The id of the clip this card answers, when the sender gave one. */
+    clip?: string
 }
 
 export interface CopilotMessage {
@@ -58,6 +60,8 @@ export interface CopilotMessage {
     status?: CopilotMsgStatus
     speak?: boolean
     card?: CopilotCard
+    /** The id of the clip this message belongs to, when the sender gave one. */
+    clip?: string
 }
 
 export interface CopilotTask {
@@ -403,8 +407,20 @@ export function sendCopilotText(text: string): boolean {
     return send('copilot_text', { text: t })
 }
 
-export function sendCopilotAudio(audio: ArrayBuffer, mime: string): boolean {
-    return send('copilot_audio', { audio, mime })
+/** What a host that confirms cards itself (the handheld's Auto) adds to a clip. */
+export interface CopilotClipExtra {
+    /** Echoed on every message and card that answers this clip. */
+    clip?: string
+    /** The height for a "take off" with no height, 2 to 120 m. */
+    takeoff_default_m?: number
+}
+
+export function sendCopilotAudio(audio: ArrayBuffer, mime: string, extra?: CopilotClipExtra): boolean {
+    return send('copilot_audio', {
+        audio, mime,
+        ...(extra?.clip != null && { clip: extra.clip }),
+        ...(extra?.takeoff_default_m != null && { takeoff_default_m: extra.takeoff_default_m }),
+    })
 }
 
 export function confirmCard(token: string, accept: boolean): void {

@@ -9,6 +9,7 @@
 import { useEffect } from 'react'
 import {
     useCopilotStore, ensureCopilotFeed, setCopilotEnabled, sendCopilotAudio, confirmCard, holdCopilotSilent,
+    type CopilotClipExtra,
 } from '@/lib/copilot'
 import { getSocket } from '@/lib/socket'
 import { hasNativeCapability } from '@/lib/nativeBridge'
@@ -17,7 +18,7 @@ export interface HyrakCopilotHook {
     store: typeof useCopilotStore
     connected: () => boolean
     setEnabled: (enabled: boolean) => void
-    sendAudio: (audio: ArrayBuffer, mime: string) => boolean
+    sendAudio: (audio: ArrayBuffer, mime: string, extra?: CopilotClipExtra) => boolean
     confirm: (token: string, accept: boolean) => void
 }
 
