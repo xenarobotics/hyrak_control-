@@ -571,8 +571,13 @@ async def test_takeoff_goes_through_the_drone_action_checks(rig, monkeypatch):
 async def test_a_takeoff_card_says_whether_zones_were_checked(rig):
     """The ground unit acts on a take-off card itself: it must know when
     the card was made with no position, so no zone check ran."""
+    from app.zones import engine
     await on(rig)
     rig.tel.snapshot.flight_mode.is_in_air = False
+    engine.set_zones([{"id": "bad", "name": "Broken", "zone_class": "red", "geometry": {"type": "Nope"}}])
+    await service.run_plan(rig.s, planner.Plan(skill="takeoff", args={"altitude_m": 15}))
+    assert card(rig)["zone_checked"] is False          # a zone was skipped: not a full check
+    engine.set_zones([])                               # a complete (empty) set
     await service.run_plan(rig.s, planner.Plan(skill="takeoff", args={"altitude_m": 15}))
     assert card(rig)["zone_checked"] is True
     rig.tel.snapshot.position.latitude_deg = 0.0

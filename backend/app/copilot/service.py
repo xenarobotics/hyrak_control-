@@ -899,10 +899,12 @@ async def _prepare(session, tel, skill: str, args: dict):
             code = await skills.dest_reason(session, pos[0], pos[1], alt)
             if code:
                 return code, None
-        # zone_checked: False when there was no position to check zones at.
-        # A client that acts on the card itself (the ground unit) refuses it.
+        # zone_checked: True only when zones were checked at a real position
+        # against a completely loaded zone set. A client that acts on the
+        # card itself (the ground unit) asks first otherwise.
+        from app.zones import engine as zone_engine
         return None, {"title": f"{'Arm and take' if not armed else 'Take'} off to {_fmt(alt)} m",
-                      "lines": lines, "zone_checked": pos is not None}
+                      "lines": lines, "zone_checked": pos is not None and zone_engine.loaded()}
     if skill == "change_altitude":
         if pos is None:
             return "no_position", None

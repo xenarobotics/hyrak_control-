@@ -24,6 +24,14 @@ _lock = threading.Lock()
 _zones: list[dict] = []          # {id, name, zone_class, floor_m, ceiling_m, permission_required, geom}
 _tree: STRtree | None = None
 _tree_geoms: list = []
+# True once a complete zone set is loaded (an empty set counts). False
+# before the first load, or when a zone had to be skipped, so a check
+# against _zones can say whether it checked against everything.
+_loaded = False
+
+
+def loaded() -> bool:
+    return _loaded
 
 
 async def reload() -> int:
@@ -55,8 +63,9 @@ def set_zones(rows: list[dict]) -> int:
     """Replace the loaded zones with `rows` ({id, name, zone_class, geometry,
     floor_m?, ceiling_m?, permission_required?}). reload() feeds it from the
     database; tests feed it directly."""
-    global _zones, _tree, _tree_geoms
+    global _zones, _tree, _tree_geoms, _loaded
     zones, geoms = [], []
+    skipped = 0
     for z in rows:
         try:
             geom = shape(z["geometry"])
@@ -75,8 +84,10 @@ def set_zones(rows: list[dict]) -> int:
             geoms.append(geom)
         except Exception as e:
             logger.warning(f"Zone {z.get('id')} has bad geometry - skipped: {e}")
+            skipped += 1
 
     with _lock:
+        _loaded = skipped == 0
         _zones = zones
         _tree_geoms = geoms
         _tree = STRtree(geoms) if geoms else None
