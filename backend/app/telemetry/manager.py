@@ -165,6 +165,9 @@ class TelemetryManager:
         # first one having crashed.
         self._calibration: Optional[CalibrationSession] = None
         self._calibration_task: Optional[asyncio.Task] = None
+        # Start and cancel take turns: a start arriving while a cancel is
+        # still telling the aircraft used to be killed by that cancel's reap.
+        self._cal_lock = asyncio.Lock()
         self._on_calibration: Optional[Callable[[dict], None]] = None
         # Monotonic deadline before which a departure from Offboard is OURS.
         #
@@ -3653,6 +3656,10 @@ class TelemetryManager:
 
     async def start_calibration(self, sensor: str) -> tuple[bool, str]:
         """Begin one calibration. Returns (started, reason-if-not)."""
+        async with self._cal_lock:
+            return await self._start_calibration_locked(sensor)
+
+    async def _start_calibration_locked(self, sensor: str) -> tuple[bool, str]:
         refusal = self.calibration_refusal(sensor)
         if refusal:
             logger.warning(f"Calibration refused ({sensor}): {refusal}")
@@ -3680,11 +3687,14 @@ class TelemetryManager:
         logger.info(f"🧭 Calibration started: {SENSORS[sensor]['label']}")
         return True, ""
 
-    async def _reap_calibration_task(self) -> None:
+    async def _reap_calibration_task(self, task: Optional[asyncio.Task] = None) -> None:
         """Make sure no calibration stream is still open. Bounded: a gRPC read
-        that will not wake up must not be able to block a new attempt."""
-        task = self._calibration_task
-        self._calibration_task = None
+        that will not wake up must not be able to block a new attempt. With a
+        task given, only that one is reaped."""
+        if task is None:
+            task = self._calibration_task
+        if self._calibration_task is task:
+            self._calibration_task = None
         if task is None or task.done():
             return
         task.cancel()
@@ -3704,10 +3714,37 @@ class TelemetryManager:
             return
         method = getattr(self._drone.calibration, SENSORS[sensor]["method"])
         limit = float(SENSORS[sensor].get("timeout", 120.0))
-        deadline = time.monotonic() + limit
+        t0 = time.monotonic()
+        deadline = t0 + limit
+        stream = method().__aiter__()
+        answered = False
+        full_since: Optional[float] = None      # when progress first hit 100
         try:
-            async for progress in method():
-                if time.monotonic() > deadline:
+            while True:
+                # A REAL TIMER ON EVERY WAIT. The deadline used to be checked
+                # only when the plugin yielded, so a stream that went silent
+                # (no first answer, or a lost "done" line after 100%) waited
+                # forever and refused every later start (ground unit, 26 Dec).
+                now = time.monotonic()
+                wait = deadline - now
+                if not answered:
+                    wait = min(wait, t0 + self._CAL_FIRST_ANSWER_S - now)
+                if full_since is not None:
+                    wait = min(wait, full_since + self._CAL_VERDICT_S - now)
+                try:
+                    progress = await asyncio.wait_for(stream.__anext__(), timeout=max(0.0, wait))
+                except StopAsyncIteration:
+                    break
+                except asyncio.TimeoutError:
+                    if session is not self._calibration:
+                        return
+                    if not answered:
+                        raise TimeoutError(
+                            f"the autopilot did not answer within "
+                            f"{self._CAL_FIRST_ANSWER_S:.0f} s - the calibration did not start")
+                    if full_since is not None:
+                        self._finish_unconfirmed(session, sensor)
+                        return
                     # SAY SO RATHER THAN SPIN. A calibration that stops
                     # producing a verdict looks identical to one still working,
                     # and the operator holding the aircraft has no way to tell.
@@ -3715,6 +3752,7 @@ class TelemetryManager:
                         f"the aircraft stopped reporting after {limit:.0f}s - "
                         f"the calibration did not finish"
                     )
+                answered = True
                 if session is not self._calibration:
                     return                      # superseded or cancelled
                 changed = False
@@ -3732,6 +3770,8 @@ class TelemetryManager:
                         changed = True
                 if changed:
                     self._emit_calibration()
+                if full_since is None and session.state.progress >= 100:
+                    full_since = time.monotonic()
             session.finish(True)
             logger.info(f"✅ Calibration complete: {SENSORS[sensor]['label']}")
         except asyncio.CancelledError:
@@ -3753,6 +3793,32 @@ class TelemetryManager:
                 # starts, and cleared explicitly by dismiss_calibration.
                 self._calibration_task = None
 
+    #: No answer at all to a start within this long: it did not start.
+    _CAL_FIRST_ANSWER_S = 15.0
+    #: At 100% with no verdict for this long: the result was lost.
+    _CAL_VERDICT_S = 8.0
+    #: Sensors whose calibration PX4 reports in SYS_STATUS health, which
+    #: confirms a run whose "calibration done" line never arrived.
+    _CAL_HEALTH_CONFIRMS = {"gyro": "gyro_cal_ok", "accel": "accel_cal_ok", "mag": "mag_cal_ok"}
+
+    def _finish_unconfirmed(self, session, sensor: str) -> None:
+        """100% reached, no verdict arrived. Never success from the
+        percentage alone: only the autopilot's own health report confirms it."""
+        flag = self._CAL_HEALTH_CONFIRMS.get(sensor)
+        health = self._snapshot.health
+        if flag and getattr(health, "received", False) and getattr(health, flag, False):
+            session.finish(True)
+            session.state.detail = ("Confirmed by the autopilot's sensor health report; "
+                                    "its result message did not arrive.")
+            logger.info(f"✅ Calibration complete (confirmed by health, no verdict line): "
+                        f"{SENSORS[sensor]['label']}")
+            return
+        reason = ("The aircraft reached 100% but its result did not arrive. Check this "
+                  "sensor in the sensor list, or run the calibration again.")
+        session.finish(False, reason)
+        session.state.instruction = "Result not received"
+        logger.warning(f"Calibration result not received ({sensor}) after 100%")
+
     async def cancel_calibration(self) -> bool:
         """Stop the running calibration, both ends.
 
@@ -3761,8 +3827,14 @@ class TelemetryManager:
         calibration, with nothing on screen to say why - the aircraft looks
         bricked. The vehicle is told first, for that reason.
         """
+        async with self._cal_lock:
+            return await self._cancel_calibration_locked()
+
+    async def _cancel_calibration_locked(self) -> bool:
         if self._calibration is None:
             return False
+        # Only the run that was current when Cancel was pressed is reaped.
+        task = self._calibration_task
         # THE PANEL CHANGES FIRST. Cancelling used to wait on a 5 s ACK and then
         # on a gRPC read that may not wake up at all, so the button sat there
         # doing nothing for seconds - which reads as a cancel that did not land,
@@ -3781,7 +3853,7 @@ class TelemetryManager:
                 await asyncio.wait_for(self._drone.calibration.cancel(), timeout=2.0)
         except Exception as e:
             logger.warning(f"Calibration cancel not acknowledged: {e}")
-        await self._reap_calibration_task()
+        await self._reap_calibration_task(task)
         logger.info("Calibration cancelled")
         return True
 

@@ -1,3 +1,4 @@
+import asyncio
 """
 Sensor calibration, and why it is a parser rather than a progress bar.
 
@@ -370,6 +371,7 @@ def _mgr(armed=False, in_air=False, connected=True, offboard=False, running=None
     t._calibration = CalibrationSession(running) if running else None
     t._calibration_task = None
     t._on_calibration = None
+    t._cal_lock = asyncio.Lock()
     return t
 
 
@@ -628,7 +630,7 @@ async def test_starting_reaps_a_stream_left_open_by_the_last_run():
     # The old one is gone, not merely forgotten.
     await asyncio.sleep(0)
     assert not any(
-        task.get_coro().__name__ == "_never_ends"      # type: ignore[attr-defined]
+        getattr(task.get_coro(), "__name__", "") == "_never_ends"
         for task in asyncio.all_tasks() if not task.done()
     )
 
@@ -734,3 +736,95 @@ def test_a_refused_repeat_start_does_not_end_the_running_calibration():
     t._calibration_task = None
     t._feed_calibration("command denied during calibration: 241", "CRITICAL")
     assert t._calibration.state.phase == "running"
+
+
+# ── Ground unit, 26 Dec: stuck calibrations ──────────────────────────────
+
+class _ScriptedCal:
+    """A calibrate_* stream that yields the given progress values, then
+    goes silent (never ends) - the shape of a lost verdict."""
+
+    def __init__(self, values, then_silent=True):
+        self.values, self.then_silent = values, then_silent
+
+    def calibrate_gyro(self):
+        values, silent = self.values, self.then_silent
+
+        async def gen():
+            for v in values:
+                yield type("P", (), {"has_progress": True, "progress": v, "has_status_text": False})()
+            if silent:
+                await asyncio.sleep(3600)
+        return gen()
+
+    calibrate_level_horizon = calibrate_gyro
+
+
+def _fast(t):
+    t._CAL_FIRST_ANSWER_S = 0.1
+    t._CAL_VERDICT_S = 0.1
+    return t
+
+
+@pytest.mark.asyncio
+async def test_a_start_with_no_answer_at_all_fails_instead_of_hanging():
+    t = _fast(_mgr())
+    t._drone = type("D", (), {"calibration": _ScriptedCal([])})()
+    ok, _ = await t.start_calibration("level")
+    assert ok
+    await asyncio.wait_for(t._calibration_task, 2)
+    st = t._calibration.state
+    assert st.phase == "failed" and "did not answer" in st.error
+    assert t.calibration_refusal("level") is None          # the next start is allowed
+
+
+@pytest.mark.asyncio
+async def test_a_lost_verdict_after_100_is_not_called_success():
+    t = _fast(_mgr())
+    t._drone = type("D", (), {"calibration": _ScriptedCal([0.4, 1.0])})()
+    await t.start_calibration("level")
+    await asyncio.wait_for(t._calibration_task, 2)
+    st = t._calibration.state
+    assert st.phase == "failed" and st.ok is False
+    assert "did not arrive" in st.error and st.instruction == "Result not received"
+
+
+@pytest.mark.asyncio
+async def test_a_lost_verdict_confirmed_by_health_is_done():
+    t = _fast(_mgr())
+    t._snapshot.health.received = True
+    t._snapshot.health.gyro_cal_ok = True
+    t._drone = type("D", (), {"calibration": _ScriptedCal([0.5, 1.0])})()
+    await t.start_calibration("gyro")
+    await asyncio.wait_for(t._calibration_task, 2)
+    st = t._calibration.state
+    assert st.phase == "done" and st.ok is True and "health report" in st.detail
+
+
+@pytest.mark.asyncio
+async def test_a_start_during_a_cancel_waits_and_survives_it():
+    """12:13:34 cancel, 12:13:35 start: the cancel's reap killed the new run."""
+    t = _fast(_mgr())
+    t._CAL_FIRST_ANSWER_S = 5.0
+    gate = asyncio.Event()
+
+    class _Cal(_ScriptedCal):
+        async def cancel(self):
+            await gate.wait()                               # the aircraft is slow to ack
+
+    t._drone = type("D", (), {"calibration": _Cal([0.2])})()
+    await t.start_calibration("gyro")
+    await asyncio.sleep(0.05)
+    cancel = asyncio.create_task(t.cancel_calibration())
+    await asyncio.sleep(0.01)
+    start = asyncio.create_task(t.start_calibration("level"))
+    await asyncio.sleep(0.05)
+    assert not start.done()                                 # waits for the cancel
+    gate.set()
+    await cancel
+    ok, why = await start
+    assert ok, why
+    await asyncio.sleep(0.05)
+    assert t._calibration.state.sensor == "level"
+    assert t._calibration_task is not None and not t._calibration_task.done()
+    t._calibration_task.cancel()
