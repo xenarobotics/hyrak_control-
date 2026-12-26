@@ -767,6 +767,22 @@ class TelemetryManager:
             return None
 
     _SERVER_WATCH_S = 1.0
+    _HANDOFF_GRACE_S = 2.0
+
+    def _endpoint_taken(self) -> bool:
+        """Whether some mavsdk_server is running on our address. Called only
+        when ours is gone (or never started), so any match is someone else's."""
+        if not self._address:
+            return False
+        return self.mavsdk_server_running(self._address.split("://")[-1])
+
+    def _drain_commands(self) -> None:
+        """Stick input queued while the link was down is stale: never replay it."""
+        while True:
+            try:
+                self._command_queue.get_nowait()
+            except asyncio.QueueEmpty:
+                return
     _RESPAWN_RETRY_S = 2.0
     _RESPAWN_RETRY_MAX_S = 10.0
 
@@ -782,6 +798,18 @@ class TelemetryManager:
             code = self._server_exit_code()
             if code is None or not self._running:
                 continue
+            # A new connect to the same address (another session taking the
+            # drone over, or this session's own reconnect) kills our server
+            # on purpose and spawns its own within a second. Give it time,
+            # then leave the link to whoever now holds it.
+            await asyncio.sleep(self._HANDOFF_GRACE_S)
+            if not self._running:
+                return
+            if self._endpoint_taken():
+                logger.info(
+                    f"mavsdk_server for {self.link_label()} exited (code {code}) and another "
+                    f"server now holds {self._address} - not replacing it")
+                return
             logger.warning(
                 f"mavsdk_server for {self.link_label()} exited (code {code}) - "
                 f"starting a new one")
@@ -802,11 +830,19 @@ class TelemetryManager:
         self._local_tasks = []
         self._pose_rates_boosted = False
         self._drone = None
+        self._drain_commands()
+        # Re-learn the autopilot's sysid from its first heartbeat: whatever
+        # answers on this address now is addressed as itself.
+        self._target_sysid, self._target_sysid_learned = 1, False
         delay = self._RESPAWN_RETRY_S
         while True:
+            if self._endpoint_taken():
+                logger.info(f"Another server now holds {address} - giving up the replacement")
+                return
             # kill_stale=False: ours is gone, and an endpoint-wide kill could
             # hit another session's server on the same port.
             if await self.connect(address, kill_stale=False):
+                self._drain_commands()
                 await self.start()
                 logger.info(f"mavsdk_server for {address} replaced; telemetry running again")
                 return

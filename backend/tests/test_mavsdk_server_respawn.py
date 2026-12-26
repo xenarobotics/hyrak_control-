@@ -2,6 +2,7 @@
 same address, and the streams start again (26 Dec: a ground unit's server
 died with its radio service and Level Horizon failed with UNAVAILABLE)."""
 import asyncio
+import logging
 from types import SimpleNamespace
 
 import pytest
@@ -21,6 +22,7 @@ def _manager(monkeypatch, connect_results):
     m = TelemetryManager(on_update=lambda d: None)
     m._address = "udpin://127.0.0.1:56156"
     m._SERVER_WATCH_S = 0.01
+    m._HANDOFF_GRACE_S = 0.01
     m._RESPAWN_RETRY_S = 0.01
     calls = {"connect": [], "start": 0, "killed": []}
 
@@ -40,6 +42,7 @@ def _manager(monkeypatch, connect_results):
     monkeypatch.setattr(m, "connect", connect)
     monkeypatch.setattr(m, "start", start)
     monkeypatch.setattr(m, "_kill_mavsdk_by_pattern", lambda p: calls["killed"].append(p))
+    monkeypatch.setattr(m, "mavsdk_server_running", lambda endpoint: False)
     return m, calls
 
 
@@ -87,3 +90,29 @@ def test_no_exit_code_without_a_server_process():
     assert m._server_exit_code() is None
     m._drone = SimpleNamespace()                    # attached to an external server
     assert m._server_exit_code() is None
+
+
+@pytest.mark.asyncio
+async def test_a_server_killed_by_a_takeover_is_not_replaced(monkeypatch, caplog):
+    caplog.set_level(logging.INFO)
+    m, calls = _manager(monkeypatch, [True])
+    seen = []
+    monkeypatch.setattr(m, "mavsdk_server_running", lambda endpoint: seen.append(endpoint) or True)
+    m._drone = SimpleNamespace(_server_process=_Proc(-15))
+    m._running = m._connected = True
+    await asyncio.wait_for(m._server_watch(), 1)
+    assert calls["connect"] == [] and m._respawn_task is None
+    assert seen == ["127.0.0.1:56156"]
+    assert any("not replacing it" in r.message for r in caplog.records)
+
+
+@pytest.mark.asyncio
+async def test_stale_stick_input_and_sysid_are_dropped(monkeypatch):
+    from app.telemetry.manager import DroneCommand
+    m, calls = _manager(monkeypatch, [True])
+    m._target_sysid, m._target_sysid_learned = 7, True
+    await m.send_command(DroneCommand())
+    assert m._command_queue.qsize() == 1
+    await asyncio.wait_for(m._respawn_server(), 1)
+    assert m._command_queue.empty()
+    assert (m._target_sysid, m._target_sysid_learned) == (1, False)
