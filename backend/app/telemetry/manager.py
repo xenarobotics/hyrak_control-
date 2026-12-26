@@ -3199,7 +3199,7 @@ class TelemetryManager:
         self.last_action_error = None
         pause = None
         if mode == "HOLD" and self._airborne():
-            pause = asyncio.create_task(self._pause_in_place())
+            pause = asyncio.create_task(self._pause_in_place(before, command_no))
         try:
             # Proven plugin paths first - these ACK, so a refusal is reported
             # by MAVSDK rather than having to be inferred from telemetry.
@@ -3228,7 +3228,11 @@ class TelemetryManager:
             else:
                 if not await self._send_px4_mode(mode):
                     return False
-        except ActionError as e:
+        except BaseException as e:
+            if not isinstance(e, ActionError):
+                if pause is not None:
+                    pause.cancel()
+                raise
             if pause is None or not await pause:
                 self.last_action_error = await self._failure_reason(
                     e, sent, f"the drone refused to switch to {mode}"
@@ -3237,6 +3241,9 @@ class TelemetryManager:
                 return False
 
         if pause is not None and not await pause:
+            if command_no != getattr(self, "_mode_command_no", 0):
+                self.last_action_error = "a newer command replaced Hold"
+                return False
             self.last_action_error = (
                 "the drone did not confirm that it stopped - press Hold again, "
                 "or take over with the RC")
@@ -3279,7 +3286,7 @@ class TelemetryManager:
         return bool(self._snapshot.flight_mode.is_in_air
                     or self._snapshot.position.relative_altitude_m > 1.0)
 
-    async def _pause_in_place(self) -> bool:
+    async def _pause_in_place(self, before: str, command_no: int) -> bool:
         """Stop where the drone is, also in the middle of a reposition.
 
         A move, climb or turn is a DO_REPOSITION, and PX4 flies it IN Hold
@@ -3291,7 +3298,11 @@ class TelemetryManager:
 
         The NaNs go out as JSON null: mavlink_direct rejects a NaN literal
         and turns the string "NaN" into 0 (checked on the wire 2026-12-26),
-        and 0 / 0 would be a real place to fly to."""
+        and 0 / 0 would be a real place to fly to.
+
+        This command switches the drone to Hold, so it is never sent again
+        over a newer command (a Land pressed during the wait) or a mode the
+        pilot has since chosen. `before` is the mode when Hold was asked."""
         from app.telemetry.mav_command import send_command
         fields = {
             "target_system": self._target_sysid, "target_component": 1,
@@ -3302,6 +3313,10 @@ class TelemetryManager:
             "param4": None, "param5": None, "param6": None, "param7": None,
         }
         for _ in range(2):
+            if (command_no != getattr(self, "_mode_command_no", 0)
+                    or self._snapshot.flight_mode.mode not in ("HOLD", before)):
+                logger.info("Pause not sent: a newer command or mode has the drone")
+                return False
             sent = time.monotonic()
             out = await send_command(self, fields, ack_timeout=1.0)
             if out.accepted:

@@ -69,3 +69,35 @@ async def test_on_the_ground_nothing_is_repositioned():
     t, calls = flying([], in_air=False)
     assert await t.set_flight_mode("HOLD") is True
     assert calls == ["hold"] and t._drone.mavlink_direct.sent == []
+
+
+@pytest.mark.asyncio
+async def test_a_land_during_the_wait_is_not_undone_by_the_retry():
+    t, _ = flying([None, 0])                          # the first stop is never answered
+    task = asyncio.create_task(t.set_flight_mode("HOLD"))
+    await asyncio.sleep(0.3)
+    t._mode_command_no += 1                           # what any newer command does
+    assert await task is False
+    assert len(t._drone.mavlink_direct.sent) == 1
+    assert "newer command" in t.last_action_error
+
+
+@pytest.mark.asyncio
+async def test_a_mode_the_pilot_chose_is_not_overridden_by_the_retry():
+    t, _ = flying([None, 0])
+    task = asyncio.create_task(t.set_flight_mode("HOLD"))
+    await asyncio.sleep(0.3)
+    t._snapshot.flight_mode.mode = "POSITION"
+    assert await task is False
+    assert len(t._drone.mavlink_direct.sent) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("action, data", [("hold", {}), ("set_mode", {"mode": "hold"}), ("set_mode", {})])
+async def test_hold_does_not_cancel_a_red_zone_pushback(action, data):
+    from app.events.telemetry_events import run_guarded_action
+    t, calls = flying([0])
+    s = SimpleNamespace(session_id="s-1", zone_lock=True, drone=None)
+    res = await run_guarded_action(None, s, t, action, data, None)
+    assert res["ok"] is False and "no-fly" in res["error"]
+    assert calls == [] and t._drone.mavlink_direct.sent == []

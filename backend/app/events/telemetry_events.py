@@ -208,6 +208,16 @@ async def run_guarded_action(sio, session, tel, action: str, data: dict, sid) ->
         if sio is not None and sid:
             await sio.emit("fc_message", payload, to=sid)
 
+    # A Hold now really stops the drone, so during a red-zone pushback it
+    # would park it inside the zone. The controls are locked then (Copilot
+    # says the same); Land and the RC still work.
+    holds = action == "hold" or (action == "set_mode"
+                                 and str(data.get("mode", "HOLD")).upper() == "HOLD")
+    if holds and getattr(session, "zone_lock", False):
+        return {"action": action, "ok": False,
+                "error": "The drone is being moved out of a no-fly (red) zone. "
+                         "Land, or take over with the RC"}
+
     # PX4 accepts takeoff while disarmed: it only switches mode, the drone
     # stays on the ground and the page says "Taking off". Give an Arm pressed
     # a moment ago time to show up in telemetry, then say what is missing.
