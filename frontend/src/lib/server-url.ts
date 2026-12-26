@@ -60,3 +60,8 @@ export function getServerUrl(): string {
   // Fallback: same host, default API port
   return `${window.location.protocol}//${host}:${DEFAULT_API_PORT}`
 }
+
+/** The backend is on this same machine (the handheld's own, or a dev box). */
+export function isLocalServer(): boolean {
+  return ['localhost', '127.0.0.1', '[::1]'].includes(new URL(getServerUrl()).hostname)
+}

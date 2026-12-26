@@ -10,6 +10,7 @@ import { UpdatePrompt } from '@/components/updater/UpdatePrompt'
 import { LocalLinkPanel } from '@/components/controls/LocalLinkPanel'
 import { AutoConnectAgent } from '@/components/settings/autoconnect/AutoConnectAgent'
 import { IS_EDGE } from '@/lib/edge'
+import { isLocalServer } from '@/lib/server-url'
 import { useDrone, disconnectTelemetryLink } from '@/hooks/useDrone'
 import { WebRTCProvider } from '@/contexts/WebRTCContext'
 import { useWebRTCContext } from '@/contexts/WebRTCContext'
@@ -340,10 +341,10 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
                 </div>
                 <UpdatePrompt />
                 <LocalLinkPanel />
-                {/* The handheld links to its own radio through the RF bridge
-                    (Vehicle page, relinked after a restart); the desktop
-                    detector's page relays are the wrong path there. */}
-                {!IS_EDGE && <AutoConnectAgent />}
+                {/* On the handheld, a page on the unit's own backend links
+                    through the RF bridge, so no agent there. Its AI page talks
+                    to the cloud: the agent is what relays the radio to it. */}
+                {(!IS_EDGE || (mounted && !isLocalServer())) && <AutoConnectAgent />}
             </WebRTCProvider>
         </TooltipProvider>
     )
