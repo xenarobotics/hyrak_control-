@@ -3579,6 +3579,8 @@ class TelemetryManager:
     #: late-acked start resent by MAVSDK, or a double press). The running
     #: calibration carries on, so this must not read as its end.
     _CAL_DUPLICATE_REFUSAL = re.compile(r"command denied during calibration", re.I)
+    #: PX4 retrying a step on its own (CRITICAL severity, but not an end).
+    _CAL_RETRYING = re.compile(r"\bretrying\b", re.I)
 
     def _feed_calibration(self, text: str, severity: str = "") -> None:
         if self._calibration is None:
@@ -3588,6 +3590,15 @@ class TelemetryManager:
                 self._emit_calibration()
             elif self._CAL_DUPLICATE_REFUSAL.search(text):
                 logger.info(f"Calibration continues; the autopilot refused a repeated start: {text}")
+            elif self._CAL_RETRYING.search(text):
+                # PX4 restarts the step by itself ("motion, retrying.." when
+                # the aircraft moved during gyro) and goes on to finish it.
+                if self._calibration.state.phase in ("starting", "running"):
+                    self._calibration.state.instruction = (
+                        "The drone moved - trying again. Keep it still.")
+                    self._calibration.state.detail = text
+                    self._emit_calibration()
+                logger.info(f"Calibration retrying on the autopilot: {text}")
             elif severity.upper() in self._CAL_FATAL_SEVERITIES:
                 reason = re.sub(r"^(critical|emergency|alert)\s*:\s*", "", text, flags=re.I)
                 if self._calibration.abort(reason):
@@ -3680,6 +3691,12 @@ class TelemetryManager:
         # A finished or cancelled session is simply replaced - starting is the
         # operator's way of dismissing the last verdict.
         self._calibration = CalibrationSession(sensor)
+        # The health flag as this run starts: it can only confirm a lost
+        # verdict if it was false here (a redo starts with it already true).
+        flag = self._CAL_HEALTH_CONFIRMS.get(sensor)
+        health = self._snapshot.health
+        self._calibration.health_before = (
+            bool(getattr(health, flag, False)) if flag and getattr(health, "received", False) else None)
         self._emit_calibration()
         self._calibration_task = asyncio.create_task(
             self._run_calibration(sensor), name=f"cal_{sensor}"
@@ -3804,9 +3821,14 @@ class TelemetryManager:
     def _finish_unconfirmed(self, session, sensor: str) -> None:
         """100% reached, no verdict arrived. Never success from the
         percentage alone: only the autopilot's own health report confirms it."""
+        if session.state.phase in ("failed", "cancelled"):
+            return                      # already ended; never turned into success
         flag = self._CAL_HEALTH_CONFIRMS.get(sensor)
         health = self._snapshot.health
-        if flag and getattr(health, "received", False) and getattr(health, flag, False):
+        # Only a flag that went from false (at Start) to true during this run
+        # says anything about this run.
+        was = getattr(session, "health_before", None)
+        if flag and was is False and getattr(health, "received", False) and getattr(health, flag, False):
             session.finish(True)
             session.state.detail = ("Confirmed by the autopilot's sensor health report; "
                                     "its result message did not arrive.")

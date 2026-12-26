@@ -26,9 +26,17 @@ export function useCalibration() {
             setState(s?.phase ? s : IDLE)
             if (s?.phase === 'starting' || s?.phase === 'running') setRefusal(null)
         }
-        const onResult = (r: { action?: string; ok?: boolean; error?: string }) => {
+        const onResult = (r: { action?: string; ok?: boolean; error?: string; state?: CalibrationState }) => {
             if (r?.action !== 'start_calibration') return
             if (r.ok) { setRefusal(null); return }
+            // Refused because one is ALREADY running on the aircraft (this
+            // page lost track of it, e.g. after a reload): show that run, with
+            // its Cancel, not a Start that can only be refused again.
+            if (r.state?.phase === 'starting' || r.state?.phase === 'running') {
+                setRefusal(null)
+                setState(r.state)
+                return
+            }
             // BACK TO IDLE, not just "show the reason". The optimistic start
             // switched the panel to the stage view, and the reason is rendered
             // on the picker - so a refusal left the operator watching "asking

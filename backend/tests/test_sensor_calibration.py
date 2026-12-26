@@ -790,12 +790,26 @@ async def test_a_lost_verdict_after_100_is_not_called_success():
 
 
 @pytest.mark.asyncio
-async def test_a_lost_verdict_confirmed_by_health_is_done():
+async def test_a_lost_verdict_on_a_redo_is_not_confirmed_by_an_old_flag():
+    """The flag is already true from the last calibration: it proves nothing."""
     t = _fast(_mgr())
     t._snapshot.health.received = True
     t._snapshot.health.gyro_cal_ok = True
     t._drone = type("D", (), {"calibration": _ScriptedCal([0.5, 1.0])})()
     await t.start_calibration("gyro")
+    await asyncio.wait_for(t._calibration_task, 2)
+    st = t._calibration.state
+    assert st.phase == "failed" and st.instruction == "Result not received"
+
+
+@pytest.mark.asyncio
+async def test_a_lost_verdict_confirmed_by_health_is_done():
+    t = _fast(_mgr())
+    t._snapshot.health.received = True
+    t._snapshot.health.gyro_cal_ok = False                 # uncalibrated at Start
+    t._drone = type("D", (), {"calibration": _ScriptedCal([0.5, 1.0])})()
+    await t.start_calibration("gyro")
+    t._snapshot.health.gyro_cal_ok = True                  # PX4 flips it during the run
     await asyncio.wait_for(t._calibration_task, 2)
     st = t._calibration.state
     assert st.phase == "done" and st.ok is True and "health report" in st.detail
@@ -828,3 +842,35 @@ async def test_a_start_during_a_cancel_waits_and_survives_it():
     assert t._calibration.state.sensor == "level"
     assert t._calibration_task is not None and not t._calibration_task.done()
     t._calibration_task.cancel()
+
+
+def test_a_retrying_line_keeps_the_calibration_running():
+    """Ground unit, 26 Dec 12:18: CRITICAL "motion, retrying.." during gyro
+    was read as the end; PX4 retried and finished by itself."""
+    t = _mgr(running="gyro")
+    t._calibration.feed("[cal] calibration started: 2 gyro")
+    t._calibration_task = None
+    t._feed_calibration("motion, retrying..", "CRITICAL")
+    st = t._calibration.state
+    assert st.phase == "running" and "Keep it still" in st.instruction
+
+
+@pytest.mark.asyncio
+async def test_a_refused_start_hands_back_the_running_calibration():
+    from app.events.telemetry_events import execute_drone_action
+    t = _mgr(running="level")
+    t._calibration.feed("[cal] calibration started: 2 level")
+    t.last_action_error = None
+    res = await execute_drone_action(t, "start_calibration", {"sensor": "level"})
+    assert res["ok"] is False and "already running" in res["error"]
+    assert res["state"]["phase"] == "running" and res["state"]["sensor"] == "level"
+
+
+def test_an_ended_run_is_never_turned_into_success():
+    t = _mgr(running="gyro")
+    t._snapshot.health.received = True
+    t._snapshot.health.gyro_cal_ok = True
+    t._calibration.health_before = False
+    t._calibration.abort("No gyros found")
+    t._finish_unconfirmed(t._calibration, "gyro")
+    assert t._calibration.state.phase == "failed" and t._calibration.state.error == "No gyros found"

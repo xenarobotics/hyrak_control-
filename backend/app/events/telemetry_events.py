@@ -110,7 +110,14 @@ async def _execute_drone_action(tel, action: str, data: dict) -> dict:
         return {"action": action, "mode": mode, "ok": await tel.set_flight_mode(mode)}
     if action == "start_calibration":
         ok, why = await tel.start_calibration(str(data.get("sensor", "")))
-        return {"action": action, "ok": ok, "error": None if ok else why}
+        result = {"action": action, "ok": ok, "error": None if ok else why}
+        # Refused because one is already running: hand the page that run, so
+        # it shows it with its Cancel instead of a Start that cannot work
+        # (ground unit, 26 Dec: no way out until the backend restarted).
+        cal = getattr(tel, "_calibration", None)
+        if not ok and cal is not None and cal.state.phase in ("starting", "running"):
+            result["state"] = cal.state.to_dict()
+        return result
     if action == "cancel_calibration":
         return {"action": action, "ok": await tel.cancel_calibration()}
     if action == "dismiss_calibration":
