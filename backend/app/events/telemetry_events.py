@@ -972,14 +972,17 @@ def register_telemetry_events(sio, session_manager: SessionManager, vision_pool=
     @sio.on("drone_action")
     async def on_drone_action(sid, data):
         if not await require_session_fly(sid, "drone_action", data): return
+        action = data.get("action", "") if isinstance(data, dict) else ""
         session = command_session(sid, data)
-        if not session:
-            return
-        tel = session_manager.get_telemetry(session.session_id)
+        tel = session_manager.get_telemetry(session.session_id) if session else None
         if not tel:
-            await sio.emit("error", {"msg": "No telemetry connected"}, to=sid)
+            if session:
+                await sio.emit("error", {"msg": "No telemetry connected"}, to=sid)
+            # Always answer: a page waiting on action_result (calibration's
+            # "Asking the autopilot...") otherwise waits forever.
+            await sio.emit("action_result", {"action": action, "ok": False,
+                                             "error": "No drone connected. Connect one first."}, to=sid)
             return
-        action = data.get("action", "")
         result = await run_guarded_action(sio, session, tel, action, data, sid)
         if vision_pool:
             await end_follow_after(sio, session, tel,

@@ -4,9 +4,14 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { getSocket } from '@/lib/socket'
 import { useDrone } from '@/hooks/useDrone'
+import { useDroneStore } from '@/store/drone'
 import type { CalibrationState } from '@/types/calibration'
 
 const IDLE: CalibrationState = { sensor: '', phase: 'idle', sides: {} }
+// How long "Asking the autopilot" may wait for any answer before the page
+// gives up. PX4 acknowledges a calibration start in well under a second.
+const START_TIMEOUT_MS = 20_000
+const NO_DRONE = 'No drone connected. Connect one first.'
 
 export function useCalibration() {
     const { sendAction } = useDrone()
@@ -40,7 +45,29 @@ export function useCalibration() {
         }
     }, [])
 
+    // Never left waiting: no answer in time, or the link dropping while the
+    // start is pending, returns to the picker with the reason.
+    const connected = useDroneStore(s => s.telemetryStatus === 'connected')
+    if (state.phase === 'starting' && !connected) {   // updated during render
+        setState(IDLE)
+        setRefusal(NO_DRONE)
+    }
+    const starting = state.phase === 'starting'
+    useEffect(() => {
+        if (!starting) return
+        const t = setTimeout(() => {
+            setState(IDLE)
+            setRefusal('The autopilot did not answer. Check the drone link and try again.')
+        }, START_TIMEOUT_MS)
+        return () => clearTimeout(t)
+    }, [starting])
+
     const start = useCallback((sensor: string) => {
+        if (useDroneStore.getState().telemetryStatus !== 'connected') {
+            setState(IDLE)
+            setRefusal(NO_DRONE)
+            return
+        }
         setRefusal(null)
         // Optimistic ONLY as far as "asked". The phase stays 'starting' until
         // the aircraft says otherwise, and every side stays pending - nothing
