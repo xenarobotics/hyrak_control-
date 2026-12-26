@@ -28,10 +28,34 @@ _tree_geoms: list = []
 # before the first load, or when a zone had to be skipped, so a check
 # against _zones can say whether it checked against everything.
 _loaded = False
+# Where the zone rows come from must be complete too. None: the server's own
+# database is the source (the cloud). False/True: the edge profile, whose
+# rows are a copy pulled from the cloud; True only after a pull that
+# brought the zones table with no row skipped (never persisted: after a
+# reboot with no network the copy is unproven).
+_source_ok: bool | None = None
 
 
 def loaded() -> bool:
-    return _loaded
+    return _loaded and _source_ok is not False
+
+
+def require_source() -> None:
+    """The zone rows are a copy (edge profile): not complete until a pull says so."""
+    global _source_ok
+    _source_ok = False
+
+
+def set_source_ok(ok: bool) -> None:
+    global _source_ok
+    if _source_ok is not None:
+        _source_ok = bool(ok)
+
+
+def _mark_incomplete() -> None:
+    global _loaded
+    with _lock:
+        _loaded = False
 
 
 async def reload() -> int:
@@ -41,6 +65,7 @@ async def reload() -> int:
     from app.db.models import Zone
 
     if not db_available():
+        _mark_incomplete()          # the old zones still apply, but unproven
         return 0
     try:
         async with get_session() as db:
@@ -49,6 +74,7 @@ async def reload() -> int:
             ).scalars().all()
     except Exception as e:
         logger.warning(f"Zone reload failed: {e}")
+        _mark_incomplete()
         return len(_zones)
 
     return set_zones([

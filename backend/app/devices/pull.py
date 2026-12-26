@@ -79,6 +79,7 @@ async def apply(snapshot: dict) -> dict:
     tables = snapshot.get("tables") or {}
     counts: dict = {}
     skipped = 0
+    skipped_by: dict = {}
     async with get_session() as db:
         for name in _ORDER:
             rows = tables.get(name)
@@ -101,6 +102,7 @@ async def apply(snapshot: dict) -> dict:
                         await db.execute(stmt)
                 except Exception as e:
                     skipped += 1
+                    skipped_by[name] = skipped_by.get(name, 0) + 1
                     logger.warning(f"pull: skipped one {name} row ({type(e).__name__})")
             if name in _REPLACE and len(pk) == 1:
                 keep = [r[pk[0]] for r in rows if pk[0] in r]
@@ -113,9 +115,10 @@ async def apply(snapshot: dict) -> dict:
                             await db.execute(delete(t).where(col == key))
                     except Exception:
                         skipped += 1    # still referenced locally; try next pull
+                        skipped_by[name] = skipped_by.get(name, 0) + 1
             counts[name] = len(rows)
         await db.commit()
-    return {"counts": counts, "skipped": skipped}
+    return {"counts": counts, "skipped": skipped, "skipped_by": skipped_by}
 
 
 async def _reload_engines() -> None:
@@ -145,6 +148,11 @@ async def pull_once(cloud_url: str, key: str) -> bool:
         r.raise_for_status()
         snap = r.json()
         result = await apply(snap)
+        # The local zone copy is complete only when this pull brought the
+        # zones table and wrote (and pruned) every row of it.
+        from app.zones import engine as zone_engine
+        zone_engine.set_source_ok("zones" in result["counts"]
+                                  and not result.get("skipped_by", {}).get("zones"))
         await _reload_engines()
     except (httpx.HTTPError, OSError) as e:
         state["error"] = f"Offline ({type(e).__name__})"

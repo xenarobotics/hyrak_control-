@@ -192,6 +192,8 @@ def create_app() -> socketio.ASGIApp:
             logger.info("Edge profile: no AI, avoidance, cloud SITL or custom models")
             # Copy what the cloud owns whenever online (docs/redesign/SYNC.md).
             from app.devices import pull as device_pull
+            # Zones here are a copy: unproven until a clean pull.
+            zone_engine.require_source()
             device_pull.start(settings.cloud_url, settings.device_key_file)
             return
         logger.info("Loading vision modules...")
