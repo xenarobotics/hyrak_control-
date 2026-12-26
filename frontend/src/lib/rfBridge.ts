@@ -31,7 +31,10 @@ export const DEFAULT_RF_UPLINK_PORT = 14551
 // off-box decoder and telemetry reads perfectly while every command, mission
 // upload and parameter write is dropped into local loopback - a ground station
 // that looks connected and cannot fly the aircraft.
-export const DEFAULT_RF_UPLINK_HOST = IS_EDGE ? '127.0.0.1' : '192.168.50.12'
+// The one place loopback IS right: the handheld, where wfb_tx runs on the
+// same unit as the backend.
+export const EDGE_RF_UPLINK_HOST = '127.0.0.1'
+export const DEFAULT_RF_UPLINK_HOST = IS_EDGE ? EDGE_RF_UPLINK_HOST : '192.168.50.12'
 // TX HOST = "auto": reply to whoever the downlink comes from, exactly as
 // QGroundControl does. Right for any ground station that is ONE process
 // sending and receiving on one socket (PX4 SITL, mavlink-router, a SIYI

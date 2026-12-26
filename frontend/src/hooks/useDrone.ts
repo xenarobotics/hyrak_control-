@@ -129,7 +129,7 @@ export function useDrone() {
             // A page-side relay (native radio, SIYI, SITL relay...) is still
             // running and pumping MAVLink, but this new session has no link
             // for it yet: ask again on the same relay (see relayRelink.ts).
-            const relinked = relinkRelay(data.session_id)
+            const relinked = relinkRelay(data.session_id, data.workspace_id)
             if (relinked) {
                 store.setTelemetryStatus('connecting')
                 console.info(`[socket] new session - linking the drone again through ${relinked}`)
@@ -156,6 +156,7 @@ export function useDrone() {
             // local radio so the user can reconnect cleanly. No-op otherwise.
             if (data.status === 'disconnected' || data.status === 'error') {
                 void stopBrowserSerial()
+                forgetLink()     // the server ended it: a restart must not take it back
             }
         }
 

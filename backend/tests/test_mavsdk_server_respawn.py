@@ -43,6 +43,14 @@ def _manager(monkeypatch, connect_results):
     monkeypatch.setattr(m, "start", start)
     monkeypatch.setattr(m, "_kill_mavsdk_by_pattern", lambda p: calls["killed"].append(p))
     monkeypatch.setattr(m, "mavsdk_server_running", lambda endpoint: False)
+    m._hardware_uid = "UID-A"
+    calls["uid_seen_connected"] = []
+
+    async def uid(drone=None):
+        # The link must not be usable while its identity is checked.
+        calls["uid_seen_connected"].append((m._connected, m._drone is not None, drone is not None))
+        return "UID-A"
+    monkeypatch.setattr(m, "get_hardware_uid", uid)
     return m, calls
 
 
@@ -60,6 +68,7 @@ async def test_dead_server_is_replaced_on_the_same_address(monkeypatch, caplog):
     await asyncio.wait_for(m._respawn_task, 1)
     assert calls["connect"] == [("udpin://127.0.0.1:56156", False)]
     assert calls["start"] == 1 and m._running and m._connected
+    assert calls["uid_seen_connected"] == [(False, False, True)]
     assert any("exited (code -9)" in r.message for r in caplog.records)
 
 
@@ -126,7 +135,7 @@ async def test_resumes_only_on_the_same_aircraft(monkeypatch):
     m, calls = _manager(monkeypatch, [True])
     m._hardware_uid = "UID-A"
 
-    async def uid():
+    async def uid(drone=None):
         return "UID-B"                                      # a different drone answers
     monkeypatch.setattr(m, "get_hardware_uid", uid)
     m._running = True
@@ -141,9 +150,18 @@ async def test_resumes_on_the_same_aircraft(monkeypatch):
     m, calls = _manager(monkeypatch, [True])
     m._hardware_uid = "UID-A"
 
-    async def uid():
+    async def uid(drone=None):
         return "UID-A"
     monkeypatch.setattr(m, "get_hardware_uid", uid)
     m._running = True
     await asyncio.wait_for(m._respawn_server(), 1)
     assert calls["start"] == 1 and m._running
+
+
+@pytest.mark.asyncio
+async def test_an_unidentified_aircraft_is_never_resumed(monkeypatch):
+    m, calls = _manager(monkeypatch, [True])
+    m._hardware_uid = None
+    m._running = True
+    await asyncio.wait_for(m._respawn_server(), 1)
+    assert calls["connect"] == [] and calls["start"] == 0 and not m._running

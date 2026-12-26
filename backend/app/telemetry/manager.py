@@ -432,6 +432,7 @@ class TelemetryManager:
         self._address = address
         self._vehicle_info_cache = None
         self._heartbeat_meta = {}
+        self._hardware_uid = None       # learned again for this link
 
         # Kill any stale mavsdk_server holding THIS address's port from a prior
         # session. Scoped to the endpoint so other drones' servers survive.
@@ -860,6 +861,13 @@ class TelemetryManager:
         self._target_sysid, self._target_sysid_learned = 1, False
         delay = self._RESPAWN_RETRY_S
         expect_uid = self._hardware_uid
+        if not expect_uid:
+            # Nothing to prove the replacement reaches the same aircraft.
+            logger.error(
+                f"mavsdk_server for {address} exited and the aircraft was never identified - "
+                f"link left down; reconnect to use it")
+            await self._stand_down()
+            return
         while True:
             if self._endpoint_taken():
                 logger.info(f"Another server now holds {address} - giving up the replacement")
@@ -869,22 +877,24 @@ class TelemetryManager:
             # hit another session's server on the same port.
             if await self.connect(address, kill_stale=False):
                 # The session's identity and drone_fly were decided for the
-                # aircraft identified at connect. Resume only on that one.
-                if expect_uid:
-                    self._hardware_uid = None
-                    uid = await self.get_hardware_uid()
-                    if uid != expect_uid:
-                        logger.error(
-                            f"mavsdk_server for {address} replaced, but the aircraft is "
-                            f"{uid or 'unidentified'}, not {expect_uid} - link left down; "
-                            f"reconnect to use it")
-                        if self._grpc_port:
-                            await asyncio.get_event_loop().run_in_executor(
-                                None, self._kill_mavsdk_by_pattern,
-                                f"mavsdk_server -p {self._grpc_port} ")
-                        self._hardware_uid = expect_uid
-                        await self._stand_down()
-                        return
+                # aircraft identified at connect. Resume only on that one,
+                # and keep the new link unusable (no _drone, not connected)
+                # until it is proven.
+                drone, self._drone, self._connected = self._drone, None, False
+                uid = await self.get_hardware_uid(drone)
+                self._hardware_uid = expect_uid
+                if uid != expect_uid:
+                    logger.error(
+                        f"mavsdk_server for {address} replaced, but the aircraft is "
+                        f"{uid or 'unidentified'}, not {expect_uid} - link left down; "
+                        f"reconnect to use it")
+                    if self._grpc_port:
+                        await asyncio.get_event_loop().run_in_executor(
+                            None, self._kill_mavsdk_by_pattern,
+                            f"mavsdk_server -p {self._grpc_port} ")
+                    await self._stand_down()
+                    return
+                self._drone, self._connected = drone, True
                 self._drain_commands()
                 await self.start()
                 logger.info(f"mavsdk_server for {address} replaced; telemetry running again")
@@ -3475,7 +3485,7 @@ class TelemetryManager:
     def address(self) -> str:
         return self._address
 
-    async def get_hardware_uid(self) -> Optional[str]:
+    async def get_hardware_uid(self, drone=None) -> Optional[str]:
         """
         The flight controller's factory-burned hardware UID (from MAVLink
         AUTOPILOT_VERSION via the MAVSDK Info plugin). Stable across reboots
@@ -3484,13 +3494,14 @@ class TelemetryManager:
         Info arrives shortly after the first heartbeat; retry briefly since
         we're called right after connect. Slow serial links get more slack.
         """
-        if not self._drone:
+        drone = drone or self._drone
+        if not drone:
             return None
         attempts = 6 if self._address.startswith("serial://") else 3
         for i in range(attempts):
             try:
                 ident = await asyncio.wait_for(
-                    self._drone.info.get_identification(), timeout=3.0
+                    drone.info.get_identification(), timeout=3.0
                 )
                 # PX4 pads the UID with a trailing NUL byte - Postgres (and
                 # any sane consumer) rejects NULs, so keep printable chars only.

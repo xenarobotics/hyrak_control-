@@ -11,13 +11,22 @@
 // (disconnectTelemetryLink), so it never relinks what the pilot let go of.
 
 import { getSocket } from '@/lib/socket'
+import { getUser } from '@/lib/auth'
+import { useDroneStore } from '@/store/drone'
 
-type Link = { event: string; payload: Record<string, unknown>; label: string }
+// scope: the account and workspace the link was made in. A new session for
+// anyone or anywhere else (sign-out, workspace switch) never inherits it.
+type Link = { event: string; payload: Record<string, unknown>; label: string; scope: string }
 let linked: Link | null = null
+
+function currentScope(workspaceId?: string | null): string {
+    const ws = workspaceId === undefined ? useDroneStore.getState().session?.workspace_id : workspaceId
+    return `${getUser()?.id ?? ''}|${ws ?? ''}`
+}
 
 /** A relay just sent connect_browser_serial with this source. */
 export function noteRelayLinked(source: string): void {
-    linked = { event: 'connect_browser_serial', payload: { source }, label: source }
+    linked = { event: 'connect_browser_serial', payload: { source }, label: source, scope: currentScope() }
 }
 
 /** A relay stopped; forget it if it was the linked one. */
@@ -27,10 +36,14 @@ export function noteRelayStopped(source: string): void {
 
 /** The page asked the server to open a link itself (RF bridge, address). */
 export function noteServerLink(event: string, payload: Record<string, unknown>): void {
-    linked = { event, payload: { ...payload }, label: event === 'connect_rf_bridge' ? 'the RF bridge' : String(payload.address ?? event) }
+    linked = {
+        event, payload: { ...payload }, scope: currentScope(),
+        label: event === 'connect_rf_bridge' ? 'the RF bridge' : String(payload.address ?? event),
+    }
 }
 
-/** The pilot let the link go: never ask for it again on its own. */
+/** The pilot let the link go, or the server ended it (another client took
+ *  the drone, a connect failed): never ask for it again on its own. */
 export function forgetLink(): void { linked = null }
 
 export const linkedRelaySource = (): string | null => linked?.label ?? null
@@ -40,9 +53,13 @@ let relinkedFor: string | null = null
 /** Ask the server for the link again on the same relay, once per session
  *  (several mounted useDrone hooks each see the same session_ready).
  *  Returns the source asked for, or null when there is nothing to do. */
-export function relinkRelay(sessionId: string): string | null {
+export function relinkRelay(sessionId: string, workspaceId?: string | null): string | null {
     if (!linked || relinkedFor === sessionId) return null
     relinkedFor = sessionId
+    if (linked.scope !== currentScope(workspaceId ?? null)) {
+        linked = null
+        return null
+    }
     getSocket().emit(linked.event, linked.payload)
     return linked.label
 }

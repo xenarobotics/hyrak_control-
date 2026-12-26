@@ -63,6 +63,9 @@ def test_the_uplink_host_setting_does_not_default_to_loopback():
     assert "DEFAULT_RF_UPLINK_HOST" in src
     line = next(ln for ln in src.splitlines() if "DEFAULT_RF_UPLINK_HOST =" in ln)
     assert "127.0.0.1" not in line and "localhost" not in line
+    # The only loopback default is the handheld's own build (wfb_tx on the
+    # same unit), and it is chosen only there.
+    assert "IS_EDGE ? EDGE_RF_UPLINK_HOST :" in line
 
 
 # --------------------------------------------------------------------------- #
