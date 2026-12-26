@@ -146,6 +146,9 @@ class TelemetryManager:
         self._snapshot = TelemetrySnapshot()
         self._warnings = None if fleet_mode else FlightWarnings()
         self._tasks: list[asyncio.Task] = []
+        # Replaces a mavsdk_server that exited under a running session; held
+        # outside _tasks because it cancels and recreates those.
+        self._respawn_task: Optional[asyncio.Task] = None
         self._command_queue: asyncio.Queue[DroneCommand] = asyncio.Queue(maxsize=5)
         self._running = False
         self._connected = False
@@ -709,6 +712,9 @@ class TelemetryManager:
                 # HEARTBEAT so COMMAND_LONG is addressed to the real vehicle.
                 asyncio.create_task(self._learn_target_sysid(),        name="tel_sysid"),
                 asyncio.create_task(self._flight_warnings_loop(),      name="tel_warnings"),
+                # A mavsdk_server that exits leaves every stream and command
+                # failing against a dead gRPC port; this starts a new one.
+                asyncio.create_task(self._server_watch(),               name="tel_server_watch"),
                 # Messages PX4 already sends on every link profile: reading
                 # them requests no rate and adds nothing to the radio.
                 *(asyncio.create_task(self._subscribe_raw(n), name=f"tel_raw_{n.lower()}")
@@ -719,12 +725,13 @@ class TelemetryManager:
 
     async def stop(self, kill_stale: bool = True):
         """Cleanly cancels all tasks and closes connection."""
+        respawn, self._respawn_task = self._respawn_task, None
+        if respawn is not None and respawn is not asyncio.current_task():
+            respawn.cancel()
+            await asyncio.gather(respawn, return_exceptions=True)
         self._running = False
         self._connected = False
-        for task in self._tasks:
-            task.cancel()
-        await asyncio.gather(*self._tasks, return_exceptions=True)
-        self._tasks.clear()
+        await self._cancel_tasks()
         self._local_tasks = []              # re-subscribed by the next boost_pose_rates
         self._pose_rates_boosted = False
         # Kill OUR OWN mavsdk_server, matched by its unique gRPC port - NOT by
@@ -739,6 +746,77 @@ class TelemetryManager:
             )
         self._drone = None
         logger.info("Telemetry stopped")
+
+    async def _cancel_tasks(self) -> None:
+        for task in self._tasks:
+            task.cancel()
+        await asyncio.gather(*self._tasks, return_exceptions=True)
+        self._tasks.clear()
+
+    def _server_exit_code(self) -> Optional[int]:
+        """Exit code of OUR mavsdk_server if it has exited (reaping it, so
+        it no longer sits <defunct>), else None. None too when MAVSDK did not
+        start the server itself."""
+        proc = getattr(self._drone, "_server_process", None) if self._drone else None
+        poll = getattr(proc, "poll", None)
+        if poll is None:
+            return None
+        try:
+            return poll()
+        except Exception:
+            return None
+
+    _SERVER_WATCH_S = 1.0
+    _RESPAWN_RETRY_S = 2.0
+    _RESPAWN_RETRY_MAX_S = 10.0
+
+    async def _server_watch(self) -> None:
+        """Notice our mavsdk_server exiting and hand off to _respawn_server.
+
+        On 26 Dec a ground unit's server died when the radio service it
+        listened through restarted; it stayed <defunct>, and every later
+        call (Level Horizon) failed with gRPC UNAVAILABLE until the pilot
+        pressed Disconnect / Connect."""
+        while self._running:
+            await asyncio.sleep(self._SERVER_WATCH_S)
+            code = self._server_exit_code()
+            if code is None or not self._running:
+                continue
+            logger.warning(
+                f"mavsdk_server for {self.link_label()} exited (code {code}) - "
+                f"starting a new one")
+            if self._respawn_task is None or self._respawn_task.done():
+                self._respawn_task = asyncio.create_task(
+                    self._respawn_server(), name="tel_server_respawn")
+            return
+
+    async def _respawn_server(self) -> None:
+        """New System + mavsdk_server on the same address, then the same
+        streams again. Retries until it connects or the session stops (stop()
+        cancels this task)."""
+        address = self._address
+        self._running = False
+        self._connected = False
+        self._snapshot.link_ok = False
+        await self._cancel_tasks()
+        self._local_tasks = []
+        self._pose_rates_boosted = False
+        self._drone = None
+        delay = self._RESPAWN_RETRY_S
+        while True:
+            # kill_stale=False: ours is gone, and an endpoint-wide kill could
+            # hit another session's server on the same port.
+            if await self.connect(address, kill_stale=False):
+                await self.start()
+                logger.info(f"mavsdk_server for {address} replaced; telemetry running again")
+                return
+            # A failed connect may have left a server running on its port.
+            if self._grpc_port:
+                await asyncio.get_event_loop().run_in_executor(
+                    None, self._kill_mavsdk_by_pattern, f"mavsdk_server -p {self._grpc_port} ")
+            logger.warning(f"mavsdk_server for {address}: reconnect failed - retrying in {delay:.0f}s")
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, self._RESPAWN_RETRY_MAX_S)
 
     # ------------------------------------------------------------------ #
     # Telemetry subscriptions                                              #
