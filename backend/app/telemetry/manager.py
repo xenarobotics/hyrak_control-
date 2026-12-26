@@ -3197,6 +3197,9 @@ class TelemetryManager:
         before = self._snapshot.flight_mode.mode
         command_no = getattr(self, "_mode_command_no", 0)
         self.last_action_error = None
+        pause = None
+        if mode == "HOLD" and self._airborne():
+            pause = asyncio.create_task(self._pause_in_place())
         try:
             # Proven plugin paths first - these ACK, so a refusal is reported
             # by MAVSDK rather than having to be inferred from telemetry.
@@ -3226,10 +3229,18 @@ class TelemetryManager:
                 if not await self._send_px4_mode(mode):
                     return False
         except ActionError as e:
-            self.last_action_error = await self._failure_reason(
-                e, sent, f"the drone refused to switch to {mode}"
-            )
-            logger.error(f"Set mode {mode} failed: {e} | {self.last_action_error}")
+            if pause is None or not await pause:
+                self.last_action_error = await self._failure_reason(
+                    e, sent, f"the drone refused to switch to {mode}"
+                )
+                logger.error(f"Set mode {mode} failed: {e} | {self.last_action_error}")
+                return False
+
+        if pause is not None and not await pause:
+            self.last_action_error = (
+                "the drone did not confirm that it stopped - press Hold again, "
+                "or take over with the RC")
+            logger.error("Hold sent, but the stop was not confirmed by the drone")
             return False
 
         confirmed = await self._mode_confirmed(
@@ -3261,6 +3272,45 @@ class TelemetryManager:
             f"met (no position estimate, no mission loaded, not armed)",
         )
         logger.warning(f"Mode {mode} not confirmed - still {actual}")
+        return False
+
+    def _airborne(self) -> bool:
+        # Fleet links do not subscribe to in_air: height decides there.
+        return bool(self._snapshot.flight_mode.is_in_air
+                    or self._snapshot.position.relative_altitude_m > 1.0)
+
+    async def _pause_in_place(self) -> bool:
+        """Stop where the drone is, also in the middle of a reposition.
+
+        A move, climb or turn is a DO_REPOSITION, and PX4 flies it IN Hold
+        mode. Asking for Hold then changes no mode, so loiter is not
+        activated again and the drone flies on to its target (navigator
+        loiter.cpp: only on_activation sets the stop point). A DO_REPOSITION
+        with every coordinate NaN is PX4's own pause: it brakes and holds.
+        This is what QGroundControl's Pause sends.
+
+        The NaNs go out as JSON null: mavlink_direct rejects a NaN literal
+        and turns the string "NaN" into 0 (checked on the wire 2026-12-26),
+        and 0 / 0 would be a real place to fly to."""
+        from app.telemetry.mav_command import send_command
+        fields = {
+            "target_system": self._target_sysid, "target_component": 1,
+            "command": 192, "confirmation": 0,      # MAV_CMD_DO_REPOSITION
+            "param1": -1.0,                         # default speed
+            "param2": 1.0,                          # change mode to Hold
+            "param3": 0.0,
+            "param4": None, "param5": None, "param6": None, "param7": None,
+        }
+        for _ in range(2):
+            sent = time.monotonic()
+            out = await send_command(self, fields, ack_timeout=1.0)
+            if out.accepted:
+                # Outside the geofence the navigator refuses it after the ACK.
+                refusal = await self._reposition_refusal(sent, words=("reposition",))
+                if refusal:
+                    logger.warning(f"Pause refused by the FC: {refusal}")
+                return not refusal
+            logger.warning(f"Pause not accepted: {out.words}")
         return False
 
     async def _send_px4_mode(self, mode: str) -> bool:
