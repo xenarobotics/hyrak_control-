@@ -151,7 +151,7 @@ def parse_reply(text: str) -> Optional[Tuple[str, Any]]:
 
 NOT_UNDERSTOOD = ("Sorry, I didn't get that. Try hold, land, come back, take off to 10 metres, "
                   "go up 5 metres, or battery. Say help for more.")
-HELP = ("I can hold, land, come back home, take off, climb or descend, move a set distance, "
+HELP = ("I can hold, land, come back home, take off, climb or descend, turn, move a set distance, "
         "follow or track something, follow you, orbit, survey, count what I see, describe the "
         "view, and tell you the battery, altitude, speed or distance home. Anything that moves "
         "the drone waits for your yes.")
@@ -244,6 +244,35 @@ def parse_local(text: str) -> Optional[Plan]:
                     r"(?: a (?:bit|little))?", t) or t in ("climb", "ascend", "descend", "higher", "lower"):
         return _plan("change_altitude")
 
+    # ── turning in place ──
+    _deg = r"(?:\s*(?:degrees?|deg)\b)?"
+    m = re.fullmatch(r"(?:turn|rotate|yaw|spin|swing)(?: (?:the drone|it))?(?: to the)? (left|right)(?: by)? "
+                     + _NUM + _deg, t) or \
+        re.fullmatch(r"(?:turn|rotate|yaw|spin|swing)(?: (?:the drone|it))?(?: by)? " + _NUM + _deg
+                     + r"(?: to the)? (left|right)", t)
+    if m:
+        g = m.groups()
+        side, deg = (g[0], g[1]) if g[0] in ("left", "right") else (g[1], g[0])
+        return _plan("yaw", degrees=float(deg) if side == "right" else -float(deg))
+    m = re.fullmatch(r"(?:yaw|rotate|turn)(?: by)? " + _NUM + _deg, t)
+    if m:
+        return _plan("yaw", degrees=float(m.group(1)))
+    if re.fullmatch(r"(?:turn|spin|rotate|swing)(?: (?:the drone|it))? around|do a 180|about face", t):
+        return _plan("yaw", degrees=180.0)
+    m = re.fullmatch(r"(?:face|turn to face|point|look|turn to)(?: (?:to|towards|toward))?(?: the)? "
+                     r"(north|north east|northeast|east|south east|southeast|south|south west|southwest|"
+                     r"west|north west|northwest)", t)
+    if m:
+        k = m.group(1).replace(" ", "")
+        heading = {"north": 0, "northeast": 45, "east": 90, "southeast": 135, "south": 180,
+                   "southwest": 225, "west": 270, "northwest": 315}[k]
+        return _plan("yaw", heading_deg=float(heading))
+    m = re.fullmatch(r"(?:face|turn to|set heading(?: to)?|heading)(?: heading)? " + _NUM + _deg, t)
+    if m:
+        return _plan("yaw", heading_deg=float(m.group(1)))
+    if re.fullmatch(r"(?:turn|rotate|yaw|spin)(?: (?:the drone|it))?(?:(?: to the)? (?:left|right))?", t):
+        return _plan("yaw")          # how far: the argument check asks
+
     # ── relative moves ──
     m = re.fullmatch(r"(?:move|go|fly|head|come|shift|slide|step)(?: the drone)? (forward|forwards|ahead|"
                      r"back|backward|backwards|left|right)(?: by)? " + _NUM + _UNIT, t) or \
@@ -319,6 +348,11 @@ def parse_local(text: str) -> Optional[Plan]:
     topic = status_topic(t)
     if topic is not None:
         return _plan("status", topic=topic)
+
+    # ── number plates ──
+    if re.match(r"(?:what|which|read|tell me|can you (?:read|see)|do you see|show me)\b.*"
+                r"\b(?:number ?|licen[cs]e |registration )?(?:plates?|registration)\b", words):
+        return _plan("describe", question=text.strip()[:skills.TEXT_MAX])
 
     # ── counts ──
     m = re.fullmatch(r"(?:count|number of)(?: all)?(?: the)? (.+?)(?: (?:in view|in frame|you see|you can see|"

@@ -35,6 +35,7 @@ Hooks (called from elsewhere, cheap when Copilot is off):
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import logging
 from functools import partial
 import math
@@ -50,11 +51,38 @@ from app.copilot import planner as _planner
 from app.copilot import skills, stt, survey, vision
 from app.copilot.models import UNLOAD_AFTER_S
 
+# The pilot's clip this reply answers: an id the client sends with each
+# copilot_audio / copilot_text, echoed on every message and card produced
+# while handling it. A client that confirms cards by itself (the ground
+# unit's Auto) matches on it, so a late card, or one answering an earlier
+# clip, is never confirmed in its place. Background tasks start with none.
+_clip: "contextvars.ContextVar[Optional[str]]" = contextvars.ContextVar("copilot_clip", default=None)
+_CLIP_RE = re.compile(r"[A-Za-z0-9_.:-]{1,64}")
+
+
+def clean_clip(v) -> Optional[str]:
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        v = str(v)
+    if not isinstance(v, str):
+        return None
+    v = v.strip()
+    return v if _CLIP_RE.fullmatch(v) else None
+
+
+def clean_takeoff_default(v) -> Optional[float]:
+    """The client's own take-off height for a "take off" with no height
+    (the ground unit's setting), or None when it is not a usable one."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return None
+    f = float(v)
+    return f if skills.TAKEOFF_MIN <= f <= skills.TAKEOFF_MAX else None
+
 logger = logging.getLogger("verocore.copilot")
 
 CARD_TTL_S = 15.0
 FRAME_FRESH_S = 3.0
 TRACKS_FRESH_S = 2.0
+PLATES_FRESH_S = 10.0       # a plate read this recent still answers "what is the plate"
 MODE_WAIT_S = 15.0
 MATCH_IOU = 0.3
 FOLLOW_ME_STANDOFF_M = 10.0
@@ -156,6 +184,8 @@ class State:
     # conversation back with copilot_sync instead of losing a reply.
     log: "OrderedDict[str, dict]" = field(default_factory=OrderedDict)
     card_log: "OrderedDict[str, dict]" = field(default_factory=OrderedDict)
+    takeoff_default_m: Optional[float] = None    # the client's own default, if it sent one
+    plates: Dict[str, Dict[str, Any]] = field(default_factory=dict)   # track id -> the latest read
 
 
 _states: Dict[str, State] = {}
@@ -204,7 +234,9 @@ def _analyzer(session_id: str):
 
 def _spawn(coro) -> None:
     try:
-        asyncio.get_running_loop().create_task(coro)
+        ctx = contextvars.copy_context()
+        ctx.run(_clip.set, None)       # a task's later messages answer no clip
+        asyncio.get_running_loop().create_task(coro, context=ctx)
     except RuntimeError:
         coro.close()
 
@@ -271,6 +303,9 @@ async def say(session_id: str, text: str, *, role: str = "copilot", status: str 
     if speak is None:
         speak = role == "copilot" and status != "thinking"
     payload["speak"] = bool(speak)
+    clip = _clip.get()
+    if clip:
+        payload["clip"] = clip
     if card is not None:
         payload["card"] = card
     _log(session_id, payload)
@@ -476,6 +511,9 @@ def _card(kind: str, title: str, lines: List[str], skill: str, args: dict, *, mo
     c = {"token": secrets.token_urlsafe(12), "kind": kind, "title": title, "lines": lines,
          "moves": moves, "expires_at": time.time() + CARD_TTL_S, "skill": skill,
          "args": _public_args(args)}
+    clip = _clip.get()
+    if clip:
+        c["clip"] = clip
     if candidates is not None:
         c["candidates"] = candidates
     if preview is not None:
@@ -527,7 +565,8 @@ async def _card_stale(session, c: dict) -> Optional[str]:
         east = (now[1] - then[1]) * 111_320.0 * math.cos(math.radians(now[0]))
         if math.hypot(north, east) > CARD_MOVED_M:
             return "the drone has moved since I made this plan"
-    if skill == "move" and (c["args"].get("forward_m") or c["args"].get("right_m")):
+    if (skill == "move" and (c["args"].get("forward_m") or c["args"].get("right_m"))) or \
+            (skill == "yaw" and c["args"].get("degrees") is not None):
         turn = abs((_heading(tel) - float(at.get("heading") or 0.0) + 180.0) % 360.0 - 180.0)
         if turn > CARD_TURNED_DEG:
             return "the drone has turned since I made this plan"
@@ -646,7 +685,32 @@ IMMEDIATE = frozenset({"hold", "stop_task", "land", "return_home", "status"})
 LOCAL_FIRST = frozenset({"describe", "count"})
 
 
-async def handle_audio(session, audio, mime: str = "") -> None:
+async def handle_audio(session, audio, mime: str = "", *, clip=None,
+                       takeoff_default_m=None) -> None:
+    token = _clip.set(clean_clip(clip))
+    try:
+        _note_takeoff_default(session, takeoff_default_m)
+        await _handle_audio(session, audio, mime)
+    finally:
+        _clip.reset(token)
+
+
+def _note_takeoff_default(session, v) -> None:
+    alt = clean_takeoff_default(v)
+    if alt is not None:
+        _states.setdefault(session.session_id, State()).takeoff_default_m = alt
+
+
+async def handle_text(session, text, *, clip=None, takeoff_default_m=None) -> None:
+    token = _clip.set(clean_clip(clip))
+    try:
+        _note_takeoff_default(session, takeoff_default_m)
+        await _handle_text(session, text)
+    finally:
+        _clip.reset(token)
+
+
+async def _handle_audio(session, audio, mime: str = "") -> None:
     sid = session.session_id
     if not enabled(sid):
         await refuse(sid, "Copilot is off. Switch it on first.")
@@ -685,10 +749,10 @@ async def handle_audio(session, audio, mime: str = "") -> None:
     if not text.strip():
         await say(sid, "I didn't catch that. Try again.", status="refused")
         return
-    await handle_text(session, text)
+    await _handle_text(session, text)
 
 
-async def handle_text(session, text) -> None:
+async def _handle_text(session, text) -> None:
     sid = session.session_id
     if not enabled(sid):
         await refuse(sid, "Copilot is off. Switch it on first.")
@@ -775,8 +839,12 @@ async def run_plan(session, plan: _planner.Plan, said: str = "",
         await say(sid, plan.reply or "Okay.", msg_id=msg_id)
         _remember(st, said, plan.reply)
         return
+    raw = plan.args
+    if plan.skill == "takeoff" and (raw or {}).get("altitude_m") is None \
+            and st.takeoff_default_m is not None:
+        raw = {**(raw or {}), "altitude_m": st.takeoff_default_m}
     try:
-        args = skills.validate(plan.skill, plan.args)
+        args = skills.validate(plan.skill, raw)
     except skills.ArgError as e:
         text = f"I can't do that: {e}."
         await say(sid, text, msg_id=msg_id, status="refused")
@@ -874,6 +942,11 @@ def _move_target(tel, forward: float, right: float, north_m: float = 0.0, east_m
     return lat, lng, pos[2], (pos[0], pos[1])
 
 
+def _compass(deg: float) -> str:
+    names = ("north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west")
+    return names[int(((deg % 360.0) + 22.5) // 45.0) % 8]
+
+
 def _fmt(v: float) -> str:
     return f"{v:g}"
 
@@ -921,6 +994,24 @@ async def _prepare(session, tel, skill: str, args: dict):
         return None, {"title": f"{verb} to {target:.0f} m",
                       "lines": [f"From {pos[2]:.0f} m to {target:.0f} m, holding position."],
                       "hidden": {"_target_alt": target}}
+    if skill == "yaw":
+        if pos is None:
+            return "no_position", None
+        now = _heading(tel)
+        target = args.get("heading_deg")
+        if target is None:
+            target = (now + args["degrees"]) % 360.0
+        turn = (target - now + 540.0) % 360.0 - 180.0      # the way PX4 turns: the short way
+        if args.get("degrees") is not None:
+            d = args["degrees"]
+            title = "Turn around" if abs(d) == 180 else f"Turn {'right' if d > 0 else 'left'} {_fmt(abs(d))}°"
+        else:
+            title = f"Face {_compass(target)}"
+        side = "right" if turn > 0 else "left"
+        return None, {"title": title,
+                      "lines": [f"Turns {abs(turn):.0f}° {side} in place to face {target:.0f}° "
+                                f"({_compass(target)}). Keeps position and altitude."],
+                      "hidden": {"_heading": target}}
     if skill == "move":
         mt = _move_target(tel, args["forward_m"], args["right_m"],
                           args.get("north_m", 0.0), args.get("east_m", 0.0))
@@ -1127,6 +1218,13 @@ async def _run(session, tel, skill: str, args: dict):
         if not await tel.goto_altitude(target):
             return False, f"Not done: {skills.reason('failed', tel)}."
         return True, f"Going to {target:.0f} metres."
+    if skill == "yaw":
+        await _end_task_for_new_command(sid)
+        if not hasattr(tel, "turn_to_heading"):
+            return False, f"Not done: {skills.reason('not_supported')}."
+        if not await tel.turn_to_heading(float(args["_heading"])):
+            return False, f"Not done: {skills.reason('failed', tel)}."
+        return True, f"Turning to face {args['_heading']:.0f} degrees."
     if skill == "move":
         await _end_task_for_new_command(sid)
         if not await tel.goto_custom_rtl(args["_lat"], args["_lng"], args["_alt"]):
@@ -1366,6 +1464,36 @@ def note_frame(session_id: str, frame) -> None:
     st.frame, st.frame_t = frame, time.monotonic()
 
 
+def note_plates(st: State, meta: Dict[str, Any]) -> None:
+    """Number plates the vehicle trackers read, kept while they are recent."""
+    now = time.monotonic()
+    for v in meta.get("vehicles") or []:
+        if v.get("plate") and v.get("track_id") is not None:
+            color = v.get("color") if v.get("color") not in (None, "unknown") else ""
+            st.plates[str(v["track_id"])] = {
+                "plate": str(v["plate"]), "strong": bool(v.get("plate_strong")), "t": now,
+                "label": " ".join(x for x in (color, v.get("type") or "vehicle") if x)}
+    if st.plates:
+        st.plates = {k: p for k, p in st.plates.items() if now - p["t"] < PLATES_FRESH_S}
+
+
+_PLATE_Q = re.compile(r"(?i)\b(?:plates?|registration)\b")
+
+
+def plates_text(st: State) -> Optional[str]:
+    """The recent plate reads as a sentence, or None with none."""
+    now = time.monotonic()
+    fresh = sorted((p for p in st.plates.values() if now - p["t"] < PLATES_FRESH_S),
+                   key=lambda p: (not p["strong"], -p["t"]))
+    if not fresh:
+        return None
+    said = [f"{p['label']}: {p['plate']}" + ("" if p["strong"] else ", not certain")
+            for p in fresh[:4]]
+    more = f" And {len(fresh) - 4} more." if len(fresh) > 4 else ""
+    text = ". ".join(said)
+    return text[0].upper() + text[1:] + "." + more
+
+
 def tracks_from_meta(mode: str, meta: Dict[str, Any]) -> List[Dict[str, Any]]:
     """[{id, box, kind, label}] from a built-in tracker's cv_results."""
     out: List[Dict[str, Any]] = []
@@ -1396,6 +1524,7 @@ def on_result(session_id: str, mode: str, meta: Dict[str, Any], capture=None, fr
     st.counts = {k: meta.get(k) for k in ("person_count", "vehicles_in_frame", "vehicle_types",
                                           "count", "counts") if meta.get(k) is not None}
     st.counts["_mode"], st.counts["_t"] = mode, time.monotonic()
+    note_plates(st, meta)
     if capture:
         st.frame_w = int(capture.get("width") or st.frame_w or 0)
         st.frame_h = int(capture.get("height") or st.frame_h or 0)
@@ -2062,6 +2191,13 @@ async def do_describe(session, question: str, msg_id: Optional[str]) -> str:
         text = "The video stopped, so I can't look."
         await say(sid, text, msg_id=msg_id, status="refused")
         return text
+    # The vehicle modes read plates from crops over many frames; one whole
+    # frame cannot match that, so their reads answer first.
+    if _PLATE_Q.search(question or ""):
+        read = plates_text(st)
+        if read:
+            await say(sid, read, msg_id=msg_id)
+            return read
     c = claude()
     if c is not None:
         jpeg = await asyncio.get_running_loop().run_in_executor(None, _jpeg, frame)

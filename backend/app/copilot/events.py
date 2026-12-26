@@ -45,7 +45,8 @@ def register_copilot_events(sio, session_manager, vision_pool=None) -> None:
         if session is None:
             return
         d = _data(data)
-        await service.handle_audio(session, d.get("audio"), str(d.get("mime") or "")[:80])
+        await service.handle_audio(session, d.get("audio"), str(d.get("mime") or "")[:80],
+                                   clip=d.get("clip"), takeoff_default_m=d.get("takeoff_default_m"))
 
     @sio.on("copilot_text")
     async def on_copilot_text(sid, data):
@@ -53,10 +54,12 @@ def register_copilot_events(sio, session_manager, vision_pool=None) -> None:
         session = session_manager.get_by_socket(sid)
         if session is None:
             return
-        text = _data(data).get("text")
+        d = _data(data)
+        text = d.get("text")
         if not isinstance(text, str):
             return
-        await service.handle_text(session, text[:service.MAX_TEXT])
+        await service.handle_text(session, text[:service.MAX_TEXT], clip=d.get("clip"),
+                                  takeoff_default_m=d.get("takeoff_default_m"))
 
     @sio.on("copilot_confirm")
     async def on_copilot_confirm(sid, data):

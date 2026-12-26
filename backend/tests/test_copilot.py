@@ -314,6 +314,10 @@ class Tel:
         self.calls.append(("goto", round(lat, 6), round(lng, 6), alt))
         return self.ok
 
+    async def turn_to_heading(self, heading):
+        self.calls.append(("turn", heading))
+        return self.ok
+
     async def arm(self):
         self.calls.append("arm")
         self.snapshot.flight_mode.is_armed = True
@@ -1736,3 +1740,99 @@ async def test_no_link_and_on_the_ground_are_said_plainly(rig):
     rig.tel.snapshot.flight_mode.is_armed = False
     await service.handle_text(rig.s, "come back")
     assert last(rig)["text"] == "I can't come back: the drone is not flying."
+
+
+# ── voice on the ground unit: clip ids, its own take-off height, turning, plates ──
+
+@pytest.mark.parametrize("said, args", [
+    ("turn left 45", {"degrees": -45.0}),
+    ("Turn to the right forty five degrees.", {"degrees": 45.0}),
+    ("yaw 90 degrees", {"degrees": 90.0}),
+    ("rotate 20 degrees to the left", {"degrees": -20.0}),
+    ("turn around", {"degrees": 180.0}),
+    ("face north east", {"heading_deg": 45.0}),
+])
+def test_turn_phrases(said, args):
+    p = planner.parse_local(said)
+    assert (p.skill, p.args) == ("yaw", args)
+
+
+def test_head_north_is_not_a_turn():
+    p = planner.parse_local("head north")
+    assert p is None or p.skill != "yaw"
+
+
+@pytest.mark.parametrize("args", [{}, {"degrees": 0}, {"degrees": 270}, {"heading_deg": 360},
+                                  {"degrees": 10, "heading_deg": 10}])
+def test_bad_turns_are_refused(args):
+    with pytest.raises(skills.ArgError):
+        skills.validate("yaw", args)
+
+
+async def test_a_turn_is_confirmed_then_flown_from_the_heading_now(rig):
+    await on(rig)                                            # heading 90
+    await service.handle_text(rig.s, "turn left 45", clip="c-1")
+    c = card(rig)
+    assert c["skill"] == "yaw" and c["moves"] is True and c["title"] == "Turn left 45°"
+    assert not rig.tel.calls
+    await service.confirm(rig.s, c["token"], True)
+    assert ("turn", 45.0) in rig.tel.calls
+
+
+async def test_a_turn_card_goes_stale_when_the_drone_has_turned(rig):
+    await on(rig)
+    await service.handle_text(rig.s, "turn right 45")
+    rig.tel.snapshot.heading_deg = 180.0
+    await service.confirm(rig.s, card(rig)["token"], True)
+    assert not [c for c in rig.tel.calls if c[0] == "turn"]
+
+
+async def test_the_clip_id_is_on_the_pilot_message_and_its_card_only(rig):
+    await on(rig)
+    await service.handle_text(rig.s, "land", clip="clip-7")
+    pilot = [m for m in rig.sio.of("copilot_message") if m["role"] == "pilot"][-1]
+    assert pilot["clip"] == "clip-7"
+    assert card(rig)["clip"] == "clip-7" and last(rig)["clip"] == "clip-7"
+    await service.handle_text(rig.s, "return home")          # no id sent: none echoed
+    assert "clip" not in card(rig) and "clip" not in last(rig)
+    await service.handle_text(rig.s, "land", clip="<bad id>")
+    assert "clip" not in card(rig)
+
+
+async def test_background_work_does_not_carry_the_clip(rig):
+    seen = []
+
+    async def later():
+        seen.append(service._clip.get())
+    token = service._clip.set("c-9")
+    try:
+        service._spawn(later())
+        await asyncio.sleep(0)
+    finally:
+        service._clip.reset(token)
+    assert seen == [None]
+
+
+async def test_take_off_without_a_height_uses_the_clients_own_default(rig):
+    await on(rig)
+    rig.tel.snapshot.flight_mode.is_in_air = False
+    await service.handle_text(rig.s, "take off", takeoff_default_m=2)
+    assert card(rig)["args"]["altitude_m"] == 2.0
+    await service.handle_text(rig.s, "take off to 15 metres", takeoff_default_m=2)
+    assert card(rig)["args"]["altitude_m"] == 15.0
+    assert service.clean_takeoff_default(500) is None and service.clean_takeoff_default("2") is None
+
+
+async def test_plate_questions_use_the_trackers_reads(rig):
+    await on(rig)
+    st = service.state("sess-1")
+    service.note_plates(st, {"vehicles": [
+        {"track_id": 3, "type": "car", "color": "white", "plate": "TS09AB1234", "plate_strong": True},
+        {"track_id": 4, "type": "truck", "color": "unknown", "plate": "TS0", "plate_strong": False},
+        {"track_id": 5, "type": "car", "plate": None}]})
+    assert service.plates_text(st) == "White car: TS09AB1234. truck: TS0, not certain."
+    for p in st.plates.values():
+        p["t"] -= 60
+    assert service.plates_text(st) is None
+    assert planner.parse_local("what is the number plate").skill == "describe"
+    assert planner.parse_local("follow the car with the plate TS09").skill == "follow"

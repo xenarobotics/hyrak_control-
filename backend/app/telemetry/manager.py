@@ -1696,6 +1696,35 @@ class TelemetryManager:
             logger.error(f"Custom RTL failed: {e}")
             return False
 
+    @_claims_mode_change
+    async def turn_to_heading(self, heading_deg: float) -> bool:
+        """Turn in place to face heading_deg (0 north, 90 east), holding the
+        current position and altitude: MAV_CMD_DO_REPOSITION with only the
+        yaw changed (MAVSDK goto_location; PX4 turns the short way)."""
+        pos = self._snapshot.position
+        if pos.latitude_deg == 0.0 and pos.longitude_deg == 0.0:
+            logger.warning("Turn refused - no position yet")
+            return False
+        if not pos.absolute_altitude_m:
+            logger.warning("Turn refused - altitude unknown")
+            return False
+        self.last_action_error = None
+        try:
+            sent = time.monotonic()
+            await self._drone.action.goto_location(
+                pos.latitude_deg, pos.longitude_deg, float(pos.absolute_altitude_m),
+                float(heading_deg) % 360.0)
+            refusal = await self._reposition_refusal(sent)
+            if refusal:
+                self.last_action_error = refusal
+                logger.warning(f"Turn refused by the FC: {refusal}")
+                return False
+            logger.info(f"Turn to heading {heading_deg:.0f} commanded")
+            return True
+        except Exception as e:
+            logger.error(f"Turn failed: {e}")
+            return False
+
     _REPOSITION_REFUSAL_WAIT_S = 0.8
 
     async def _reposition_refusal(self, since: float,

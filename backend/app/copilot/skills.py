@@ -37,10 +37,16 @@ SKILLS: Dict[str, Skill] = {s.name: s for s in [
     Skill("land", True, True, True, "Land where the drone is."),
     Skill("return_home", True, True, True, "Return to the home point and land (RTL)."),
     Skill("takeoff", True, True, False,
-          "Arm if needed and take off to altitude_m metres above home (2 to 120)."),
+          "Arm if needed and take off to altitude_m metres above home (2 to 120). Set "
+          "altitude_m to null when the pilot gives no height: the pilot's own default is used."),
     Skill("change_altitude", True, True, True,
           "Climb or descend: delta_m metres relative (positive is up), or to altitude_m "
           "metres above home. Give exactly one of the two."),
+    Skill("yaw", True, True, True,
+          "Turn the drone in place, keeping position and altitude. Either degrees relative to "
+          "its heading, -180 to 180 (positive turns right, clockwise; negative turns left; 180 "
+          "turns around), or heading_deg 0 to 359 to face a compass heading (0 north, 90 east). "
+          "Give exactly one of the two and set the other to null."),
     Skill("move", True, True, True,
           "Fly a set distance, keeping altitude. Either relative to the drone's heading: "
           "forward_m (negative is back) and right_m (negative is left); or by compass: "
@@ -141,6 +147,17 @@ def validate(skill: str, args: Optional[Dict[str, Any]]) -> Dict[str, Any]:
                 raise ArgError("a climb of 0 metres does nothing")
             return {"delta_m": _between(d, -TAKEOFF_MAX, TAKEOFF_MAX, "The climb (metres)")}
         return {"altitude_m": _between(alt, TAKEOFF_MIN, TAKEOFF_MAX, "The altitude (metres)")}
+    if skill == "yaw":
+        d, h = _num(a.get("degrees"), "degrees"), _num(a.get("heading_deg"), "heading")
+        if (d is None) == (h is None):
+            raise ArgError("say how far to turn, like right 45 degrees, or which way to face")
+        if d is not None:
+            if d == 0:
+                raise ArgError("a turn of 0 degrees does nothing")
+            return {"degrees": _between(d, -180.0, 180.0, "The turn (degrees)")}
+        if not (0.0 <= h < 360.0):
+            raise ArgError("the heading must be between 0 and 359 degrees")
+        return {"heading_deg": h}
     if skill == "move":
         f = _num(a.get("forward_m"), "forward") or 0.0
         r = _num(a.get("right_m"), "right") or 0.0
@@ -211,7 +228,8 @@ _INPUTS: Dict[str, Dict[str, Any]] = {
     "hold": _obj({}),
     "land": _obj({}),
     "return_home": _obj({}),
-    "takeoff": _obj({"altitude_m": _NUM}),
+    "takeoff": _obj({"altitude_m": _NUM_OR_NULL}),
+    "yaw": _obj({"degrees": _NUM_OR_NULL, "heading_deg": _NUM_OR_NULL}),
     "change_altitude": _obj({"delta_m": _NUM_OR_NULL, "altitude_m": _NUM_OR_NULL}),
     "move": _obj({"forward_m": _NUM, "right_m": _NUM, "north_m": _NUM, "east_m": _NUM}),
     "follow": _obj({"target": _STR}),
