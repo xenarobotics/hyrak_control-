@@ -72,12 +72,21 @@ def command_fields(target_sysid: int, command: int, **params: float) -> dict:
     return out
 
 
-def _ack_of(msg, command: int) -> Optional[int]:
+def _ack_of(msg, command: int, our_sysid: Optional[int] = None) -> Optional[int]:
     try:
         f = json.loads(getattr(msg, "fields_json", "") or "{}")
     except (TypeError, ValueError):
         return None
     if not isinstance(f, dict) or int(f.get("command", -1)) != int(command):
+        return None
+    # On a shared radio every ground station hears every ACK. One addressed
+    # to ANOTHER ground station (the cloud at 245 while this is the unit at
+    # 246, or the other way round) is not ours. 0 = unaddressed: accepted.
+    try:
+        target = int(f.get("target_system") or 0)
+    except (TypeError, ValueError):
+        target = 0
+    if our_sysid and target and target != int(our_sysid):
         return None
     try:
         return int(f.get("result"))
@@ -101,7 +110,7 @@ async def send_command(tel, fields: dict, *, ack_timeout: float = 3.0, final: bo
     async def _listen():
         try:
             async for msg in direct.message("COMMAND_ACK"):
-                r = _ack_of(msg, command)
+                r = _ack_of(msg, command, getattr(tel, "_sysid", None))
                 if r is None or (final and r == IN_PROGRESS):
                     continue
                 if not got.done():

@@ -105,6 +105,9 @@ class TelemetryManager:
     # Staff commands (mode changes, actions, manual control) are unaffected.
     automation_locked: bool = False
     _target_sysid: int = 1
+    #: Our MAVLink system id as a ground station: the cloud, and the edge profile.
+    GCS_SYSID = 245
+    EDGE_GCS_SYSID = 246
     _target_sysid_learned: bool = False
     # Config > Vehicle: the autopilot HEARTBEAT's flight stack and vehicle
     # type, and the AUTOPILOT_VERSION read (cached per link, it never changes
@@ -117,7 +120,7 @@ class TelemetryManager:
     def __init__(self, on_update: Optional[Callable[[dict], None]] = None, fleet_mode: bool = False,
                  on_fc_message: Optional[Callable[[dict], None]] = None,
                  on_pilot_override: Optional[Callable[[str], None]] = None,
-                 sysid: int = 245):
+                 sysid: Optional[int] = None):
         self._drone: Optional[System] = None
         # The MAVLink system id this link identifies itself with. Two ground
         # stations on one aircraft MUST differ here: PX4 routes a reply to the
@@ -125,6 +128,13 @@ class TelemetryManager:
         # browser session both used MAVSDK's default 245 the session's
         # identity read, geofence and mission uploads all timed out - PX4 was
         # answering them down the fleet's socket.
+        #
+        # The handheld's own backend (edge profile) is a SECOND ground station
+        # on the same radio as the cloud it relays for, so it takes 246 and
+        # the cloud keeps MAVSDK's 245. Fleet links pass 200+i.
+        if sysid is None:
+            from app.config import is_edge
+            sysid = self.EDGE_GCS_SYSID if is_edge() else self.GCS_SYSID
         self._sysid = int(sysid)
         self._on_update = on_update
         # Called with the mode PX4 moved to, the moment the aircraft leaves
