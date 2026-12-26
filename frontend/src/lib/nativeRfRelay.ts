@@ -33,6 +33,7 @@
 // pinRemote - always send to 14551, never to whoever was last heard from.
 
 import { getSocket } from '@/lib/socket'
+import { noteRelayLinked, noteRelayStopped } from '@/lib/relayRelink'
 import { startHyrakRegistration, stopHyrakRegistration } from '@/lib/hyrakRegister'
 import { isDesktopApp, nativeBridge, type BridgeEvent } from '@/lib/nativeBridge'
 import { getRfDownlinkPort, getRfUplinkPort, getRfUplinkHost, getRfFanoutPort, isRfUplinkAuto } from '@/lib/rfBridge'
@@ -158,10 +159,12 @@ export async function startNativeRfRelay(
     registerLocalLink(localSend)
     // Same event every other telemetry path sends - from here they are identical.
     socket.emit('connect_browser_serial', { source: 'native-rf' })
+    noteRelayLinked('native-rf')
     active = true
 }
 
 export async function stopNativeRfRelay(): Promise<void> {
+    noteRelayStopped('native-rf')
     active = false
     sawTraffic = false
     if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null }

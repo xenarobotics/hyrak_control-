@@ -26,6 +26,7 @@
 // supported combination, not a special case.
 
 import { getSocket } from '@/lib/socket'
+import { noteRelayLinked, noteRelayStopped } from '@/lib/relayRelink'
 import { isDesktopApp, nativeBridge, type BridgeEvent } from '@/lib/nativeBridge'
 import { feedLocal, registerLocalLink, unregisterLocalLink } from '@/lib/localLink'
 
@@ -171,10 +172,12 @@ export async function startNativeSerial(
     registerLocalLink(localSend)
     // Same event a Web Serial radio sends - from here the paths are identical.
     socket.emit('connect_browser_serial', { source: 'native-serial' })
+    noteRelayLinked('native-serial')
     active = true
 }
 
 export async function stopNativeSerial(): Promise<void> {
+    noteRelayStopped('native-serial')
     active = false
     sawTraffic = false
     if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null }

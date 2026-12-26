@@ -10,6 +10,7 @@
 // granted radio currently plugged in, and connecting needs no popup.
 
 import { getSocket } from '@/lib/socket'
+import { noteRelayLinked, noteRelayStopped } from '@/lib/relayRelink'
 import { feedLocal, registerLocalLink, unregisterLocalLink } from '@/lib/localLink'
 
 export type SerialPortLike = {
@@ -164,6 +165,7 @@ export async function startBrowserSerial(radio: SerialPortLike, baudRate = 57600
     // The backend waits for the drone's heartbeat to arrive through this
     // relay, so start pumping bytes immediately - don't wait for status.
     socket.emit('connect_browser_serial', { source: 'web-serial' })
+    noteRelayLinked('web-serial')
     void readLoop()
 }
 
@@ -218,6 +220,7 @@ function onDownlink(data: ArrayBuffer) {
 }
 
 export async function stopBrowserSerial(): Promise<void> {
+    noteRelayStopped('web-serial')
     if (!active && !port) return
     active = false
     getSocket().off('serial_downlink', onDownlink)

@@ -11,6 +11,7 @@
 // needed zero backend changes.
 
 import { getSocket } from '@/lib/socket'
+import { noteRelayLinked, noteRelayStopped } from '@/lib/relayRelink'
 import { feedLocal, registerLocalLink, unregisterLocalLink } from '@/lib/localLink'
 
 let ws: WebSocket | null = null
@@ -58,6 +59,7 @@ export async function startLocalRelay(url: string = DEFAULT_LOCAL_RELAY_URL): Pr
             // Backend waits for the drone's heartbeat through this relay -
             // start it the moment the socket is up, same as browserSerial.
             io.emit('connect_browser_serial', { source: 'local-rf-agent' })
+            noteRelayLinked('local-rf-agent')
             resolve()
         }
         socket.onerror = () => {
@@ -89,6 +91,7 @@ function onDownlink(data: ArrayBuffer) {
 }
 
 export async function stopLocalRelay(): Promise<void> {
+    noteRelayStopped('local-rf-agent')
     if (!active && !ws) return
     active = false
     getSocket().off('serial_downlink', onDownlink)

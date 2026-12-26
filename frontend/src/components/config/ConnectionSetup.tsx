@@ -9,6 +9,7 @@
 import React, { useCallback, useState } from 'react'
 import { ChevronRight, Cloud, Cpu, Laptop, Radio, Wifi, WifiOff } from 'lucide-react'
 import { useDroneStore } from '@/store/drone'
+import { disconnectTelemetryLink } from '@/hooks/useDrone'
 import { getSocket } from '@/lib/socket'
 import { useVehicleInfo } from '@/lib/vehicleInfo'
 import { useLiveScope } from '@/hooks/useLiveScope'
@@ -218,7 +219,7 @@ function CustomAddress() {
                 )}
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     {connected
-                        ? <Btn kind="danger" onClick={() => getSocket().emit('disconnect_telemetry')}><WifiOff size={14} /> Disconnect</Btn>
+                        ? <Btn kind="danger" onClick={() => void disconnectTelemetryLink()}><WifiOff size={14} /> Disconnect</Btn>
                         : <Btn kind="primary" onClick={connect}><Wifi size={14} /> Connect to this address</Btn>}
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 12, borderTop: `1px solid ${T.border}` }}>

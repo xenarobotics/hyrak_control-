@@ -12,6 +12,7 @@
 // at the desktop app download instead (see DeviceSelector.tsx).
 
 import { getSocket } from '@/lib/socket'
+import { noteRelayLinked, noteRelayStopped } from '@/lib/relayRelink'
 import { isDesktopApp, nativeBridge, type BridgeEvent } from '@/lib/nativeBridge'
 import { feedLocal, registerLocalLink, unregisterLocalLink } from '@/lib/localLink'
 
@@ -91,6 +92,7 @@ export async function startRemoteSitlRelay(port = 14540, bindAddress?: string): 
     socket.on('serial_downlink', onNativeDownlink)
     registerLocalLink(localSend)
     socket.emit('connect_browser_serial', { source: 'remote-sitl' })
+    noteRelayLinked('remote-sitl')
     active = true
 }
 
@@ -102,6 +104,7 @@ function onNativeDownlink(data: ArrayBuffer) {
 }
 
 export async function stopRemoteSitlRelay(): Promise<void> {
+    noteRelayStopped('remote-sitl')
     if (!active) return
     active = false
     const socket = getSocket()

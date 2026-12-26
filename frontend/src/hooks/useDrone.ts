@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useCallback } from 'react'
+import { relinkRelay } from '@/lib/relayRelink'
 import { getSocket, connectSocket, setResumeSession } from '@/lib/socket'
 import { setCloudUp } from '@/lib/localLink'
 import { startBrowserSerial, stopBrowserSerial, isBrowserSerialActive, type SerialPortLike } from '@/lib/browserSerial'
@@ -124,6 +125,14 @@ export function useDrone() {
             setResumeSession(data.session_id)
             store.setSession(data)
             store.setTakeover(data.takeover ? { by: data.takeover.by, since: data.takeover.since } : null)
+            // A page-side relay (native radio, SIYI, SITL relay...) is still
+            // running and pumping MAVLink, but this new session has no link
+            // for it yet: ask again on the same relay (see relayRelink.ts).
+            const relinked = relinkRelay(data.session_id)
+            if (relinked) {
+                store.setTelemetryStatus('connecting')
+                console.info(`[socket] new session - linking the drone again through ${relinked}`)
+            }
             // If swarm mode was enabled before this page load/reconnect, clear stale
             // drone entries and re-scan so the fleet repopulates automatically.
             const swarm = useSwarmStore.getState()

@@ -22,6 +22,7 @@
 // and then prefers the learned peer once the unit replies.
 
 import { getSocket } from '@/lib/socket'
+import { noteRelayLinked, noteRelayStopped } from '@/lib/relayRelink'
 import { isDesktopApp, nativeBridge, type BridgeEvent } from '@/lib/nativeBridge'
 import { feedLocal, registerLocalLink, unregisterLocalLink } from '@/lib/localLink'
 
@@ -176,10 +177,12 @@ export async function startSiyiTelemetry(
     // event a Web Serial radio sends, because from here on the paths are
     // identical.
     socket.emit('connect_browser_serial', { source: 'siyi-udp' })
+    noteRelayLinked('siyi-udp')
     active = true
 }
 
 export async function stopSiyiTelemetry(): Promise<void> {
+    noteRelayStopped('siyi-udp')
     active = false
     sawTraffic = false
     if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null }
