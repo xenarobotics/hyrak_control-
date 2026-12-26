@@ -568,6 +568,22 @@ async def test_takeoff_goes_through_the_drone_action_checks(rig, monkeypatch):
     assert rig.sio.of("copilot_card_update")[-1]["status"] == "done"
 
 
+async def test_a_takeoff_card_says_whether_zones_were_checked(rig):
+    """The ground unit acts on a take-off card itself: it must know when
+    the card was made with no position, so no zone check ran."""
+    await on(rig)
+    rig.tel.snapshot.flight_mode.is_in_air = False
+    await service.run_plan(rig.s, planner.Plan(skill="takeoff", args={"altitude_m": 15}))
+    assert card(rig)["zone_checked"] is True
+    rig.tel.snapshot.position.latitude_deg = 0.0
+    rig.tel.snapshot.position.longitude_deg = 0.0
+    await service.run_plan(rig.s, planner.Plan(skill="takeoff", args={"altitude_m": 15}))
+    assert card(rig)["zone_checked"] is False
+    rig.tel.snapshot.flight_mode.is_in_air = True
+    await service.run_plan(rig.s, planner.Plan(skill="land"))
+    assert card(rig)["skill"] == "land" and "zone_checked" not in card(rig)
+
+
 async def test_takeoff_inside_a_red_zone_is_blocked_by_the_shared_check(rig, monkeypatch):
     from app.copilot import skills as sk
     from app.zones import engine

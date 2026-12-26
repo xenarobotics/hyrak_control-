@@ -842,6 +842,8 @@ async def _offer(session, skill: str, args: dict, msg_id: Optional[str],
     title, lines, preview = plan["title"], plan["lines"], plan.get("preview")
     card = _card("confirm", title, lines, skill, args, moves=True, candidates=candidates,
                  preview=preview)
+    if "zone_checked" in plan:
+        card["zone_checked"] = bool(plan["zone_checked"])
     text = f"{title}. Confirm?"
     await _open_card(sid, card, {"args": {**args, **plan.get("hidden", {})}}, text, msg_id)
     return text
@@ -897,8 +899,10 @@ async def _prepare(session, tel, skill: str, args: dict):
             code = await skills.dest_reason(session, pos[0], pos[1], alt)
             if code:
                 return code, None
+        # zone_checked: False when there was no position to check zones at.
+        # A client that acts on the card itself (the ground unit) refuses it.
         return None, {"title": f"{'Arm and take' if not armed else 'Take'} off to {_fmt(alt)} m",
-                      "lines": lines}
+                      "lines": lines, "zone_checked": pos is not None}
     if skill == "change_altitude":
         if pos is None:
             return "no_position", None
